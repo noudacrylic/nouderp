@@ -453,6 +453,23 @@ class CustomPriceServiceTest extends TestCase
         $this->assertSame([], $geo['ready_skus']);
     }
 
+    public function test_tempat_obat_packing_kayu_30_pcs_per_peti(): void
+    {
+        $svc    = app(CustomPriceService::class);
+        $params = $svc->params(CustomPriceCategory::where('code', 'tempat_obat')->firstOrFail());
+        $this->assertSame(30.0, (float) $params['kayu_isi_per_peti']);
+
+        // 19,5 × 6 × 7 (P + 0,5 kantong): tata 5 di lebar × 2 di panjang × tumpuk 3 = 30×39×21, +10 → 40×49×31
+        $kayu = $svc->packingKayu(['p' => 19.5, 'l' => 6, 't' => 7], $params);
+        $this->assertSame(['lebar' => 5, 'panjang' => 2, 'tumpuk' => 3], $kayu['susunan']);
+        $this->assertEqualsWithDelta(40, $kayu['pendek'], 0.001);
+        $this->assertEqualsWithDelta(49, $kayu['panjang'], 0.001);
+        $this->assertEqualsWithDelta(31, $kayu['tebal'], 0.001);
+        $peti = 3920 * 4.464 + 5518 * 5.456 + 10_000;
+        $this->assertEqualsWithDelta($peti, $kayu['peti_total'], 0.01);
+        $this->assertEqualsWithDelta($peti / 30, $kayu['total'], 0.01);
+    }
+
     public function test_grosir_tempat_obat_di_bawah_50_tetap_harga_normal(): void
     {
         $svc = app(CustomPriceService::class);

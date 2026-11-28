@@ -61,6 +61,10 @@ class CustomPriceService
         'kayu_rp_atas_bawah'     => ['label' => 'Kayu atas & bawah',               'default' => 4.464, 'unit' => 'Rp/cm²'],
         'kayu_rp_samping'        => ['label' => 'Kayu samping',                    'default' => 5.456, 'unit' => 'Rp/cm²'],
         'kayu_biaya_proses'      => ['label' => 'Kayu: biaya proses per peti',     'default' => 10000, 'unit' => 'Rp'],
+        // Isi > 1: produk ditumpuk dalam satu peti (susunan termurah dicari otomatis), lalu tiap
+        // ukuran peti ditambah kayu_tambah_isi. Biaya peti dibagi isi (Tempat Obat 30, 29 Nov 2026).
+        'kayu_isi_per_peti'      => ['label' => 'Peti: isi per peti (1 = satu peti per pcs)', 'default' => 1, 'unit' => 'pcs'],
+        'kayu_tambah_isi'        => ['label' => 'Peti isi banyak: tambahan tiap ukuran',      'default' => 10, 'unit' => 'cm'],
     ];
 
     /**
@@ -631,19 +635,55 @@ class CustomPriceService
     }
 
     /**
-     * Peti kayu: sisi pendek + 2, sisi panjang + 4, tebal + 2 (sheet pemilik).
+     * Peti kayu. Isi 1: sisi pendek + 2, sisi panjang + 4, tebal + 2 (sheet pemilik).
+     * Isi > 1: produk berdiri ditata a (arah lebar) × b (arah panjang) × c (tumpuk), a·b·c ≥ isi,
+     * pilih susunan peti termurah; tiap ukuran + kayu_tambah_isi. Biaya per pcs = biaya peti ÷ isi.
      * Atas-bawah = 2 × pendek × panjang; samping = 2 × (pendek + panjang) × tebal.
      */
     public function packingKayu(array $outer, array $params): array
     {
-        $pendek  = min($outer['p'], $outer['l']) + $params['kemasan_tambah_pendek'];
-        $panjang = max($outer['p'], $outer['l']) + $params['kemasan_tambah_panjang'];
-        $tebal   = $outer['t'] + $params['kemasan_tambah_tebal'];
+        $isi = max(1, (int) round($params['kayu_isi_per_peti'] ?? 1));
 
+        if ($isi === 1) {
+            return $this->peti(
+                min($outer['p'], $outer['l']) + $params['kemasan_tambah_pendek'],
+                max($outer['p'], $outer['l']) + $params['kemasan_tambah_panjang'],
+                $outer['t'] + $params['kemasan_tambah_tebal'],
+                $params,
+            ) + ['isi' => 1, 'susunan' => null];
+        }
+
+        $tambah = (float) $params['kayu_tambah_isi'];
+        $best   = null;
+        for ($a = 1; $a <= $isi; $a++) {
+            for ($b = 1; $b <= $isi; $b++) {
+                $c = (int) ceil($isi / ($a * $b));
+                $x = $a * $outer['l'] + $tambah;
+                $y = $b * $outer['p'] + $tambah;
+                $z = $c * $outer['t'] + $tambah;
+                $peti = $this->peti(min($x, $y), max($x, $y), $z, $params);
+                if ($best === null || $peti['peti_total'] < $best['peti_total'] - 0.001) {
+                    $best = $peti + ['susunan' => ['lebar' => $a, 'panjang' => $b, 'tumpuk' => $c]];
+                }
+            }
+        }
+
+        $best['isi'] = $isi;
+        foreach (['biaya_ab', 'biaya_samping', 'proses', 'total'] as $k) {
+            $best[$k] /= $isi;
+        }
+
+        return $best;
+    }
+
+    /** Biaya satu peti dari ukuran dalamnya. */
+    private function peti(float $pendek, float $panjang, float $tebal, array $params): array
+    {
         $luasAB  = 2 * $pendek * $panjang;
         $luasSmp = 2 * ($pendek + $panjang) * $tebal;
         $ab      = $luasAB * $params['kayu_rp_atas_bawah'];
         $smp     = $luasSmp * $params['kayu_rp_samping'];
+        $total   = $ab + $smp + $params['kayu_biaya_proses'];
 
         return [
             'pendek'        => $pendek,
@@ -654,7 +694,8 @@ class CustomPriceService
             'biaya_ab'      => $ab,
             'biaya_samping' => $smp,
             'proses'        => (float) $params['kayu_biaya_proses'],
-            'total'         => $ab + $smp + $params['kayu_biaya_proses'],
+            'total'         => $total,
+            'peti_total'    => $total,
         ];
     }
 
