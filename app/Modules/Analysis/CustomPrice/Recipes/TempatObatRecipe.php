@@ -49,7 +49,7 @@ class TempatObatRecipe implements Recipe
 
     public function materialRoles(): array
     {
-        return ['kantong' => 'Kantong'];
+        return []; // kantong selalu sama bahan dengan body (pemilik, 29 Nov 2026)
     }
 
     public function normalize(array $raw): array
@@ -87,7 +87,7 @@ class TempatObatRecipe implements Recipe
             ['bagian' => 'Bawah',          'role' => 'utama',   'p' => $Pp, 'l' => $L,  'qty' => 1.0],
             ['bagian' => 'Samping',        'role' => 'utama',   'p' => $Pp, 'l' => $T,  'qty' => 2.0],
             ['bagian' => 'Depan-belakang', 'role' => 'utama',   'p' => $L,  'l' => $T,  'qty' => 2.0],
-            ['bagian' => 'Kantong',        'role' => 'kantong', 'p' => $L,  'l' => $Tk, 'qty' => 1.0],
+            ['bagian' => 'Kantong',        'role' => 'utama',   'p' => $L,  'l' => $Tk, 'qty' => 1.0],
         ];
         $panels = array_values(array_filter($panels, fn ($p) => $p['p'] > 0 && $p['l'] > 0));
         $kantongLem = $pakaiKantong ? (float) $params['kantong_sisi_lem'] * $Tk : 0.0;
