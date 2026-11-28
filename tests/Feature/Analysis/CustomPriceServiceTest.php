@@ -435,6 +435,24 @@ class CustomPriceServiceTest extends TestCase
         $this->assertSame(['TO-8-M2-2'], $geo2['ready_skus']);
     }
 
+    public function test_tempat_obat_tanpa_kantong(): void
+    {
+        $to = CustomPriceCategory::where('code', 'tempat_obat')->firstOrFail();
+        $to->update(['cnc_department_id' => $this->cnc, 'assembly_department_id' => $this->asm]);
+
+        $geo = app(CustomPriceService::class)->geometry($to->fresh(), [
+            'p' => '19', 'l' => '8', 't' => '6', 'kantong' => '0', 'bahan' => ['utama' => $this->bahan],
+        ]);
+
+        $this->assertTrue($geo['ok'], implode(' ', $geo['errors'] ?? []));
+        // bawah 19×8 + samping 2×19×6 + depan-belakang 2×8×6, tanpa kantong & tanpa +0,5
+        $this->assertEqualsWithDelta(152 + 228 + 96, $geo['area_total'], 0.001);
+        // keliling bawah 2(19+8) + 4 rusuk 24
+        $this->assertEqualsWithDelta(78, $geo['lem_cm'], 0.001);
+        $this->assertEqualsWithDelta(5, $geo['komponen'], 0.001);
+        $this->assertSame([], $geo['ready_skus']);
+    }
+
     public function test_grosir_tempat_obat_di_bawah_50_tetap_harga_normal(): void
     {
         $svc = app(CustomPriceService::class);
