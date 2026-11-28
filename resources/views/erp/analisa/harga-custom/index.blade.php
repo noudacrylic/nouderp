@@ -133,7 +133,7 @@
                 {{-- Rincian HPP --}}
                 <div class="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden">
                     <div class="px-5 py-3 border-b border-slate-100 text-sm font-bold text-slate-700">Rincian HPP per pcs @ {{ $r['qty'] }} pcs</div>
-                    <table class="w-full text-sm" x-data="{ bahanBuka: false }">
+                    <table class="w-full text-sm tabular-nums" x-data="{ bahanBuka: false }">
                         <tbody class="divide-y divide-slate-50">
                             <tr class="cursor-pointer hover:bg-slate-50" @click="bahanBuka = !bahanBuka">
                                 <td class="px-5 py-2">
@@ -141,12 +141,12 @@
                                     Bahan <span class="text-[11px] text-blue-600 font-semibold" x-text="bahanBuka ? 'tutup rincian' : 'lihat rincian'">lihat rincian</span>
                                     <div class="text-[11px] text-slate-400 ml-3">{{ $angka($r['area_total'], 0) }} cm² &middot; {{ $rp($r['material_raw']) }} + sisa {{ $angka($r['waste_percent'], 0) }}%</div>
                                 </td>
-                                <td class="px-5 py-2 text-right">{{ $rp($r['material_cost']) }}</td>
+                                <td class="px-5 py-2 w-36 align-top whitespace-nowrap text-right">{{ $rp($r['material_cost']) }}</td>
                             </tr>
                             <tr x-show="bahanBuka" x-cloak>
                                 <td colspan="2" class="px-5 pb-3 pt-0 bg-slate-50/60">
                                     <div class="overflow-x-auto">
-                                        <table class="w-full text-xs" style="min-width:560px">
+                                        <table class="w-full text-xs tabular-nums" style="min-width:560px">
                                             <thead class="text-[10px] uppercase tracking-widest text-slate-400">
                                                 <tr>
                                                     <th class="py-1.5 text-left">Bagian</th>
@@ -193,7 +193,7 @@
                             @if($r['accessories'])
                                 <tr>
                                     <td class="px-5 py-2">Aksesoris</td>
-                                    <td class="px-5 py-2 text-right">{{ $rp($r['accessory_cost']) }}</td>
+                                    <td class="px-5 py-2 w-36 align-top whitespace-nowrap text-right">{{ $rp($r['accessory_cost']) }}</td>
                                 </tr>
                             @endif
                             <tr>
@@ -204,7 +204,7 @@
                                         @if($r['factors']['cnc']['effective'] != 1)&middot; faktor {{ $angka($r['factors']['cnc']['effective'], 2) }} ({{ $r['factors']['cnc']['source'] }})@endif
                                     </div>
                                 </td>
-                                <td class="px-5 py-2 text-right">{{ $rp($r['cnc_cost']) }}</td>
+                                <td class="px-5 py-2 w-36 align-top whitespace-nowrap text-right">{{ $rp($r['cnc_cost']) }}</td>
                             </tr>
                             <tr>
                                 <td class="px-5 py-2">Waktu rakit
@@ -214,7 +214,7 @@
                                         @if($r['factors']['assembly']['effective'] != 1)&middot; faktor {{ $angka($r['factors']['assembly']['effective'], 2) }} ({{ $r['factors']['assembly']['source'] }})@endif
                                     </div>
                                 </td>
-                                <td class="px-5 py-2 text-right">{{ $rp($r['asm_cost']) }}</td>
+                                <td class="px-5 py-2 w-36 align-top whitespace-nowrap text-right">{{ $rp($r['asm_cost']) }}</td>
                             </tr>
                             <tr>
                                 <td class="px-5 py-2">Packing {{ $r['packing_jenis'] === 'kayu' ? 'kayu' : 'instant' }}
@@ -227,7 +227,7 @@
                                         @if($r['packing_khusus'] > 0)&middot; tambahan {{ $rp($r['packing_khusus']) }}@endif
                                     </div>
                                 </td>
-                                <td class="px-5 py-2 text-right">{{ $rp($r['packing'] + $r['packing_kayu'] + $r['packing_khusus']) }}</td>
+                                <td class="px-5 py-2 w-36 align-top whitespace-nowrap text-right">{{ $rp($r['packing'] + $r['packing_kayu'] + $r['packing_khusus']) }}</td>
                             </tr>
                             @php
                                 $ubah = abs($r['setup_cost'] - $default['setup']) > 0.001 || abs($r['markup_percent'] - $default['markup']) > 0.001;
@@ -244,11 +244,11 @@
                                         <span class="text-[11px] text-slate-500">per pesanan &divide; {{ $r['qty'] }} pcs</span>
                                     </div>
                                 </td>
-                                <td class="px-5 py-2 text-right">{{ $rp($r['current']['setup_per_unit']) }}</td>
+                                <td class="px-5 py-2 w-36 align-top whitespace-nowrap text-right">{{ $rp($r['current']['setup_per_unit']) }}</td>
                             </tr>
                             <tr class="bg-slate-50 font-bold">
                                 <td class="px-5 py-2">HPP</td>
-                                <td class="px-5 py-2 text-right">{{ $rp($r['current']['hpp']) }}</td>
+                                <td class="px-5 py-2 w-36 align-top whitespace-nowrap text-right">{{ $rp($r['current']['hpp']) }}</td>
                             </tr>
                             <tr class="bg-amber-50/40">
                                 <td class="px-5 py-2">
@@ -262,7 +262,7 @@
                                         <span class="text-[11px] text-slate-400">(dibulatkan ke atas berakhiran 900)</span>
                                     </div>
                                 </td>
-                                <td class="px-5 py-2 text-right">{{ $rp($r['current']['price'] - $r['current']['hpp']) }}</td>
+                                <td class="px-5 py-2 w-36 align-top whitespace-nowrap text-right">{{ $rp($r['current']['price'] - $r['current']['hpp']) }}</td>
                             </tr>
                             <tr>
                                 <td colspan="2" class="px-5 py-2 text-[11px] text-slate-500">
@@ -278,7 +278,7 @@
                             </tr>
                             <tr class="bg-blue-50 font-black text-blue-800">
                                 <td class="px-5 py-2">Harga Non-MP</td>
-                                <td class="px-5 py-2 text-right">{{ $rp($r['current']['price']) }}</td>
+                                <td class="px-5 py-2 w-36 align-top whitespace-nowrap text-right">{{ $rp($r['current']['price']) }}</td>
                             </tr>
                             @foreach($r['current']['channels'] as $ch)
                                 <tr>
@@ -287,7 +287,7 @@
                                             potongan {{ $angka($ch['percent'], 2) }}% + {{ $rp($ch['fixed']) }} &middot; untung bersih {{ $rp($ch['profit']) }}
                                         </div>
                                     </td>
-                                    <td class="px-5 py-2 text-right font-semibold">{{ $rp($ch['price']) }}</td>
+                                    <td class="px-5 py-2 w-36 align-top whitespace-nowrap text-right font-semibold">{{ $rp($ch['price']) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -313,13 +313,13 @@
                         </div>
                     </div>
                     <div class="overflow-x-auto">
-                        <table class="w-full text-sm" style="min-width:560px">
+                        <table class="w-full text-sm tabular-nums table-fixed" style="min-width:640px">
                             <thead class="bg-slate-50 text-[10px] uppercase tracking-widest text-slate-400">
                                 <tr>
-                                    <th class="px-5 py-2 text-left">Jumlah</th>
-                                    <th class="px-3 py-2 text-right">Non-MP</th>
+                                    <th class="px-5 py-2 text-left w-48">Jumlah</th>
+                                    <th class="px-3 py-2 text-right whitespace-nowrap">Non-MP</th>
                                     @foreach($r['channels'] as $ch)
-                                        <th class="px-3 py-2 text-right">{{ $ch['label'] }}</th>
+                                        <th class="px-3 py-2 text-right whitespace-nowrap">{{ $ch['label'] }}</th>
                                     @endforeach
                                 </tr>
                             </thead>
@@ -327,14 +327,16 @@
                                 @foreach($g['groups'] as $grp)
                                     <tr class="{{ $grp['applies'] ? 'bg-blue-50/60 font-semibold' : '' }}">
                                         <td class="px-5 py-2">
-                                            {{ $grp['label'] }}
-                                            @if($grp['key'] === 'satuan')<span class="text-[10px] text-amber-600 ml-1">di bawah minimal order</span>@endif
-                                            @if($grp['key'] === 'grosir')<span class="text-[10px] text-emerald-600 ml-1">grosir</span>@endif
-                                            @if($grp['applies'])<span class="text-[10px] text-blue-600 ml-1">&larr; pesanan ini</span>@endif
+                                            <div class="whitespace-nowrap">{{ $grp['label'] }}</div>
+                                            <div class="text-[10px] leading-tight">
+                                                @if($grp['key'] === 'satuan')<span class="text-amber-600">di bawah minimal order</span>@endif
+                                                @if($grp['key'] === 'grosir')<span class="text-emerald-600">grosir</span>@endif
+                                                @if($grp['applies'])<span class="text-blue-600">&larr; pesanan ini</span>@endif
+                                            </div>
                                         </td>
-                                        <td class="px-3 py-2 text-right">{{ $rp($grp['price']) }}</td>
+                                        <td class="px-3 py-2 text-right whitespace-nowrap">{{ $rp($grp['price']) }}</td>
                                         @foreach($grp['channels'] as $c)
-                                            <td class="px-3 py-2 text-right">{{ $rp($c['price']) }}</td>
+                                            <td class="px-3 py-2 text-right whitespace-nowrap">{{ $rp($c['price']) }}</td>
                                         @endforeach
                                     </tr>
                                 @endforeach
@@ -346,29 +348,28 @@
                         Untung pesanan ini: {{ $r['qty'] }} pcs <span class="font-normal text-slate-500">(harga kelompok {{ $g['berlaku'] }}, HPP {{ $rp($g['hpp']) }}/pcs)</span>
                     </div>
                     <div class="overflow-x-auto">
-                        <table class="w-full text-sm" style="min-width:560px">
+                        <table class="w-full text-sm tabular-nums table-fixed" style="min-width:640px">
                             <thead class="bg-slate-50 text-[10px] uppercase tracking-widest text-slate-400">
                                 <tr>
-                                    <th class="px-5 py-2 text-left">Kanal</th>
-                                    <th class="px-3 py-2 text-right">Harga/pcs</th>
-                                    <th class="px-3 py-2 text-right">Total bayar</th>
-                                    <th class="px-3 py-2 text-right">Diterima</th>
-                                    <th class="px-3 py-2 text-right">HPP total</th>
-                                    <th class="px-5 py-2 text-right">Untung</th>
+                                    <th class="px-5 py-2 text-left w-48">Kanal</th>
+                                    <th class="px-3 py-2 text-right whitespace-nowrap">Harga/pcs</th>
+                                    <th class="px-3 py-2 text-right whitespace-nowrap">Total bayar</th>
+                                    <th class="px-3 py-2 text-right whitespace-nowrap">Diterima</th>
+                                    <th class="px-3 py-2 text-right whitespace-nowrap">HPP total</th>
+                                    <th class="px-3 py-2 text-right">Untung</th>
+                                    <th class="px-5 py-2 text-right w-16">%</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-50">
                                 @foreach($g['pesanan'] as $p)
                                     <tr>
                                         <td class="px-5 py-2">{{ $p['label'] }}</td>
-                                        <td class="px-3 py-2 text-right">{{ $rp($p['price']) }}</td>
-                                        <td class="px-3 py-2 text-right">{{ $rp($p['total']) }}</td>
-                                        <td class="px-3 py-2 text-right">{{ $rp($p['diterima']) }}</td>
-                                        <td class="px-3 py-2 text-right">{{ $rp($p['hpp_total']) }}</td>
-                                        <td class="px-5 py-2 text-right font-semibold {{ $p['untung'] < 0 ? 'text-red-600' : 'text-emerald-700' }}">
-                                            {{ $rp($p['untung']) }}
-                                            <span class="text-[11px] font-normal text-slate-400">({{ $angka($p['untung_pct'], 0) }}%)</span>
-                                        </td>
+                                        <td class="px-3 py-2 text-right whitespace-nowrap">{{ $rp($p['price']) }}</td>
+                                        <td class="px-3 py-2 text-right whitespace-nowrap">{{ $rp($p['total']) }}</td>
+                                        <td class="px-3 py-2 text-right whitespace-nowrap">{{ $rp($p['diterima']) }}</td>
+                                        <td class="px-3 py-2 text-right whitespace-nowrap">{{ $rp($p['hpp_total']) }}</td>
+                                        <td class="px-3 py-2 text-right whitespace-nowrap font-semibold {{ $p['untung'] < 0 ? 'text-red-600' : 'text-emerald-700' }}">{{ $rp($p['untung']) }}</td>
+                                        <td class="px-5 py-2 text-right whitespace-nowrap text-slate-500">{{ $angka($p['untung_pct'], 0) }}%</td>
                                     </tr>
                                 @endforeach
                             </tbody>

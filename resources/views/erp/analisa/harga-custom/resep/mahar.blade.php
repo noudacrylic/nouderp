@@ -25,7 +25,7 @@
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div>
-            <label class="{{ $label }}">Bahan body <span class="font-normal text-slate-400">(bawah, samping, depan-belakang, sliding)</span></label>
+            <label class="{{ $label }}">Bahan body</label>
             <select name="bahan[utama]" required class="{{ $input }}">
                 <option value="">— pilih bahan lembaran —</option>
                 @foreach($materials as $m)
@@ -34,6 +34,7 @@
                     </option>
                 @endforeach
             </select>
+            <p class="text-[11px] text-slate-400 mt-1">Bawah, samping, depan-belakang, sliding.</p>
         </div>
         <div>
             <label class="{{ $label }}">Bahan tutup</label>
@@ -45,6 +46,7 @@
                     </option>
                 @endforeach
             </select>
+            <p class="text-[11px] text-slate-400 mt-1">Mis. body putih, bagian ini bening.</p>
         </div>
     </div>
     @if($materials->isEmpty())
