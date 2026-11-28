@@ -112,6 +112,10 @@ class MapsLinkExpander
         $kgmid = is_string($q['kgmid'] ?? null) ? $q['kgmid'] : '';
         $nama  = is_string($q['q'] ?? null) ? trim($q['q']) : '';
 
+        if ($ftid = self::idTempat($url)) {
+            return $this->titikIdTempat($ftid, self::namaTempat($url) ?? '');
+        }
+
         if (! preg_match('~^/[a-z]/[\w-]+$~i', $kgmid) || $nama === '') {
             return null;
         }
@@ -140,6 +144,53 @@ class MapsLinkExpander
         }
 
         $coord = self_valid_lat_long((float) end($titik)[1], (float) end($titik)[2]);
+
+        return $coord['latitude'] !== null ? $coord : null;
+    }
+
+    /**
+     * ID tempat Google ("0x..:0x..") dari link tempat Maps tanpa koordinat:
+     * `/maps/place/NAMA/data=!4m2!3m1!1s0x..:0x..` (Bagikan dari aplikasi Maps
+     * HP untuk tempat yang punya nama/usaha) atau `?q=NAMA&ftid=0x..:0x..`.
+     */
+    private static function idTempat(string $url): ?string
+    {
+        if (preg_match('~/maps/place/[^?]*?!1s(0x[0-9a-f]+:0x[0-9a-f]+)~i', $url, $m)) {
+            return strtolower($m[1]);
+        }
+
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
+        $ftid = is_string($q['ftid'] ?? null) ? $q['ftid'] : '';
+
+        return preg_match('~^0x[0-9a-f]+:0x[0-9a-f]+$~i', $ftid) ? strtolower($ftid) : null;
+    }
+
+    /**
+     * Titik tempat untuk ID tempat Google. Halaman Maps tempat itu memuat
+     * datanya lewat permintaan pratinjau (`/maps/preview/place`) yang alamatnya
+     * tertulis di <link>; di sana titik tempat tertulis
+     * `[null,null,lat,lng],"<ID tempat>"`. Hanya titik yang menempel pada ID
+     * itu sendiri yang dipercaya.
+     *
+     * @return array{latitude: float, longitude: float}|null
+     */
+    private function titikIdTempat(string $ftid, string $nama): ?array
+    {
+        $halaman = $this->ambil('https://www.google.com/maps?' . http_build_query(array_filter([
+            'q' => $nama, 'ftid' => $ftid, 'hl' => 'id',
+        ])));
+
+        if (! $halaman || ! preg_match('~<link href="(/maps/preview/place\?[^"]+)"~', $halaman, $m)) {
+            return null;
+        }
+
+        $data = $this->ambil('https://www.google.com' . html_entity_decode($m[1]));
+
+        if (! $data || ! preg_match('~\[null,null,(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)\],"' . preg_quote($ftid, '~') . '"~i', $data, $t)) {
+            return null;
+        }
+
+        $coord = self_valid_lat_long((float) $t[1], (float) $t[2]);
 
         return $coord['latitude'] !== null ? $coord : null;
     }

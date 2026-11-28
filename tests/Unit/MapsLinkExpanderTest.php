@@ -84,6 +84,42 @@ class MapsLinkExpanderTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_link_tempat_maps_dicari_titiknya_lewat_id_tempat(): void
+    {
+        $tempat = 'https://www.google.com/maps/place/CV.+MITRA+RADITYA,+Semarang/data=!4m2!3m1!1s0x2e708b82aae6a8a9:0x448a99130df3e58a!18m1!1e1?entry=gps';
+
+        Http::fake([
+            'maps.app.goo.gl/*' => Http::response('', 302, ['Location' => $tempat]),
+            'www.google.com/maps?*' => Http::response('<link href="/maps/preview/place?hl=id&amp;pb=x" as="fetch">'),
+            'www.google.com/maps/preview/place*' => Http::response(
+                ')]}\'[[3960.1,110.37,-6.99],[null,null,-7.1,110.1],"0xaa:0xbb","Lain",'
+                . '[null,null,-6.9912279,110.3757859],"0x2e708b82aae6a8a9:0x448a99130df3e58a","CV. MITRA RADITYA"'
+            ),
+        ]);
+
+        $e = new MapsLinkExpander;
+        $panjang = $e->buka('https://maps.app.goo.gl/xrV7TN6wWjteWyFTA');
+
+        $this->assertNull(parse_lat_long($panjang)['latitude']);
+        $this->assertSame(['latitude' => -6.9912279, 'longitude' => 110.3757859], $e->titikTempat($panjang));
+        $this->assertSame(
+            ['latitude' => -6.9912279, 'longitude' => 110.3757859],
+            $e->titikTempat('https://www.google.com/maps?q=CV&ftid=0x2e708b82aae6a8a9:0x448a99130df3e58a')
+        );
+    }
+
+    public function test_link_tempat_maps_tidak_menebak_bila_id_tempat_tak_ditemukan(): void
+    {
+        Http::fake([
+            'www.google.com/maps?*' => Http::response('<link href="/maps/preview/place?pb=x">'),
+            'www.google.com/maps/preview/place*' => Http::response('[null,null,-7.1,110.1],"0xaa:0xbb","Lain"'),
+        ]);
+
+        $this->assertNull((new MapsLinkExpander)->titikTempat(
+            'https://www.google.com/maps/place/X/data=!4m2!3m1!1s0x2e708b82aae6a8a9:0x448a99130df3e58a'
+        ));
+    }
+
     public function test_titik_peta_dari_shareloc_link_dan_ketikan(): void
     {
         $lokasi = new CrmMessage(['raw' => ['location' => ['latitude' => '-6.93', 'longitude' => '110.26']]]);
