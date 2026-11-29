@@ -285,6 +285,15 @@ class WaktuStandarController extends Controller
         ]);
     }
 
+    /**
+     * Halaman penilaian dipindah ke SDM → Penilaian Karyawan (29 Nov 2026). Alamat lama di
+     * Produksi → Waktu Standar dialihkan ke sana (query bulan/orang ikut).
+     */
+    public function pindahPenilaian(Request $request)
+    {
+        return redirect()->route($request->route()->defaults['ke'], $request->query());
+    }
+
     /** Penilaian operator CNC Tahap 0: mesin diam saat ada antrean (dari data ERP). */
     public function cnc(Request $request, \App\Modules\Production\Services\JedaMesinService $jeda)
     {

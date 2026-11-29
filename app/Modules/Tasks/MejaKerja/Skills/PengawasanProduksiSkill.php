@@ -90,7 +90,7 @@ class PengawasanProduksiSkill implements SkillOwner, PunyaJawaban
         if (!empty($meta['op_id'])) {
             $aksi[] = ['label' => 'Lihat OP', 'url' => route('production.orders.show', $meta['op_id']), 'utama' => true];
         }
-        $aksi[] = ['label' => 'Penilaian Karyawan', 'url' => route('production.waktu-standar.rapor', array_filter(['orang' => $meta['orang'] ?? null, 'bulan' => $meta['bulan'] ?? null]))];
+        $aksi[] = ['label' => 'Penilaian Karyawan', 'url' => route('sdm.penilaian.assembling', array_filter(['orang' => $meta['orang'] ?? null, 'bulan' => $meta['bulan'] ?? null]))];
 
         return $aksi;
     }

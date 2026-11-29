@@ -157,8 +157,8 @@ class PenilaianKinerjaTest extends TestCase
         $owner = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
 
-        $this->actingAs($admin)->get(route('production.waktu-standar.penilaian'))->assertForbidden();
-        $this->actingAs($owner)->get(route('production.waktu-standar.penilaian', ['dari' => '2026-09', 'sampai' => '2026-10']))
+        $this->actingAs($admin)->get(route('sdm.penilaian.pengaturan'))->assertForbidden();
+        $this->actingAs($owner)->get(route('sdm.penilaian.pengaturan', ['dari' => '2026-09', 'sampai' => '2026-10']))
             ->assertOk()->assertSee('Novan')->assertSee('OP-PK-')->assertSee('Pengaturan & Analisa Penilaian', false);
 
         $param = ['pita' => '0.12', 'faktor_cek' => '2.5', 'min_op' => '8', 'bobot' => 'op', 'tingkat' => [

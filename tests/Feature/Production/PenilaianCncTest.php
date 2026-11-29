@@ -133,9 +133,28 @@ class PenilaianCncTest extends TestCase
         $this->assertSame([3, 1], [$this->nilai()['nilai']['n'], $this->nilai()['nilai']['diabaikan']]);
     }
 
+    public function test_penilaian_pindah_ke_sdm_dengan_ringkasan_dan_alamat_lama_dialihkan(): void
+    {
+        $this->actingAs($this->owner)->get(route('sdm.penilaian.index', ['bulan' => '2026-11']))
+            ->assertOk()
+            ->assertSee('Penilaian Karyawan — Ringkasan')
+            ->assertSee('Andi')
+            ->assertSee('3 kejadian tanggap · 1 ditahan')
+            ->assertSee(route('sdm.penilaian.cnc', ['orang' => $this->andi->id, 'bulan' => '2026-11']));
+
+        // Alamat lama di Produksi → Waktu Standar dialihkan, query ikut.
+        $this->actingAs($this->owner)->get('/erp/production/waktu-standar/cnc?bulan=2026-11&orang=' . $this->andi->id)
+            ->assertRedirect(route('sdm.penilaian.cnc', ['bulan' => '2026-11', 'orang' => $this->andi->id]));
+        $this->actingAs($this->owner)->get('/erp/production/waktu-standar/rapor')->assertRedirect(route('sdm.penilaian.assembling'));
+        $this->actingAs($this->owner)->get('/erp/production/waktu-standar/penilaian')->assertRedirect(route('sdm.penilaian.pengaturan'));
+
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $this->actingAs($admin)->get(route('sdm.penilaian.index'))->assertForbidden();
+    }
+
     public function test_rapor_di_halaman_operator_cnc(): void
     {
-        $this->actingAs($this->owner)->get(route('production.waktu-standar.cnc', ['bulan' => '2026-11']))
+        $this->actingAs($this->owner)->get(route('sdm.penilaian.cnc', ['bulan' => '2026-11']))
             ->assertOk()
             ->assertSee('Rapor Andi')
             ->assertSee('(1 × 2 + 2 × 1 + 0 × 0) ÷ 3 kejadian = 1,33', false)

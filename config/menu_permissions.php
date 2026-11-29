@@ -237,6 +237,19 @@ return [
                 'route_patterns' => ['sdm.pengajuan-izin.*'],
                 'role_gate' => ['super_admin'],
             ],
+            // Penilaian kinerja & bonus semua divisi — owner saja (dipindah dari Produksi 29 Nov 2026).
+            'sdm.penilaian' => [
+                'label' => 'Penilaian Karyawan',
+                'url'   => '/erp/sdm/penilaian',
+                'route_patterns' => ['sdm.penilaian.*'],
+                'role_gate' => ['super_admin'],
+                'subtabs' => [
+                    ['label' => 'Ringkasan',            'url' => '/erp/sdm/penilaian',            'route_patterns' => ['sdm.penilaian.index']],
+                    ['label' => 'Assembling',           'url' => '/erp/sdm/penilaian/assembling', 'route_patterns' => ['sdm.penilaian.assembling']],
+                    ['label' => 'Operator CNC',         'url' => '/erp/sdm/penilaian/cnc',        'route_patterns' => ['sdm.penilaian.cnc']],
+                    ['label' => 'Pengaturan & Analisa', 'url' => '/erp/sdm/penilaian/pengaturan', 'route_patterns' => ['sdm.penilaian.pengaturan*']],
+                ],
+            ],
         ],
     ],
 
@@ -255,15 +268,9 @@ return [
             'production.qc-toleransi'        => ['label' => 'QC — Toleransi', 'url' => '/erp/production/qc/toleransi', 'route_patterns' => ['production.qc-acuan.toleransi*'], 'hidden' => true],
             'production.material-additions'  => ['label' => 'Penambahan Bahan',  'url' => '/erp/production/material-additions', 'route_patterns' => ['production.material-additions.*']],
             'production.completed'           => ['label' => 'Finalisasi',        'url' => '/erp/production/completed',          'route_patterns' => ['production.completed.*']],
-            // Dasar penilaian kinerja & bonus karyawan produksi — owner saja.
-            'production.waktu-standar'       => ['label' => 'Waktu Standar',     'url' => '/erp/production/waktu-standar',      'route_patterns' => ['production.waktu-standar.*'], 'role_gate' => ['super_admin'],
-                'subtabs' => [
-                    ['label' => 'Waktu Standar', 'url' => '/erp/production/waktu-standar',           'route_patterns' => ['production.waktu-standar.index', 'production.waktu-standar.simpan']],
-                    ['label' => 'Penilaian Karyawan', 'url' => '/erp/production/waktu-standar/rapor', 'route_patterns' => ['production.waktu-standar.rapor']],
-                    ['label' => 'Operator CNC', 'url' => '/erp/production/waktu-standar/cnc', 'route_patterns' => ['production.waktu-standar.cnc']],
-                    ['label' => 'Pengaturan & Analisa', 'url' => '/erp/production/waktu-standar/penilaian', 'route_patterns' => ['production.waktu-standar.penilaian*']],
-                ],
-            ],
+            // Waktu standar per SKU (dasar target & penilaian) — owner saja. Halaman penilaiannya
+            // pindah ke SDM → Penilaian Karyawan (29 Nov 2026); alamat lama dialihkan.
+            'production.waktu-standar'       => ['label' => 'Waktu Standar',     'url' => '/erp/production/waktu-standar',      'route_patterns' => ['production.waktu-standar.*'], 'role_gate' => ['super_admin']],
         ],
     ],
 

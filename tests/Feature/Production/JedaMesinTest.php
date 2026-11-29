@@ -125,7 +125,7 @@ class JedaMesinTest extends TestCase
         }
         $owner = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
 
-        $this->actingAs($owner)->get(route('production.waktu-standar.cnc', ['bulan' => '2026-11']))
+        $this->actingAs($owner)->get(route('sdm.penilaian.cnc', ['bulan' => '2026-11']))
             ->assertOk()
             ->assertSee('Penilaian Operator CNC')
             ->assertSee('Diam antar-OP saat ada antrean — 2 kali')
@@ -134,7 +134,7 @@ class JedaMesinTest extends TestCase
             ->assertSee('Memotong</span> sejak 18/11 09:03', false);
 
         $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
-        $this->actingAs($admin)->get(route('production.waktu-standar.cnc'))->assertForbidden();
+        $this->actingAs($admin)->get(route('sdm.penilaian.cnc'))->assertForbidden();
     }
 
     public function test_aritmetika_interval(): void

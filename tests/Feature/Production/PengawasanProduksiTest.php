@@ -142,7 +142,7 @@ class PengawasanProduksiTest extends TestCase
         $this->op(130, '2026-11-19 15:00');  // 130% → 0 poin
         $this->op(15, '2026-11-19 16:00');   // 15% → ditahan
 
-        $this->actingAs($this->owner)->get(route('production.waktu-standar.rapor', ['orang' => $this->novan->id, 'bulan' => '2026-11']))
+        $this->actingAs($this->owner)->get(route('sdm.penilaian.assembling', ['orang' => $this->novan->id, 'bulan' => '2026-11']))
             ->assertOk()
             ->assertSee('Novan')
             ->assertSee('2 poin — lebih cepat dari target')
@@ -153,7 +153,7 @@ class PengawasanProduksiTest extends TestCase
             ->assertSee('1,00');
 
         $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
-        $this->actingAs($admin)->get(route('production.waktu-standar.rapor'))->assertForbidden();
+        $this->actingAs($admin)->get(route('sdm.penilaian.assembling'))->assertForbidden();
     }
 
     public function test_dashboard_mengirim_putusan_ke_browser(): void
@@ -161,7 +161,7 @@ class PengawasanProduksiTest extends TestCase
         $step = $this->op(15);
         app(PenilaianKinerjaService::class)->putuskan($step->id, 'abaikan', $this->owner->id);
 
-        $this->actingAs($this->owner)->get(route('production.waktu-standar.penilaian', ['dari' => '2026-11', 'sampai' => '2026-11']))
+        $this->actingAs($this->owner)->get(route('sdm.penilaian.pengaturan', ['dari' => '2026-11', 'sampai' => '2026-11']))
             ->assertOk()->assertSee('"putusan":"abaikan"', false);
     }
 }

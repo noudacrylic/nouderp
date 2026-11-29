@@ -75,7 +75,7 @@ class PengawasanCncSkill implements SkillOwner, PunyaJawaban
         $meta = $task->meta ?? [];
 
         return [['label' => 'Penilaian Operator CNC', 'utama' => true,
-            'url' => route('production.waktu-standar.cnc', array_filter(['orang' => $meta['orang'] ?? null, 'bulan' => $meta['bulan'] ?? null]))]];
+            'url' => route('sdm.penilaian.cnc', array_filter(['orang' => $meta['orang'] ?? null, 'bulan' => $meta['bulan'] ?? null]))]];
     }
 
     public function selesaiManual(): bool { return false; }

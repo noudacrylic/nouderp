@@ -5,7 +5,7 @@
     <div class="mb-3">
         <h1 class="text-xl font-bold text-gray-800">Pengaturan & Analisa Penilaian — {{ $divisi->firstWhere('id', $deptId)?->name }}</h1>
         <p class="text-xs text-blue-700 mb-1">Untuk melihat nilai satu karyawan beserta asal-usulnya, buka
-            <a href="{{ route('production.waktu-standar.rapor') }}" class="underline font-semibold">Penilaian Karyawan</a>.</p>
+            <a href="{{ route('sdm.penilaian.assembling') }}" class="underline font-semibold">Penilaian Karyawan</a>.</p>
         <p class="text-xs text-gray-500 max-w-5xl">
             Tiap OP punya <b>jatah waktu</b> = Σ (pcs × waktu standar). Rasio = timer ÷ jatah (di bawah 100% = lebih cepat).
             Poin: lebih cepat dari pita = <b class="text-emerald-700">2</b>, di dalam pita = <b>1</b>, lebih lambat = <b class="text-red-600">0</b>.
@@ -43,7 +43,7 @@
 
     <div class="flex flex-col xl:flex-row gap-4 items-start">
         {{-- ================= PANEL PARAMETER ================= --}}
-        <form method="POST" action="{{ route('production.waktu-standar.penilaian.simpan') }}"
+        <form method="POST" action="{{ route('sdm.penilaian.pengaturan.simpan') }}"
               class="w-full xl:w-80 shrink-0 xl:sticky xl:top-4 bg-white rounded-2xl border border-gray-200 shadow-sm p-4 text-sm space-y-4">
             @csrf
             <div class="flex items-center justify-between">

@@ -462,6 +462,12 @@ Route::prefix('erp')->group(function () {
 
 // SDM Module
 Route::prefix('erp/sdm')->name('sdm.')->group(function () {
+    // Penilaian Karyawan (owner) — dipindah dari Produksi → Waktu Standar (29 Nov 2026).
+    Route::get ('penilaian', [\App\Modules\SDM\Controllers\PenilaianKaryawanController::class, 'index'])->name('penilaian.index');
+    Route::get ('penilaian/assembling', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'rapor'])->name('penilaian.assembling');
+    Route::get ('penilaian/cnc', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'cnc'])->name('penilaian.cnc');
+    Route::get ('penilaian/pengaturan', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'penilaian'])->name('penilaian.pengaturan');
+    Route::post('penilaian/pengaturan', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'simpanParam'])->name('penilaian.pengaturan.simpan');
     Route::post('karyawan/{id}/archive', [\App\Modules\SDM\Controllers\KaryawanController::class, 'archive'])->name('karyawan.archive');
     Route::post('karyawan/{id}/restore', [\App\Modules\SDM\Controllers\KaryawanController::class, 'restore'])->name('karyawan.restore');
     Route::resource('karyawan', \App\Modules\SDM\Controllers\KaryawanController::class);
@@ -1506,9 +1512,10 @@ Route::prefix('erp/production')->name('production.')->group(function () {
     // Waktu Standar — menit/pcs per SKU, dasar penilaian kinerja (owner saja, role_gate di menu).
     Route::get ('waktu-standar', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'index'])->name('waktu-standar.index');
     Route::post('waktu-standar', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'simpan'])->name('waktu-standar.simpan');
-    Route::get ('waktu-standar/rapor', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'rapor'])->name('waktu-standar.rapor');
-    Route::get ('waktu-standar/cnc', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'cnc'])->name('waktu-standar.cnc');
-    Route::get ('waktu-standar/penilaian', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'penilaian'])->name('waktu-standar.penilaian');
+    // Penilaian dipindah ke SDM → Penilaian Karyawan (29 Nov 2026); alamat lama dialihkan.
+    Route::get ('waktu-standar/rapor', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'pindahPenilaian'])->defaults('ke', 'sdm.penilaian.assembling')->name('waktu-standar.rapor');
+    Route::get ('waktu-standar/cnc', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'pindahPenilaian'])->defaults('ke', 'sdm.penilaian.cnc')->name('waktu-standar.cnc');
+    Route::get ('waktu-standar/penilaian',[\App\Modules\Production\Controllers\WaktuStandarController::class, 'pindahPenilaian'])->defaults('ke', 'sdm.penilaian.pengaturan')->name('waktu-standar.penilaian');
     Route::post('waktu-standar/penilaian/pengaturan', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'simpanParam'])->name('waktu-standar.penilaian.simpan');
     Route::post('waktu-standar/sampel/{stepId}/coret', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'coretSampel'])->whereNumber('stepId')->name('waktu-standar.sampel.coret');
     // Koreksi timer langkah (owner) — keluarkan rentang jam lupa Pending, bisa dibatalkan.

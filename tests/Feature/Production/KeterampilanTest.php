@@ -133,7 +133,7 @@ class KeterampilanTest extends TestCase
         foreach (['2026-11-02', '2026-11-03', '2026-11-04'] as $t) $this->op('BC-3x2', 95, $t);
         $owner = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
 
-        $this->actingAs($owner)->get(route('production.waktu-standar.rapor', ['orang' => $this->novan->id, 'bulan' => '2026-11']))
+        $this->actingAs($owner)->get(route('sdm.penilaian.assembling', ['orang' => $this->novan->id, 'bulan' => '2026-11']))
             ->assertOk()
             ->assertSee('D. Keterampilan — 1 dari 6 kelompok dikuasai')
             ->assertSee('Merakit BC')
