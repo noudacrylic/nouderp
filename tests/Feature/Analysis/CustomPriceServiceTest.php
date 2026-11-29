@@ -503,6 +503,35 @@ class CustomPriceServiceTest extends TestCase
         $this->assertEqualsWithDelta(94_900, $r['ready']['base_price'], 0.001);
     }
 
+    public function test_bahan_dan_varian_bawaan_terisi_saat_dibuka_lagi(): void
+    {
+        $user = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        $to   = CustomPriceCategory::where('code', 'tempat_obat')->firstOrFail();
+
+        foreach ([['bahan.utama', (string) $this->bahan], ['kantong', '0']] as [$field, $value]) {
+            $this->actingAs($user)->postJson(route('analisa.harga-custom.pengaturan.isian'), [
+                'kategori' => 'tempat_obat', 'field' => $field, 'value' => $value,
+            ])->assertOk();
+        }
+        $this->actingAs($user)->postJson(route('analisa.harga-custom.pengaturan.isian'), [
+            'kategori' => 'tempat_obat', 'field' => 'p', 'value' => '1',
+        ])->assertStatus(422);   // hanya bahan & varian
+
+        $this->assertSame(['bahan.utama' => (string) $this->bahan, 'kantong' => '0'], $to->fresh()->params['form_default']);
+
+        // Dibuka lagi tanpa isian: bahan & varian langsung terpilih.
+        $html = $this->actingAs($user)->get(route('analisa.harga-custom.index', ['kategori' => 'tempat_obat']))
+            ->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/value="' . $this->bahan . '"\s+selected/', $html);
+        $this->assertMatchesRegularExpression('/value="0"\s+selected/', $html);
+
+        // Simpan Pengaturan kategori tidak menghapus bawaan isian.
+        $this->actingAs($user)->post(route('analisa.harga-custom.pengaturan.save'), [
+            'kategori' => 'tempat_obat', 'setup_cost' => '50.000', 'markup_percent' => '60', 'waste_percent' => '15',
+        ])->assertRedirect();
+        $this->assertSame('0', $to->fresh()->params['form_default']['kantong']);
+    }
+
     public function test_halaman_hitung_mahar(): void
     {
         $user = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
@@ -517,25 +546,24 @@ class CustomPriceServiceTest extends TestCase
             ->assertSee('Harga Non-MP')
             ->assertSee('Packing kayu')
             ->assertSee('Shopee')
-            ->assertDontSee('Simpan jadi bawaan');   // masih sama dengan bawaan
+            ->assertSee('tersimpan jadi bawaan Frame Mahar')
+            ->assertSee('form-simpan-bawaan');
 
-        // Coba markup 45% & setting 30rb: hanya untuk hitungan ini, kategori tidak berubah.
-        $this->actingAs($user)->get(route('analisa.harga-custom.index', [
-            'kategori' => 'mahar', 'p' => '40', 'l' => '30', 't' => '6',
-            'bahan' => ['utama' => $this->bahan], 'qty' => '2', 'setup' => '30.000', 'markup' => '45',
-        ]))
-            ->assertOk()
-            ->assertSee('Simpan jadi bawaan Frame Mahar')
-            ->assertSee('Rp15.000');   // 30.000 ÷ 2 pcs
-        $this->assertEqualsWithDelta(60, $this->mahar()->markup_percent, 0.001);
-
-        // Simpan jadi bawaan.
+        // Kolom kuning (format Indonesia) langsung tersimpan jadi bawaan kategori.
         $this->actingAs($user)->post(route('analisa.harga-custom.pengaturan.harga'), [
-            'kategori' => 'mahar', 'setup_cost' => '30000', 'markup_percent' => '45',
+            'kategori' => 'mahar', 'setup_cost' => '30.000', 'markup_percent' => '45,50',
         ])->assertRedirect();
         $m = $this->mahar();
         $this->assertEqualsWithDelta(30_000, $m->setup_cost, 0.001);
-        $this->assertEqualsWithDelta(45, $m->markup_percent, 0.001);
+        $this->assertEqualsWithDelta(45.5, $m->markup_percent, 0.001);
+
+        // Dibuka lagi tanpa isian setting/markup: tetap memakai angka yang disimpan.
+        $this->actingAs($user)->get(route('analisa.harga-custom.index', [
+            'kategori' => 'mahar', 'p' => '40', 'l' => '30', 't' => '6',
+            'bahan' => ['utama' => $this->bahan], 'qty' => '2',
+        ]))
+            ->assertOk()
+            ->assertSee('Rp15.000');   // 30.000 ÷ 2 pcs
     }
 
     // ── Bantuan ──────────────────────────────────────────────────────────────────

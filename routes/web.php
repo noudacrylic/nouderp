@@ -1801,6 +1801,7 @@ Route::prefix('erp/analisa')->name('analisa.')->group(function () {
     Route::get ('harga-custom/pengaturan',                      [\App\Modules\Analysis\Controllers\CustomPriceController::class, 'settings'])->name('harga-custom.pengaturan');
     Route::post('harga-custom/pengaturan',                      [\App\Modules\Analysis\Controllers\CustomPriceController::class, 'saveSettings'])->name('harga-custom.pengaturan.save');
     Route::post('harga-custom/pengaturan/harga',                [\App\Modules\Analysis\Controllers\CustomPriceController::class, 'saveDefaults'])->name('harga-custom.pengaturan.harga');
+    Route::post('harga-custom/pengaturan/isian',                [\App\Modules\Analysis\Controllers\CustomPriceController::class, 'saveFormDefault'])->name('harga-custom.pengaturan.isian');
     Route::post('harga-custom/pengaturan/bahan',               [\App\Modules\Analysis\Controllers\CustomPriceController::class, 'saveMaterials'])->name('harga-custom.pengaturan.bahan');
 
     // Kalender Produksi — sebaran waktu satu hari per mesin & operator

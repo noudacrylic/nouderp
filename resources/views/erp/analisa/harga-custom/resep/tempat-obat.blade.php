@@ -25,16 +25,16 @@
     <p class="text-[11px] text-slate-400 -mt-2">Ready: 19 × 8 × 6 cm (panjang ke belakang, lebar = sisi depan berkantong).</p>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div>
-            <label class="{{ $label }}">Varian</label>
+        <div data-isian>
+            <div class="flex items-center justify-between gap-2 mb-1"><label class="{{ $label }} !mb-0">Varian</label>@include('erp.analisa.harga-custom._bawaan', ['field' => 'kantong'])</div>
             <select name="kantong" class="{{ $input }}">
                 <option value="1">Pakai kantong</option>
                 <option value="0" @selected((string) ($raw['kantong'] ?? '1') === '0')>Tanpa kantong</option>
             </select>
             <p class="text-[11px] text-slate-400 mt-1">Pakai kantong: bawah & samping P + 0,5 cm.</p>
         </div>
-        <div>
-            <label class="{{ $label }}">Bahan</label>
+        <div data-isian>
+            <div class="flex items-center justify-between gap-2 mb-1"><label class="{{ $label }} !mb-0">Bahan</label>@include('erp.analisa.harga-custom._bawaan', ['field' => 'bahan.utama'])</div>
             <select name="bahan[utama]" required class="{{ $input }}">
                 <option value="">— pilih bahan lembaran —</option>
                 @foreach($materials as $m)

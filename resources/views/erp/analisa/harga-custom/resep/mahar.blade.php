@@ -24,8 +24,8 @@
     <p class="text-[11px] text-slate-400 -mt-2">Sliding mengikuti sisi panjang (P). Mahar ready: tebal frame 6 cm.</p>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div>
-            <label class="{{ $label }}">Bahan body</label>
+        <div data-isian>
+            <div class="flex items-center justify-between gap-2 mb-1"><label class="{{ $label }} !mb-0">Bahan body</label>@include('erp.analisa.harga-custom._bawaan', ['field' => 'bahan.utama'])</div>
             <select name="bahan[utama]" required class="{{ $input }}">
                 <option value="">— pilih bahan lembaran —</option>
                 @foreach($materials as $m)
@@ -36,8 +36,8 @@
             </select>
             <p class="text-[11px] text-slate-400 mt-1">Bawah, samping, depan-belakang, sliding.</p>
         </div>
-        <div>
-            <label class="{{ $label }}">Bahan tutup</label>
+        <div data-isian>
+            <div class="flex items-center justify-between gap-2 mb-1"><label class="{{ $label }} !mb-0">Bahan tutup</label>@include('erp.analisa.harga-custom._bawaan', ['field' => 'bahan.tutup'])</div>
             <select name="bahan[tutup]" class="{{ $input }}">
                 <option value="">sama dengan body</option>
                 @foreach($materials as $m)

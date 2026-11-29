@@ -30,6 +30,13 @@ class CustomPriceController extends Controller
         $category = $this->category($request);
         $raw      = $request->except(['kategori', 'qty', 'packing_khusus', 'packing', 'setup', 'markup']);
 
+        // Bahan/varian bawaan kategori (tombol "Jadikan bawaan") mengisi pilihan yang belum dikirim.
+        foreach ($category->params['form_default'] ?? [] as $field => $value) {
+            if (!$request->has($field)) {
+                data_set($raw, $field, $value);
+            }
+        }
+
         // Setting & markup boleh diganti untuk SATU hitungan ini saja (tidak disimpan) —
         // angka bawaannya tetap dari Pengaturan kategori.
         $default = ['setup' => $category->setup_cost, 'markup' => $category->markup_percent];
@@ -202,7 +209,8 @@ class CustomPriceController extends Controller
             'min_order_enabled'      => $request->boolean('min_order_enabled'),
             'cnc_department_id'      => $request->input('cnc_department_id') ?: null,
             'assembly_department_id' => $request->input('assembly_department_id') ?: null,
-            'params'                 => $params,
+            // Bahan/varian bawaan form Hitung tidak ada di layar Pengaturan — jangan sampai terhapus.
+            'params'                 => $params + array_filter(['form_default' => $category->params['form_default'] ?? null]),
         ]);
 
         return back()->with('success', "Pengaturan {$category->name} disimpan.");
@@ -216,13 +224,14 @@ class CustomPriceController extends Controller
     {
         $category = $this->category($request);
         $request->validate([
-            'setup_cost'     => 'required|numeric|min:0',
-            'markup_percent' => 'required|numeric|min:0',
+            'setup_cost'     => 'required|string',
+            'markup_percent' => 'required|string',
         ]);
 
+        // Diisi dari kolom kuning di rincian (format Indonesia: "50.000", "60,00").
         $category->update([
-            'setup_cost'     => (float) $request->input('setup_cost'),
-            'markup_percent' => (float) $request->input('markup_percent'),
+            'setup_cost'     => max(0.0, (float) clean_number($request->input('setup_cost'))),
+            'markup_percent' => max(0.0, (float) clean_number($request->input('markup_percent'))),
         ]);
 
         $back = url()->previous();
@@ -231,6 +240,35 @@ class CustomPriceController extends Controller
         return redirect($back)->with('success', "Bawaan {$category->name} disimpan: setting Rp"
             . number_format($category->setup_cost, 0, ',', '.') . ', markup '
             . rtrim(rtrim(number_format($category->markup_percent, 2, ',', '.'), '0'), ',') . '%.');
+    }
+
+    /**
+     * Tombol "Jadikan bawaan" di samping pilihan bahan/varian layar Hitung: simpan pilihan itu
+     * supaya terisi otomatis saat kategori dibuka lagi. Nilai kosong = hapus bawaannya.
+     */
+    public function saveFormDefault(Request $request)
+    {
+        $category = $this->category($request);
+        $request->validate([
+            'field' => ['required', 'string', 'regex:/^(bahan\.[a-z_]+|kantong)$/'],
+            'value' => 'nullable|string|max:50',
+        ]);
+
+        $params   = $category->params ?? [];
+        $defaults = $params['form_default'] ?? [];
+        $value    = trim((string) $request->input('value'));
+        if ($value === '') {
+            unset($defaults[$request->input('field')]);
+        } else {
+            $defaults[$request->input('field')] = $value;
+        }
+        $params['form_default'] = $defaults;
+        if (!$defaults) {
+            unset($params['form_default']);
+        }
+        $category->update(['params' => $params]);
+
+        return response()->json(['ok' => true, 'form_default' => $defaults]);
     }
 
     public function saveMaterials(Request $request)
@@ -277,6 +315,7 @@ class CustomPriceController extends Controller
             'categories' => $this->service->categories(),
             'recipe'     => $this->service->recipe($category),
             'materials'  => $this->service->materials(),
+            'formDefault' => $category->params['form_default'] ?? [],
             'hinges'     => DB::table('products')->where('name', 'like', '%engsel%')->orderBy('name')->get(['id', 'sku', 'name']),
         ];
     }

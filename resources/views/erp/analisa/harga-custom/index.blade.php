@@ -235,14 +235,13 @@
                                 <td class="px-5 py-2 w-36 align-top whitespace-nowrap text-right">{{ $rp($r['packing'] + $r['packing_kayu'] + $r['packing_khusus']) }}</td>
                             </tr>
                             @php
-                                $ubah = abs($r['setup_cost'] - $default['setup']) > 0.001 || abs($r['markup_percent'] - $default['markup']) > 0.001;
                                 $kirim = 'this.form.requestSubmit()';
                             @endphp
                             <tr class="bg-amber-50/40">
                                 <td class="px-5 py-2">
                                     <div class="flex flex-wrap items-center gap-2">
                                         Setting
-                                        <input type="text" name="setup" form="form-hitung"
+                                        <input type="text" name="setup_cost" form="form-simpan-bawaan"
                                                value="{{ number_format($r['setup_cost'], 0, ',', '.') }}"
                                                onchange="{{ $kirim }}"
                                                class="rupiah-input border border-amber-300 bg-white rounded-lg px-2 py-1 text-sm w-28 text-right font-semibold">
@@ -259,7 +258,7 @@
                                 <td class="px-5 py-2">
                                     <div class="flex flex-wrap items-center gap-2">
                                         Markup
-                                        <input type="text" inputmode="decimal" name="markup" form="form-hitung"
+                                        <input type="text" inputmode="decimal" name="markup_percent" form="form-simpan-bawaan"
                                                value="{{ $angka($r['markup_percent'], 2) }}"
                                                onchange="{{ $kirim }}"
                                                class="border border-amber-300 bg-white rounded-lg px-2 py-1 text-sm w-20 text-right font-semibold">
@@ -271,14 +270,8 @@
                             </tr>
                             <tr>
                                 <td colspan="2" class="px-5 py-2 text-[11px] text-slate-500">
-                                    Ubah angka di kolom kuning lalu tekan Enter / klik di luar kolom → harga dihitung ulang.
-                                    @if($ubah)
-                                        <span class="text-amber-700 font-semibold">Beda dari bawaan ({{ $rp($default['setup']) }} &middot; {{ $angka($default['markup'], 2) }}%).</span>
-                                        <button type="submit" form="form-simpan-bawaan"
-                                                class="ml-1 border border-amber-400 text-amber-800 hover:bg-amber-50 px-2 py-0.5 rounded-lg font-semibold">
-                                            Simpan jadi bawaan {{ $category->name }}
-                                        </button>
-                                    @endif
+                                    Ubah angka di kolom kuning lalu tekan Enter / klik di luar kolom &rarr; langsung
+                                    <span class="font-semibold text-amber-700">tersimpan jadi bawaan {{ $category->name }}</span> dan harga dihitung ulang.
                                 </td>
                             </tr>
                             <tr class="bg-blue-50 font-black text-blue-800">
@@ -437,13 +430,44 @@
         </div>
     </div>
 
+    <script>
+        // Tombol "Jadikan bawaan" pilihan bahan/varian (partial _bawaan). Simpan tanpa memuat ulang
+        // halaman supaya isian lain yang belum dihitung tidak hilang.
+        function bawaanIsian(field, saved) {
+            return {
+                field, saved, cur: '', busy: false,
+                pasang() {
+                    const s = this.$el.closest('[data-isian]')?.querySelector('select');
+                    if (!s) return;
+                    this.cur = s.value;
+                    s.addEventListener('change', () => { this.cur = s.value; });
+                },
+                async simpan() {
+                    this.busy = true;
+                    try {
+                        const r = await fetch(@js(route('analisa.harga-custom.pengaturan.isian')), {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                            },
+                            body: JSON.stringify({ kategori: @js($category->code), field: this.field, value: this.cur }),
+                        });
+                        if (r.ok) this.saved = this.cur;
+                    } finally {
+                        this.busy = false;
+                    }
+                },
+            };
+        }
+    </script>
+
     @if($r && $r['ok'])
-        {{-- Simpan setting & markup yang sedang dicoba jadi angka bawaan kategori. --}}
+        {{-- Kolom Setting & Markup di rincian langsung tersimpan jadi bawaan kategori lewat form ini. --}}
         <form method="POST" action="{{ route('analisa.harga-custom.pengaturan.harga') }}" id="form-simpan-bawaan" class="hidden">
             @csrf
             <input type="hidden" name="kategori" value="{{ $category->code }}">
-            <input type="hidden" name="setup_cost" value="{{ $r['setup_cost'] }}">
-            <input type="hidden" name="markup_percent" value="{{ $r['markup_percent'] }}">
         </form>
     @endif
 </div>

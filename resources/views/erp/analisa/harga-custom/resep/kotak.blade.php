@@ -32,8 +32,8 @@
     </div>
 
     {{-- Bahan --}}
-    <div>
-        <label class="{{ $label }}">Bahan utama</label>
+    <div data-isian>
+        <div class="flex items-center justify-between gap-2 mb-1"><label class="{{ $label }} !mb-0">Bahan utama</label>@include('erp.analisa.harga-custom._bawaan', ['field' => 'bahan.utama'])</div>
         <select name="bahan[utama]" required class="{{ $input }}">
             <option value="">— pilih bahan lembaran —</option>
             @foreach($materials as $m)
