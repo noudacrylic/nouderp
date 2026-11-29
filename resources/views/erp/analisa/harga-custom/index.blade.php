@@ -220,11 +220,11 @@
                                 <td class="px-5 py-2">Packing {{ $r['packing_jenis'] === 'kayu' ? 'kayu' : 'instant' }}
                                     <div class="text-[11px] text-slate-400">
                                         overhead per surat jalan {{ $rp($r['packing']) }}
-                                        @if($r['packing_jenis'] === 'kayu' && ($r['kayu']['isi'] ?? 1) > 1)
-                                            @php $ss = $r['kayu']['susunan']; @endphp
-                                            <br>peti isi {{ $r['kayu']['isi'] }} pcs (tata {{ $ss['lebar'] }} × {{ $ss['panjang'] }}, tumpuk {{ $ss['tumpuk'] }}),
-                                            ukuran {{ $angka($r['kayu']['pendek']) }}×{{ $angka($r['kayu']['panjang']) }}×{{ $angka($r['kayu']['tebal']) }} cm
-                                            = {{ $rp($r['kayu']['peti_total']) }} per peti &divide; {{ $r['kayu']['isi'] }} pcs = {{ $rp($r['kayu']['total']) }}/pcs
+                                        @if($r['packing_jenis'] === 'kayu' && ($r['kayu']['susunan'] ?? null))
+                                            @php $kk = $r['kayu']; $ss = $kk['susunan']; @endphp
+                                            <br>{{ $kk['jumlah_peti'] }} peti, isi {{ $kk['isi'] }} pcs (tata {{ $ss['lebar'] }} × {{ $ss['panjang'] }}, tumpuk {{ $ss['tumpuk'] }}),
+                                            ukuran {{ $angka($kk['pendek']) }}×{{ $angka($kk['panjang']) }}×{{ $angka($kk['tebal']) }} cm
+                                            = {{ $rp($kk['peti_total']) }}/peti{{ $kk['jumlah_peti'] > 1 ? ' × ' . $kk['jumlah_peti'] : '' }} &divide; {{ $r['qty'] }} pcs = {{ $rp($kk['total']) }}/pcs
                                         @elseif($r['packing_jenis'] === 'kayu')
                                             &middot; peti {{ $angka($r['kayu']['pendek']) }}×{{ $angka($r['kayu']['panjang']) }}×{{ $angka($r['kayu']['tebal']) }} cm:
                                             atas-bawah {{ $rp($r['kayu']['biaya_ab']) }} + samping {{ $rp($r['kayu']['biaya_samping']) }} + proses {{ $rp($r['kayu']['proses']) }}

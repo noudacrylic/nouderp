@@ -453,21 +453,37 @@ class CustomPriceServiceTest extends TestCase
         $this->assertSame([], $geo['ready_skus']);
     }
 
-    public function test_tempat_obat_packing_kayu_30_pcs_per_peti(): void
+    public function test_tempat_obat_peti_kayu_mengikuti_jumlah_pesanan(): void
     {
         $svc    = app(CustomPriceService::class);
         $params = $svc->params(CustomPriceCategory::where('code', 'tempat_obat')->firstOrFail());
-        $this->assertSame(30.0, (float) $params['kayu_isi_per_peti']);
+        $this->assertSame(0.0, (float) $params['kayu_isi_per_peti']);   // seluruh pesanan satu peti
+        $o = ['p' => 19.5, 'l' => 6, 't' => 7];
 
-        // 19,5 × 6 × 7 (P + 0,5 kantong): tata 5 di lebar × 2 di panjang × tumpuk 3 = 30×39×21, +10 → 40×49×31
-        $kayu = $svc->packingKayu(['p' => 19.5, 'l' => 6, 't' => 7], $params);
+        // 30 pcs: tata 5 di lebar × 2 di panjang × tumpuk 3 = 30×39×21, +10 → 40×49×31
+        $kayu = $svc->packingKayu($o, $params, 30);
         $this->assertSame(['lebar' => 5, 'panjang' => 2, 'tumpuk' => 3], $kayu['susunan']);
+        $this->assertSame(1, $kayu['jumlah_peti']);
         $this->assertEqualsWithDelta(40, $kayu['pendek'], 0.001);
         $this->assertEqualsWithDelta(49, $kayu['panjang'], 0.001);
         $this->assertEqualsWithDelta(31, $kayu['tebal'], 0.001);
         $peti = 3920 * 4.464 + 5518 * 5.456 + 10_000;
         $this->assertEqualsWithDelta($peti, $kayu['peti_total'], 0.01);
         $this->assertEqualsWithDelta($peti / 30, $kayu['total'], 0.01);
+
+        // Makin banyak pesanan, peti per pcs makin murah; 1 pcs = satu peti penuh.
+        $satu  = $svc->packingKayu($o, $params, 1);
+        $limaP = $svc->packingKayu($o, $params, 50);
+        $this->assertSame(1, $satu['isi']);
+        $this->assertEqualsWithDelta($satu['peti_total'], $satu['total'], 0.01);
+        $this->assertSame(50, $limaP['isi']);
+        $this->assertLessThan($kayu['total'], $limaP['total']);
+
+        // Batas isi 30: 50 pcs dibagi rata 2 peti × 25.
+        $dua = $svc->packingKayu($o, ['kayu_isi_per_peti' => 30] + $params, 50);
+        $this->assertSame(2, $dua['jumlah_peti']);
+        $this->assertSame(25, $dua['isi']);
+        $this->assertEqualsWithDelta($dua['peti_total'] * 2 / 50, $dua['total'], 0.01);
     }
 
     public function test_grosir_tempat_obat_di_bawah_50_tetap_harga_normal(): void

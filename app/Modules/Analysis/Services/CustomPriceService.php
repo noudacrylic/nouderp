@@ -62,8 +62,8 @@ class CustomPriceService
         'kayu_rp_samping'        => ['label' => 'Kayu samping',                    'default' => 5.456, 'unit' => 'Rp/cm²'],
         'kayu_biaya_proses'      => ['label' => 'Kayu: biaya proses per peti',     'default' => 10000, 'unit' => 'Rp'],
         // Isi > 1: produk ditumpuk dalam satu peti (susunan termurah dicari otomatis), lalu tiap
-        // ukuran peti ditambah kayu_tambah_isi. Biaya peti dibagi isi (Tempat Obat 30, 29 Nov 2026).
-        'kayu_isi_per_peti'      => ['label' => 'Peti: isi per peti (1 = satu peti per pcs)', 'default' => 1, 'unit' => 'pcs'],
+        // ukuran peti ditambah kayu_tambah_isi. 0 = seluruh pesanan satu peti (Tempat Obat, 29 Nov 2026).
+        'kayu_isi_per_peti'      => ['label' => 'Peti: maksimal isi per peti (0 = seluruh pesanan satu peti, 1 = satu peti per pcs)', 'default' => 1, 'unit' => 'pcs'],
         'kayu_tambah_isi'        => ['label' => 'Peti isi banyak: tambahan tiap ukuran',      'default' => 10, 'unit' => 'cm'],
     ];
 
@@ -450,7 +450,12 @@ class CustomPriceService
 
         $params  = $this->params($category);
         $packing = $packing === 'kayu' ? 'kayu' : 'instant';
-        $kayu    = $this->packingKayu($geo['outer'], $params);
+        // Packing kayu per pcs bergantung jumlah pesanan (ukuran & jumlah peti) → dihitung per tingkat.
+        $kayuCache = [];
+        $kayuFor   = function (int $q) use (&$kayuCache, $geo, $params) {
+            return $kayuCache[$q] ??= $this->packingKayu($geo['outer'], $params, $q);
+        };
+        $kayu        = $kayuFor($qty);
         $packingKayu = $packing === 'kayu' ? $kayu['total'] : 0.0;
 
         $factors = $this->factors($category);
@@ -471,16 +476,16 @@ class CustomPriceService
         $warnings = array_merge($warnings, $capacity['warnings']);
         $minOrder = $category->min_order_enabled ? $capacity['min_order'] : null;
 
-        // Biaya yang sama berapa pun jumlah pesanannya.
+        // Biaya yang sama berapa pun jumlah pesanannya (packing kayu ditambah per tingkat di $tier).
         $perUnitFixed = $geo['material_cost'] + $geo['accessory_cost'] + $timeCost
-            + $basis['packing'] + $packingKayu + $packingKhusus;
+            + $basis['packing'] + $packingKhusus;
 
         $channels = $this->channelFees($params);
         $markup   = 1 + $category->markup_percent / 100;
 
-        $tier = function (int $q) use ($perUnitFixed, $category, $minOrder, $channels, $markup) {
+        $tier = function (int $q) use ($perUnitFixed, $category, $minOrder, $channels, $markup, $packing, $kayuFor) {
             $setup = $category->setup_cost / $q;
-            $hpp   = $perUnitFixed + $setup;
+            $hpp   = $perUnitFixed + $setup + ($packing === 'kayu' ? $kayuFor($q)['total'] : 0.0);
             $dasar = $hpp * $markup;
             $price = $this->roundPrice($dasar);
 
@@ -539,7 +544,7 @@ class CustomPriceService
             'packing_khusus' => $packingKhusus,
             'channels'       => $channels,
             // Pembanding: HPP produk ready berukuran sama, dengan packing Instant & tanpa setting.
-            'ready'          => $this->readyComparison($geo['ready_skus'], $perUnitFixed - $packingKayu - $packingKhusus),
+            'ready'          => $this->readyComparison($geo['ready_skus'], $perUnitFixed - $packingKhusus),
             'setup_cost'     => $category->setup_cost,
             'markup_percent' => $category->markup_percent,
             'capacity'       => $capacity,
@@ -635,28 +640,34 @@ class CustomPriceService
     }
 
     /**
-     * Peti kayu. Isi 1: sisi pendek + 2, sisi panjang + 4, tebal + 2 (sheet pemilik).
-     * Isi > 1: produk berdiri ditata a (arah lebar) × b (arah panjang) × c (tumpuk), a·b·c ≥ isi,
-     * pilih susunan peti termurah; tiap ukuran + kayu_tambah_isi. Biaya per pcs = biaya peti ÷ isi.
+     * Peti kayu untuk pesanan $qty pcs; total = biaya packing kayu PER PCS.
+     * Maksimal isi 1: satu peti per pcs, sisi pendek + 2, panjang + 4, tebal + 2 (sheet pemilik).
+     * Lainnya (0 = tanpa batas): pesanan dibagi rata ke ceil(qty ÷ maks) peti; isi tiap peti ditata
+     * a (arah lebar) × b (arah panjang) × c (tumpuk), a·b·c ≥ isi, susunan peti termurah dipilih;
+     * tiap ukuran + kayu_tambah_isi. Per pcs = biaya semua peti ÷ qty.
      * Atas-bawah = 2 × pendek × panjang; samping = 2 × (pendek + panjang) × tebal.
      */
-    public function packingKayu(array $outer, array $params): array
+    public function packingKayu(array $outer, array $params, int $qty = 1): array
     {
-        $isi = max(1, (int) round($params['kayu_isi_per_peti'] ?? 1));
+        $qty  = max(1, $qty);
+        $maks = max(0, (int) round($params['kayu_isi_per_peti'] ?? 1));
 
-        if ($isi === 1) {
+        if ($maks === 1) {
             return $this->peti(
                 min($outer['p'], $outer['l']) + $params['kemasan_tambah_pendek'],
                 max($outer['p'], $outer['l']) + $params['kemasan_tambah_panjang'],
                 $outer['t'] + $params['kemasan_tambah_tebal'],
                 $params,
-            ) + ['isi' => 1, 'susunan' => null];
+            ) + ['isi' => 1, 'jumlah_peti' => $qty, 'susunan' => null];
         }
 
-        $tambah = (float) $params['kayu_tambah_isi'];
-        $best   = null;
+        $jumlahPeti = $maks === 0 ? 1 : (int) ceil($qty / $maks);
+        $isi        = (int) ceil($qty / $jumlahPeti);
+        $tambah     = (float) $params['kayu_tambah_isi'];
+        $best       = null;
         for ($a = 1; $a <= $isi; $a++) {
-            for ($b = 1; $b <= $isi; $b++) {
+            // b lebih dari ceil(isi ÷ a) hanya melebarkan peti tanpa mengurangi tumpukan.
+            for ($b = 1; $b <= (int) ceil($isi / $a); $b++) {
                 $c = (int) ceil($isi / ($a * $b));
                 $x = $a * $outer['l'] + $tambah;
                 $y = $b * $outer['p'] + $tambah;
@@ -668,9 +679,10 @@ class CustomPriceService
             }
         }
 
-        $best['isi'] = $isi;
+        $best['isi']         = $isi;
+        $best['jumlah_peti'] = $jumlahPeti;
         foreach (['biaya_ab', 'biaya_samping', 'proses', 'total'] as $k) {
-            $best[$k] /= $isi;
+            $best[$k] = $best[$k] * $jumlahPeti / $qty;
         }
 
         return $best;
