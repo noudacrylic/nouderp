@@ -147,6 +147,7 @@ return [
                     ['label' => 'Retur',          'url' => '/erp/pos/fulfillment/retur',          'route_patterns' => ['pos.fulfillment.retur*'], 'badge' => 'retur', 'badge_style' => 'alert'],
                     ['label' => 'Selesai',        'url' => '/erp/pos/fulfillment/selesai',        'route_patterns' => ['pos.fulfillment.selesai*']],
                     ['label' => 'Pembatalan',     'url' => '/erp/pos/fulfillment/pembatalan',     'route_patterns' => ['pos.fulfillment.pembatalan*'], 'badge' => 'pembatalan', 'badge_style' => 'alert'],
+                    ['label' => '📦 Meja Packing', 'url' => '/erp/pos/fulfillment/meja-packing',  'route_patterns' => ['pos.fulfillment.meja-packing*']],
                 ],
             ],
             // FUTURE: 'pos.direct-invoice' => ['label' => 'Buat Order POS', 'url' => '/erp/pos/direct-invoice', 'route_patterns' => ['pos.direct-invoice.*']],

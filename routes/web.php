@@ -1263,6 +1263,13 @@ Route::prefix('erp/pos')->name('pos.')->group(function () {
     // Resolve promo untuk Kasir (akses lewat menu pos, supaya kasir non-admin tetap bisa).
     Route::get('/kasir/promo-resolve', [\App\Http\Controllers\Sales\PromosiController::class, 'resolveApi'])->name('kasir.promo-resolve');
 
+    // Meja Packing (29 Nov 2026) — scan resi sebelum packing: data penilaian + penanda Video Packing.
+    Route::get ('/fulfillment/meja-packing',          [\App\Modules\POS\Controllers\MejaPackingController::class, 'index'])->name('fulfillment.meja-packing');
+    Route::get ('/fulfillment/meja-packing/keadaan',  [\App\Modules\POS\Controllers\MejaPackingController::class, 'keadaan'])->name('fulfillment.meja-packing.keadaan');
+    Route::post('/fulfillment/meja-packing/scan',     [\App\Modules\POS\Controllers\MejaPackingController::class, 'scan'])->name('fulfillment.meja-packing.scan');
+    Route::post('/fulfillment/meja-packing/selesai',  [\App\Modules\POS\Controllers\MejaPackingController::class, 'selesai'])->name('fulfillment.meja-packing.selesai');
+    Route::post('/fulfillment/meja-packing/{catatan}/batal', [\App\Modules\POS\Controllers\MejaPackingController::class, 'batal'])->whereNumber('catatan')->name('fulfillment.meja-packing.batal');
+
     Route::get('/fulfillment/semua',          [\App\Modules\POS\Controllers\FulfillmentController::class, 'semua'])->name('fulfillment.semua');
     Route::get('/fulfillment/belum-bayar',    [\App\Modules\POS\Controllers\FulfillmentController::class, 'belumBayar'])->name('fulfillment.belum-bayar');
     // Tab lama "Belum Siap" kini sub-tab dari Perlu Diproses — tautan/bookmark lama dialihkan.
