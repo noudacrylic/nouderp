@@ -3,6 +3,7 @@
 namespace App\Modules\Analysis\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Analysis\CustomPrice\MultiUkuran;
 use App\Modules\Analysis\Models\CustomPriceCategory;
 use App\Modules\Analysis\Models\CustomPriceMaterial;
 use App\Modules\Analysis\Models\CustomPriceSample;
@@ -49,7 +50,28 @@ class CustomPriceController extends Controller
 
         // Form dikirim lewat GET supaya hasilnya bisa dibuka ulang / dibagikan apa adanya.
         $result = null;
-        if ($request->filled('p')) {
+        $multi  = null;
+        if ($this->service->recipe($category) instanceof MultiUkuran) {
+            // Banyak ukuran: baris[i][p,l,t,qty]; rincian HPP ditampilkan untuk baris pilihan.
+            $raw = collect($raw)->except(['baris', 'rincian'])->all();
+            if ($request->has('baris')) {
+                $multi = $this->service->calculateRows(
+                    $category,
+                    $raw,
+                    (array) $request->input('baris', []),
+                    (float) clean_number($request->input('packing_khusus', 0)),
+                    (string) $request->input('packing', 'instant'),
+                );
+                if (!$multi['ok']) {
+                    $result = ['ok' => false, 'errors' => $multi['errors']];
+                } else {
+                    $pilih  = min(max(0, (int) $request->input('rincian', 0)), count($multi['rows']) - 1);
+                    $result = $multi['rows'][$pilih]['result'];
+                    $multi['pilih'] = $pilih;
+                }
+            }
+            $raw['baris'] = $request->input('baris') ?: [['p' => '', 'l' => '', 't' => '', 'qty' => 1]];
+        } elseif ($request->filled('p')) {
             $result = $this->service->calculate(
                 $category,
                 $raw,
@@ -68,6 +90,7 @@ class CustomPriceController extends Controller
                 'markup'         => $request->input('markup'),
             ],
             'result'  => $result,
+            'multi'   => $multi,
             'default' => $default,
         ]);
     }
@@ -250,7 +273,7 @@ class CustomPriceController extends Controller
     {
         $category = $this->category($request);
         $request->validate([
-            'field' => ['required', 'string', 'regex:/^(bahan\.[a-z_]+|kantong)$/'],
+            'field' => ['required', 'string', 'regex:/^(bahan\.[a-z_]+|kantong|alas)$/'],
             'value' => 'nullable|string|max:50',
         ]);
 

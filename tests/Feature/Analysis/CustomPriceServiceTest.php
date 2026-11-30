@@ -548,6 +548,81 @@ class CustomPriceServiceTest extends TestCase
         $this->assertSame('0', $to->fresh()->params['form_default']['kantong']);
     }
 
+    public function test_geometri_tutup_seserahan_saja_dan_pakai_alas(): void
+    {
+        $ts = CustomPriceCategory::where('code', 'tutup_seserahan')->firstOrFail();
+        $ts->update(['cnc_department_id' => $this->cnc, 'assembly_department_id' => $this->asm]);
+        $svc = app(CustomPriceService::class);
+
+        $saja = $svc->geometry($ts->fresh(), ['p' => '30', 'l' => '20', 't' => '15', 'bahan' => ['utama' => $this->bahan]]);
+        $this->assertTrue($saja['ok'], implode(' ', $saja['errors'] ?? []));
+        // atas 30×20 + samping 2×30×15 + depan-belakang 2×20×15
+        $this->assertEqualsWithDelta(600 + 900 + 600, $saja['area_total'], 0.001);
+        $this->assertEqualsWithDelta(2 * 50 + 4 * 15, $saja['lem_cm'], 0.001);
+        $this->assertEqualsWithDelta(5, $saja['komponen'], 0.001);
+
+        $alas = $svc->geometry($ts->fresh(), ['p' => '30', 'l' => '20', 't' => '15', 'alas' => '1', 'bahan' => ['utama' => $this->bahan]]);
+        // + alas 30×20 + 2×30×5 + 2×20×5 (tinggi alas 5 cm)
+        $this->assertEqualsWithDelta(2100 + 600 + 300 + 200, $alas['area_total'], 0.001);
+        $this->assertEqualsWithDelta(160 + 2 * 50 + 4 * 5, $alas['lem_cm'], 0.001);
+        $this->assertEqualsWithDelta(10, $alas['komponen'], 0.001);
+        $this->assertEqualsWithDelta(20, $alas['outer']['t'], 0.001);
+    }
+
+    public function test_tutup_seserahan_banyak_ukuran_setting_sekali_per_pesanan(): void
+    {
+        $user = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        $ts   = CustomPriceCategory::where('code', 'tutup_seserahan')->firstOrFail();
+        $ts->update(['cnc_department_id' => $this->cnc, 'assembly_department_id' => $this->asm]);
+        $svc  = app(CustomPriceService::class);
+
+        $baris = [
+            ['p' => '30', 'l' => '20', 't' => '15', 'qty' => '1'],
+            ['p' => '40', 'l' => '30', 't' => '20', 'qty' => '2'],
+            ['p' => '', 'l' => '', 't' => '', 'qty' => '1'],   // baris kosong diabaikan
+        ];
+        $m = $svc->calculateRows($ts->fresh(), ['bahan' => ['utama' => $this->bahan]], $baris);
+
+        $this->assertTrue($m['ok'], implode(' ', $m['errors']));
+        $this->assertCount(2, $m['rows']);
+        $this->assertSame(3, $m['total_qty']);
+        foreach ($m['rows'] as $row) {
+            // setting Rp50rb dibagi total 3 pcs, bukan jumlah baris itu
+            $this->assertEqualsWithDelta(50_000 / 3, $row['result']['current']['setup_per_unit'], 0.01);
+        }
+        $this->assertEqualsWithDelta(
+            $m['rows'][0]['result']['current']['total'] + $m['rows'][1]['result']['current']['total'],
+            $m['total'], 0.01,
+        );
+        $this->assertStringContainsString('30 x 20 x 15 cm', $m['text']);
+        $this->assertStringContainsString('x 2 pcs', $m['text']);
+        $this->assertStringContainsString('Total 3 pcs', $m['text']);
+
+        // Halaman: ringkasan banyak ukuran, tanpa kartu grosir.
+        $this->actingAs($user)->get(route('analisa.harga-custom.index', [
+            'kategori' => 'tutup_seserahan', 'alas' => '1',
+            'bahan'    => ['utama' => $this->bahan], 'baris' => $baris, 'rincian' => 1,
+        ]))
+            ->assertOk()
+            ->assertSee('Total pesanan 3 pcs')
+            ->assertSee('Tambah ukuran')
+            ->assertSee('40 x 30 x 20 cm + alas')
+            ->assertSee('(total semua ukuran)')
+            ->assertDontSee('Harga Grosir');
+
+        // Dibuka tanpa isian: satu baris kosong, belum ada hasil.
+        $this->actingAs($user)->get(route('analisa.harga-custom.index', ['kategori' => 'tutup_seserahan']))
+            ->assertOk()
+            ->assertSee('Tambah ukuran')
+            ->assertDontSee('Total pesanan');
+
+        // Faktor Waktu (form sampel satu ukuran) & Pengaturan tetap terbuka.
+        $this->actingAs($user)->get(route('analisa.harga-custom.faktor', ['kategori' => 'tutup_seserahan']))
+            ->assertOk()->assertDontSee('Tambah ukuran');
+        $this->actingAs($user)->get(route('analisa.harga-custom.pengaturan', ['kategori' => 'tutup_seserahan']))
+            ->assertOk()->assertSee('Tinggi alas');
+    }
+
     public function test_halaman_hitung_mahar(): void
     {
         $user = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);

@@ -5,6 +5,8 @@
     $angka = fn (?float $v, int $d = 1) => $v === null ? '—' : number_format((float) $v, $d, ',', '.');
     $menit = fn (?float $sec) => $sec === null ? '—' : number_format($sec / 60, 1, ',', '.') . ' mnt';
     $r     = $result;
+    $multi = $multi ?? null;
+    $banyakUkuran = isset($raw['baris']);   // resep MultiUkuran: jumlah per baris, bukan satu kolom
 @endphp
 
 @section('content')
@@ -40,12 +42,14 @@
 
             @include($recipe->formView())
 
-            <div class="grid grid-cols-3 gap-3 pt-2 border-t border-slate-100">
-                <div>
-                    <label class="block text-[11px] font-bold text-slate-500 mb-1">Jumlah pesanan (pcs)</label>
-                    <input type="text" inputmode="numeric" name="qty" value="{{ $raw['qty'] ?? 1 }}"
-                           class="border border-slate-200 rounded-xl px-3 py-2 text-sm w-full text-right">
-                </div>
+            <div class="grid {{ $banyakUkuran ? 'grid-cols-2' : 'grid-cols-3' }} gap-3 pt-2 border-t border-slate-100">
+                @unless($banyakUkuran)
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-500 mb-1">Jumlah pesanan (pcs)</label>
+                        <input type="text" inputmode="numeric" name="qty" value="{{ $raw['qty'] ?? 1 }}"
+                               class="border border-slate-200 rounded-xl px-3 py-2 text-sm w-full text-right">
+                    </div>
+                @endunless
                 <div>
                     <label class="block text-[11px] font-bold text-slate-500 mb-1">Packing</label>
                     <select name="packing" class="border border-slate-200 rounded-xl px-3 py-2 text-sm w-full">
@@ -88,6 +92,74 @@
                     </div>
                 @endif
 
+                @if($multi && $multi['ok'])
+                    {{-- Pesanan banyak ukuran: ringkasan per baris + total --}}
+                    <div class="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden">
+                        <div class="px-5 pt-5">
+                            <div class="text-[11px] font-bold uppercase tracking-widest text-slate-400">Total pesanan {{ $multi['total_qty'] }} pcs &middot; Non-MP</div>
+                            <div class="text-3xl font-black text-slate-800">{{ $rp($multi['total']) }}</div>
+                            <div class="text-sm text-slate-500">HPP total {{ $rp($multi['hpp_total']) }} &middot; untung {{ $rp($multi['total'] - $multi['hpp_total']) }}</div>
+                        </div>
+                        <div class="overflow-x-auto mt-3">
+                            <table class="w-full text-sm tabular-nums" style="min-width:560px">
+                                <thead class="bg-slate-50 text-[10px] uppercase tracking-widest text-slate-400">
+                                    <tr>
+                                        <th class="px-5 py-2 text-left">Ukuran</th>
+                                        <th class="px-3 py-2 text-right">Jumlah</th>
+                                        <th class="px-3 py-2 text-right">Harga/pcs</th>
+                                        <th class="px-3 py-2 text-right">Subtotal</th>
+                                        @foreach($multi['channels'] as $ch)
+                                            <th class="px-3 py-2 text-right whitespace-nowrap">{{ $ch['label'] }}/pcs</th>
+                                        @endforeach
+                                        <th class="px-5 py-2"></th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-50">
+                                    @foreach($multi['rows'] as $i => $row)
+                                        @php $cur = $row['result']['current']; @endphp
+                                        <tr class="{{ $i === $multi['pilih'] ? 'bg-blue-50/60 font-semibold' : '' }}">
+                                            <td class="px-5 py-2 whitespace-nowrap">{{ $row['result']['description'] }}</td>
+                                            <td class="px-3 py-2 text-right">{{ $cur['qty'] }}</td>
+                                            <td class="px-3 py-2 text-right whitespace-nowrap">{{ $rp($cur['price']) }}</td>
+                                            <td class="px-3 py-2 text-right whitespace-nowrap">{{ $rp($cur['total']) }}</td>
+                                            @foreach($multi['channels'] as $key => $ch)
+                                                <td class="px-3 py-2 text-right whitespace-nowrap">{{ $rp($cur['channels'][$key]['price'] ?? null) }}</td>
+                                            @endforeach
+                                            <td class="px-5 py-2 text-right whitespace-nowrap">
+                                                @if($i === $multi['pilih'])
+                                                    <span class="text-[11px] text-blue-600">rincian &darr;</span>
+                                                @else
+                                                    <a href="{{ request()->fullUrlWithQuery(['rincian' => $i]) }}" class="text-[11px] text-blue-600 hover:underline">rincian</a>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                    <tr class="bg-slate-50 font-bold">
+                                        <td class="px-5 py-2">Total</td>
+                                        <td class="px-3 py-2 text-right">{{ $multi['total_qty'] }}</td>
+                                        <td></td>
+                                        <td class="px-3 py-2 text-right whitespace-nowrap">{{ $rp($multi['total']) }}</td>
+                                        @foreach($multi['channels'] as $ch)
+                                            <td class="px-3 py-2 text-right whitespace-nowrap">{{ $rp($ch['total']) }}</td>
+                                        @endforeach
+                                        <td></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="p-5" x-data="{ copied: false }">
+                            <div class="text-[11px] font-bold text-slate-500 mb-1">Teks siap kirim</div>
+                            <div class="flex gap-2">
+                                <textarea x-ref="teks" readonly rows="{{ min(10, count($multi['rows']) + 2) }}"
+                                          class="flex-1 border border-slate-200 rounded-xl px-3 py-2 text-sm bg-slate-50">{{ $multi['text'] }}</textarea>
+                                <button type="button"
+                                        @click="navigator.clipboard.writeText($refs.teks.value); copied = true; setTimeout(() => copied = false, 1500)"
+                                        class="border border-slate-200 text-slate-600 hover:bg-slate-50 px-3 rounded-xl text-xs font-semibold"
+                                        x-text="copied ? 'Tersalin' : 'Salin'">Salin</button>
+                            </div>
+                        </div>
+                    </div>
+                @else
                 {{-- Harga utama --}}
                 <div class="bg-white border border-slate-100 rounded-2xl shadow-sm p-5">
                     <div class="flex flex-wrap items-end justify-between gap-4">
@@ -130,9 +202,11 @@
                     </div>
                 </div>
 
+                @endif
+
                 {{-- Rincian HPP --}}
                 <div class="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden">
-                    <div class="px-5 py-3 border-b border-slate-100 text-sm font-bold text-slate-700">Rincian HPP per pcs @ {{ $r['qty'] }} pcs</div>
+                    <div class="px-5 py-3 border-b border-slate-100 text-sm font-bold text-slate-700">Rincian HPP per pcs{{ $multi ? ' — ' . $r['description'] : '' }} @ {{ $r['qty'] }} pcs</div>
                     <table class="w-full text-sm tabular-nums" x-data="{ bahanBuka: false }">
                         <tbody class="divide-y divide-slate-50">
                             <tr class="cursor-pointer hover:bg-slate-50" @click="bahanBuka = !bahanBuka">
@@ -245,7 +319,7 @@
                                                value="{{ number_format($r['setup_cost'], 0, ',', '.') }}"
                                                onchange="{{ $kirim }}"
                                                class="rupiah-input border border-amber-300 bg-white rounded-lg px-2 py-1 text-sm w-28 text-right font-semibold">
-                                        <span class="text-[11px] text-slate-500">per pesanan &divide; {{ $r['qty'] }} pcs</span>
+                                        <span class="text-[11px] text-slate-500">per pesanan &divide; {{ $r['setup_qty'] ?? $r['qty'] }} pcs{{ $multi ? ' (total semua ukuran)' : '' }}</span>
                                     </div>
                                 </td>
                                 <td class="px-5 py-2 w-36 align-top whitespace-nowrap text-right">{{ $rp($r['current']['setup_per_unit']) }}</td>
@@ -295,7 +369,8 @@
                     </div>
                 </div>
 
-                {{-- Harga grosir terkunci per kelompok jumlah + untung pesanan ini --}}
+                {{-- Harga grosir terkunci per kelompok jumlah + untung pesanan ini (bukan untuk banyak ukuran) --}}
+                @if(!$multi)
                 @php $g = $r['grosir']; @endphp
                 <div class="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden">
                     <div class="px-5 py-3 border-b border-slate-100">
@@ -378,6 +453,7 @@
                         Batas minimal order & grosir diubah di Pengaturan.
                     </div>
                 </div>
+                @endif
 
                 {{-- Cek silang dengan produk ready berukuran sama --}}
                 @if($r['ready'])

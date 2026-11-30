@@ -6,6 +6,7 @@ use App\Modules\Analysis\CustomPrice\Recipe;
 use App\Modules\Analysis\CustomPrice\Recipes\KotakRecipe;
 use App\Modules\Analysis\CustomPrice\Recipes\MaharRecipe;
 use App\Modules\Analysis\CustomPrice\Recipes\TempatObatRecipe;
+use App\Modules\Analysis\CustomPrice\Recipes\TutupSeserahanRecipe;
 use App\Modules\Analysis\Models\CustomPriceCategory;
 use App\Modules\Analysis\Models\CustomPriceMaterial;
 use App\Modules\Analysis\Models\CustomPriceSample;
@@ -118,7 +119,7 @@ class CustomPriceService
     public function recipes(): array
     {
         $out = [];
-        foreach ([new MaharRecipe(), new TempatObatRecipe(), new KotakRecipe()] as $r) {
+        foreach ([new MaharRecipe(), new TempatObatRecipe(), new TutupSeserahanRecipe(), new KotakRecipe()] as $r) {
             $out[$r->code()] = $r;
         }
 
@@ -440,9 +441,14 @@ class CustomPriceService
     /**
      * @param  array  $raw  input mentah form (termasuk 'bahan' => [role => product_id])
      */
-    public function calculate(CustomPriceCategory $category, array $raw, int $qty, float $packingKhusus = 0.0, string $packing = 'instant'): array
+    /**
+     * @param  int|null  $setupQty  pembagi biaya setting; pesanan banyak ukuran = total pcs semua
+     *                              baris (setting sekali per pesanan). Null = $qty / jumlah tingkat.
+     */
+    public function calculate(CustomPriceCategory $category, array $raw, int $qty, float $packingKhusus = 0.0, string $packing = 'instant', ?int $setupQty = null): array
     {
         $qty = max(1, $qty);
+        $setupQty = $setupQty !== null ? max(1, $setupQty) : null;
         $geo = $this->geometry($category, $raw);
         if (!$geo['ok']) {
             return $geo;
@@ -483,8 +489,8 @@ class CustomPriceService
         $channels = $this->channelFees($params);
         $markup   = 1 + $category->markup_percent / 100;
 
-        $tier = function (int $q) use ($perUnitFixed, $category, $minOrder, $channels, $markup, $packing, $kayuFor) {
-            $setup = $category->setup_cost / $q;
+        $tier = function (int $q) use ($perUnitFixed, $category, $minOrder, $channels, $markup, $packing, $kayuFor, $setupQty) {
+            $setup = $category->setup_cost / ($setupQty ?? $q);
             $hpp   = $perUnitFixed + $setup + ($packing === 'kayu' ? $kayuFor($q)['total'] : 0.0);
             $dasar = $hpp * $markup;
             $price = $this->roundPrice($dasar);
@@ -530,6 +536,7 @@ class CustomPriceService
         // array_merge, bukan `+`: kunci `warnings` di $geo harus TERTIMPA daftar lengkapnya.
         return array_merge($geo, [
             'qty'            => $qty,
+            'setup_qty'      => $setupQty ?? $qty,
             'factors'        => $factors,
             'cnc_sec'        => $cncSec,
             'asm_sec'        => $asmSec,
@@ -555,6 +562,79 @@ class CustomPriceService
             'text'           => $this->customerText($category, $geo, $current, $raw['nama'] ?? null),
             'warnings'       => $warnings,
         ]);
+    }
+
+    /**
+     * Pesanan banyak ukuran (resep MultiUkuran): tiap baris {p,l,t,qty} dihitung sendiri dengan
+     * bahan/tipe yang sama, biaya setting dibagi total pcs semua baris.
+     *
+     * @param  array<int,array{p:mixed,l:mixed,t:mixed,qty:mixed}>  $baris
+     */
+    public function calculateRows(CustomPriceCategory $category, array $raw, array $baris, float $packingKhusus = 0.0, string $packing = 'instant'): array
+    {
+        $baris = array_values(array_filter(array_map(fn ($b) => [
+            'p'   => trim((string) ($b['p'] ?? '')),
+            'l'   => trim((string) ($b['l'] ?? '')),
+            't'   => trim((string) ($b['t'] ?? '')),
+            'qty' => max(1, (int) round((float) clean_number($b['qty'] ?? 1) ?: 1)),
+        ], $baris), fn ($b) => $b['p'] !== '' || $b['l'] !== '' || $b['t'] !== ''));
+
+        if (!$baris) {
+            return ['ok' => false, 'errors' => ['Isi minimal satu baris ukuran.'], 'rows' => []];
+        }
+
+        $totalQty = array_sum(array_column($baris, 'qty'));
+        $rows     = [];
+        $errors   = [];
+        foreach ($baris as $i => $b) {
+            $res = $this->calculate($category, ['p' => $b['p'], 'l' => $b['l'], 't' => $b['t']] + $raw,
+                $b['qty'], $packingKhusus, $packing, $totalQty);
+            if (!$res['ok']) {
+                foreach ($res['errors'] as $e) {
+                    $errors[] = 'Baris ' . ($i + 1) . ': ' . $e;
+                }
+            }
+            $rows[] = ['input' => $b, 'result' => $res];
+        }
+
+        if ($errors) {
+            return ['ok' => false, 'errors' => $errors, 'rows' => $rows];
+        }
+
+        $total    = 0.0;
+        $hpp      = 0.0;
+        $channels = [];
+        foreach ($rows as $row) {
+            $cur    = $row['result']['current'];
+            $total += $cur['total'];
+            $hpp   += $cur['hpp'] * $cur['qty'];
+            foreach ($cur['channels'] as $key => $ch) {
+                $channels[$key] ??= ['label' => $ch['label'], 'total' => 0.0];
+                $channels[$key]['total'] += ($ch['price'] ?? 0) * $cur['qty'];
+            }
+        }
+
+        $rp    = fn (float $v) => 'Rp' . number_format($v, 0, ',', '.');
+        $first = $rows[0]['result'];
+        $bahan = collect($first['panels'])->pluck('material_name')->unique()->implode(' + ');
+        $judul = trim((string) ($raw['nama'] ?? '')) !== '' ? trim($raw['nama']) : $category->name . ' Akrilik';
+        $lines = ["{$judul}, bahan {$bahan}:"];
+        foreach ($rows as $row) {
+            $cur     = $row['result']['current'];
+            $lines[] = "- {$row['result']['description']} = {$rp($cur['price'])} x {$cur['qty']} pcs = {$rp($cur['total'])}";
+        }
+        $lines[] = "Total {$totalQty} pcs = {$rp($total)}";
+
+        return [
+            'ok'        => true,
+            'errors'    => [],
+            'rows'      => $rows,
+            'total_qty' => $totalQty,
+            'total'     => $total,
+            'hpp_total' => $hpp,
+            'channels'  => $channels,
+            'text'      => implode(PHP_EOL, $lines),
+        ];
     }
 
     /**
