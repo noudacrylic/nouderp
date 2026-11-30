@@ -118,7 +118,16 @@ class KataKunciController extends Controller
         } catch (\Throwable $e) {
             return back()->with('error', 'Autocomplete gagal: ' . $e->getMessage());
         }
-        return back()->with('success', "Autocomplete {$jenis->nama}: {$a['baru']} kata baru, {$a['terlihat']} sudah ada di bank.");
+        $pesan = "Autocomplete {$jenis->nama}: {$a['baru']} kata baru, {$a['terlihat']} sudah ada di bank.";
+        if ($a['baru']) {
+            try {
+                $k = app(KelompokKataKunciService::class)->kelompokkan(600);
+                $pesan .= " Diperiksa AI: {$k['berubah']} dipindah/dinonaktifkan (bukan produk kita).";
+            } catch (\Throwable) {
+                $pesan .= ' (Pemeriksaan AI gagal — tekan Kelompokkan dengan AI.)';
+            }
+        }
+        return back()->with('success', $pesan);
     }
 
     /** Kelompokkan kata tanpa jenis / hasil alias dengan AI (Haiku; ±150 kata per panggilan, beberapa detik). */

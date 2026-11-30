@@ -38,7 +38,10 @@ class AutocompleteService
             ->merge(explode('/', mb_strtolower($jenis->nama)))
             ->merge(SearchConsoleService::ALIAS[$jenis->nama] ?? [])
             ->merge($jenis->kataKunci()->where('aktif', true)->orderByDesc('gsc_tayang')->limit(3)->pluck('kata'))
-            ->map(fn ($k) => trim($k))->filter(fn ($k) => mb_strlen($k) >= 3)->unique()->values();
+            ->map(fn ($k) => trim($k))->filter(fn ($k) => mb_strlen($k) >= 3)
+            // Kata dasar tanpa "akrilik" ("nama meja", "display") menarik saran perabot/lain → dipertegas.
+            ->map(fn ($k) => preg_match('/akrilik|acrylic/u', $k) ? $k : "$k akrilik")
+            ->unique()->values();
 
         $semua = [];
         $permintaan = 0;
@@ -61,7 +64,9 @@ class AutocompleteService
                 continue;
             }
             SeoKataKunci::create([
-                'kata' => $kata, 'sumber' => 'auto', 'seo_jenis_id' => $jenis->id, 'jenis_oleh' => 'riset',
+                // jenis_oleh 'alias' = tebakan kasar → diperiksa ulang KelompokKataKunciService
+                // (yang bukan produk kita dinonaktifkan).
+                'kata' => $kata, 'sumber' => 'auto', 'seo_jenis_id' => $jenis->id, 'jenis_oleh' => 'alias',
                 'niat' => $this->niat($kata), 'autocomplete_at' => now(),
             ]);
             $baru++;

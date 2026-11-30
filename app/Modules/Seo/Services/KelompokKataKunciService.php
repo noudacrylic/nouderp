@@ -40,7 +40,8 @@ class KelompokKataKunciService
                 if (!array_key_exists($k->kata, $hasil)) continue; // tak dijawab → coba lagi lain kali
                 $id = $hasil[$k->kata] === null ? null : ($peta[mb_strtolower($hasil[$k->kata])] ?? null);
                 if ($id !== $k->seo_jenis_id) $berubah++;
-                $k->update(['seo_jenis_id' => $id, 'jenis_oleh' => 'ai']);
+                // Saran Google Autocomplete yang bukan produk kita ("nama meja dapur") → nonaktif.
+                $k->update(['seo_jenis_id' => $id, 'jenis_oleh' => 'ai'] + ($id === null && $k->sumber === 'auto' ? ['aktif' => false] : []));
             }
         }
 

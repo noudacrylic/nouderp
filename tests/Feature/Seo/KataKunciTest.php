@@ -270,13 +270,20 @@ class KataKunciTest extends TestCase
             $this->assertSame(['firefox', 'id', 'id'], [$p['client'], $p['hl'], $p['gl']]);
             return Http::response(json_encode([$p['q'], match ($p['q']) {
                 'plakat akrilik'  => ['plakat akrilik', 'plakat akrilik custom', 'harga plakat akrilik'],
-                'plakat akrilik ' => ['plakat akrilik wisuda', 'plakat akrilik terdekat'],
+                'plakat akrilik ' => ['plakat akrilik wisuda', 'plakat akrilik terdekat', 'plakat kayu jati'],
                 default           => [],
             }]));
         }]);
 
+        // Sesudah autocomplete, AI memeriksa kata baru: yang bukan produk akrilik → nonaktif.
+        $this->claude->jawaban = [FakeClaudeClient::teks(json_encode(['hasil' => [
+            ['kata' => 'plakat akrilik wisuda', 'jenis' => 'Plakat Akrilik'],
+            ['kata' => 'plakat kayu jati', 'jenis' => null],
+        ]]))];
         $owner = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $this->actingAs($owner)->post(route('store.kata-kunci.autocomplete', $plakat->id))->assertSessionHas('success');
+        $this->assertFalse((bool) SeoKataKunci::where('kata', 'plakat kayu jati')->value('aktif'));
+        $this->assertTrue((bool) SeoKataKunci::where('kata', 'plakat akrilik wisuda')->value('aktif'));
 
         $this->assertNotNull($ada->fresh()->autocomplete_at, 'Kata yang sudah ada ditandai muncul di Google.');
         $this->assertSame('riset', $ada->fresh()->sumber);
@@ -285,7 +292,7 @@ class KataKunciTest extends TestCase
         $this->assertSame('beli', SeoKataKunci::where('kata', 'harga plakat akrilik')->value('niat'));
         $this->assertSame('lokal', SeoKataKunci::where('kata', 'plakat akrilik terdekat')->value('niat'));
         $this->assertNotNull($plakat->fresh()->autocomplete_at);
-        Http::assertSentCount(5 * 3); // 5 pola × (nama jenis + alias "plakat" + kata kuat yang sudah ada)
+        Http::assertSentCount(5 * 2); // 5 pola × ("plakat akrilik" [alias "plakat" dipertegas = sama] + kata kuat yang sudah ada)
 
         $this->get(route('store.kata-kunci.index', ['jenis' => $plakat->id]))->assertOk()->assertSee('🔤 Google')->assertSee('Google Autocomplete');
     }

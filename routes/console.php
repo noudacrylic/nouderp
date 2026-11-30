@@ -48,6 +48,8 @@ Artisan::command('seo:riset-kata-kunci {jenis? : id atau nama jenis} {--antrean 
             try {
                 $a = app(\App\Modules\Seo\Services\AutocompleteService::class)->jalankan($jenis->fresh());
                 $this->info("  Autocomplete: {$a['baru']} baru, {$a['terlihat']} sudah ada");
+                $k = app(\App\Modules\Seo\Services\KelompokKataKunciService::class)->kelompokkan();
+                $this->info("  Diperiksa AI: {$k['berubah']} dipindah/dinonaktifkan");
             } catch (\Throwable $e) {
                 $this->warn('  Autocomplete gagal: ' . $e->getMessage()); // riset AI tetap tercatat berhasil
             }
@@ -97,6 +99,8 @@ Artisan::command('seo:autocomplete {jenis? : id atau nama jenis; kosong = semua 
         $a = app(\App\Modules\Seo\Services\AutocompleteService::class)->jalankan($jenis);
         $this->info("{$jenis->nama}: {$a['baru']} baru, {$a['terlihat']} sudah ada ({$a['permintaan']} ketikan)");
     }
+    $k = app(\App\Modules\Seo\Services\KelompokKataKunciService::class)->kelompokkan();
+    $this->info("Diperiksa AI: {$k['diperiksa']} kata, {$k['berubah']} pindah/nonaktif.");
 })->purpose('Ambil saran Google Autocomplete per jenis ke bank kata kunci (gratis)');
 
 Artisan::command('seo:kelompokkan', function () {
