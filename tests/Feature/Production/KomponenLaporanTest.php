@@ -130,7 +130,9 @@ class KomponenLaporanTest extends TestCase
         $this->actingAs($this->admin)->get(route('production.process.index', ['department_id' => $this->cnc->id]))
             ->assertOk()
             ->assertSeeInOrder(['OP-MENDESAK', 'OP-PRE-LAMA', 'POTONG SUSULAN', 'OP-UJI-1', 'OP-PRE-BARU', 'OP-BIASA'])
-            ->assertSee('Sekat');
+            ->assertSee('Sekat')
+            // Kartu susulan memuat produk utama + SKU OP-nya (permintaan owner 30 Nov).
+            ->assertSeeInOrder(['POTONG SUSULAN', 'OP-UJI-1', 'Tempat Brosur', 'TB-1', 'OP-PRE-BARU']);
     }
 
     public function test_lanjutkan_sebelum_susulan_selesai_diperingatkan_dan_kartu_ditandai(): void

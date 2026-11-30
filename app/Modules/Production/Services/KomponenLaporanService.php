@@ -84,7 +84,8 @@ class KomponenLaporanService
     /** Permintaan potong susulan yang belum dikerjakan. */
     public function menunggu(): Collection
     {
-        return KomponenLaporan::with(['items', 'productionOrder:id,order_number', 'step:id,name,department_id', 'pelapor:id,name'])
+        return KomponenLaporan::with(['items', 'productionOrder:id,order_number,bom_id,created_at', 'productionOrder.bom:id,bom_number,name',
+            'productionOrder.outputs' => fn ($q) => $q->where('output_type', 'main')->with('product:id,name,sku'), 'step:id,name,department_id', 'pelapor:id,name'])
             ->where('status', 'menunggu')->orderBy('created_at')->get();
     }
 

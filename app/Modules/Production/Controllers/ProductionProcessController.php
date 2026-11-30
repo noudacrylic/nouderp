@@ -163,7 +163,7 @@ class ProductionProcessController extends Controller
         // [posisi sisip di antara $pendingSteps => [laporan, ...]]
         $susulanAntre = [];
         if ($isCnc && $susulanMenunggu) {
-            foreach ($komponenSvc->menunggu()->load('productionOrder:id,order_number,created_at') as $lap) {
+            foreach ($komponenSvc->menunggu() as $lap) {
                 $dibuat = $lap->productionOrder?->created_at ?? $lap->created_at;
                 $posisi = $pendingSteps->filter(fn ($s) => $s->productionOrder->effective_score > self::SKOR_SUSULAN
                     || ($s->productionOrder->effective_score == self::SKOR_SUSULAN && $s->productionOrder->created_at <= $dibuat))->count();

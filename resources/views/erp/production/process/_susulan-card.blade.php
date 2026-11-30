@@ -4,6 +4,16 @@
         <div>
             <div class="text-[10px] font-black text-red-700 tracking-wide">🧩 POTONG SUSULAN · skor {{ (int) \App\Modules\Production\Controllers\ProductionProcessController::SKOR_SUSULAN }}</div>
             <a href="{{ route('production.orders.show', $lap->production_order_id) }}" class="text-sm font-black text-gray-800 hover:underline">{{ $lap->productionOrder->order_number ?? '—' }}</a>
+            @php
+                $opS   = $lap->productionOrder;
+                $utama = $opS?->outputs?->firstWhere('output_type', 'main');
+            @endphp
+            @if($utama?->product)
+                <div class="text-[13px] font-bold text-gray-800 leading-snug">{{ $utama->product->name }}<span class="text-gray-500"> · {{ $utama->product->sku }}</span><span class="text-gray-400"> ({{ number_format((float) $utama->qty_planned, 0) }})</span></div>
+            @endif
+            @if($opS?->bom)
+                <span class="inline-block text-[10px] px-1.5 py-0.5 rounded font-bold bg-teal-50 text-teal-700 border border-teal-100">📋 {{ filled($opS->bom->name) ? $opS->bom->name : $opS->bom->bom_number }}</span>
+            @endif
             <div class="text-[11px] text-gray-500">{{ $lap->labelPenyebab() }} · {{ $lap->pelapor->name ?? '—' }} · {{ $lap->created_at->diffForHumans() }}</div>
         </div>
         <button type="button" @click="buka = !buka" class="shrink-0 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg">✓ Selesai dipotong</button>
