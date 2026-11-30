@@ -569,7 +569,7 @@ class CustomPriceServiceTest extends TestCase
         $this->assertEqualsWithDelta(20, $alas['outer']['t'], 0.001);
     }
 
-    public function test_tutup_seserahan_banyak_ukuran_setting_sekali_per_pesanan(): void
+    public function test_tutup_seserahan_banyak_ukuran_setting_per_ukuran(): void
     {
         $user = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $ts   = CustomPriceCategory::where('code', 'tutup_seserahan')->firstOrFail();
@@ -586,10 +586,14 @@ class CustomPriceServiceTest extends TestCase
         $this->assertTrue($m['ok'], implode(' ', $m['errors']));
         $this->assertCount(2, $m['rows']);
         $this->assertSame(3, $m['total_qty']);
-        foreach ($m['rows'] as $row) {
-            // setting Rp50rb dibagi total 3 pcs, bukan jumlah baris itu
-            $this->assertEqualsWithDelta(50_000 / 3, $row['result']['current']['setup_per_unit'], 0.01);
-        }
+        // Setting per ukuran: baris 1 pcs kena Rp50rb penuh, baris 2 pcs Rp25rb/pcs.
+        $this->assertEqualsWithDelta(50_000, $m['rows'][0]['result']['current']['setup_per_unit'], 0.01);
+        $this->assertEqualsWithDelta(25_000, $m['rows'][1]['result']['current']['setup_per_unit'], 0.01);
+
+        // Pakai alas: + tambahan setting alas (bawaan Rp20rb) per ukuran.
+        $ma = $svc->calculateRows($ts->fresh(), ['alas' => '1', 'bahan' => ['utama' => $this->bahan]], $baris);
+        $this->assertEqualsWithDelta(70_000, $ma['rows'][0]['result']['current']['setup_per_unit'], 0.01);
+        $this->assertEqualsWithDelta(35_000, $ma['rows'][1]['result']['current']['setup_per_unit'], 0.01);
         $this->assertEqualsWithDelta(
             $m['rows'][0]['result']['current']['total'] + $m['rows'][1]['result']['current']['total'],
             $m['total'], 0.01,
@@ -607,7 +611,8 @@ class CustomPriceServiceTest extends TestCase
             ->assertSee('Total pesanan 3 pcs')
             ->assertSee('Tambah ukuran')
             ->assertSee('40 x 30 x 20 cm + alas')
-            ->assertSee('(total semua ukuran)')
+            ->assertSee('per ukuran')
+            ->assertSee('param[setting_alas]', false)
             ->assertDontSee('Harga Grosir');
 
         // Dibuka tanpa isian: satu baris kosong, belum ada hasil.
@@ -621,6 +626,15 @@ class CustomPriceServiceTest extends TestCase
             ->assertOk()->assertDontSee('Tambah ukuran');
         $this->actingAs($user)->get(route('analisa.harga-custom.pengaturan', ['kategori' => 'tutup_seserahan']))
             ->assertOk()->assertSee('Tinggi alas');
+
+        // Tambahan setting alas diubah dari rincian → tersimpan di parameter kategori.
+        $this->actingAs($user)->post(route('analisa.harga-custom.pengaturan.harga'), [
+            'kategori' => 'tutup_seserahan', 'setup_cost' => '50.000', 'markup_percent' => '60',
+            'param'    => ['setting_alas' => '15.000', 'bukan_param' => '9'],
+        ])->assertRedirect();
+        $params = $ts->fresh()->params;
+        $this->assertEqualsWithDelta(15_000, $params['setting_alas'], 0.001);
+        $this->assertArrayNotHasKey('bukan_param', $params);
     }
 
     public function test_halaman_hitung_mahar(): void

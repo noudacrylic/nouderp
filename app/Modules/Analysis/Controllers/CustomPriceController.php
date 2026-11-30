@@ -252,9 +252,19 @@ class CustomPriceController extends Controller
         ]);
 
         // Diisi dari kolom kuning di rincian (format Indonesia: "50.000", "60,00").
+        // Parameter resep yang ikut diubah di rincian (mis. tambahan setting alas): param[key].
+        $params = $category->params ?? [];
+        $defs   = $this->service->paramDefinitions($category);
+        foreach ((array) $request->input('param', []) as $key => $value) {
+            if (isset($defs[$key]) && trim((string) $value) !== '') {
+                $params[$key] = max(0.0, (float) clean_number($value));
+            }
+        }
+
         $category->update([
             'setup_cost'     => max(0.0, (float) clean_number($request->input('setup_cost'))),
             'markup_percent' => max(0.0, (float) clean_number($request->input('markup_percent'))),
+            'params'         => $params,
         ]);
 
         $back = url()->previous();

@@ -319,7 +319,14 @@
                                                value="{{ number_format($r['setup_cost'], 0, ',', '.') }}"
                                                onchange="{{ $kirim }}"
                                                class="rupiah-input border border-amber-300 bg-white rounded-lg px-2 py-1 text-sm w-28 text-right font-semibold">
-                                        <span class="text-[11px] text-slate-500">per pesanan &divide; {{ $r['setup_qty'] ?? $r['qty'] }} pcs{{ $multi ? ' (total semua ukuran)' : '' }}</span>
+                                        @if(($r['setup_extra'] ?? 0) > 0)
+                                            <span class="text-sm">+ alas</span>
+                                            <input type="text" name="param[setting_alas]" form="form-simpan-bawaan"
+                                                   value="{{ number_format($r['setup_extra'], 0, ',', '.') }}"
+                                                   onchange="{{ $kirim }}"
+                                                   class="rupiah-input border border-amber-300 bg-white rounded-lg px-2 py-1 text-sm w-24 text-right font-semibold">
+                                        @endif
+                                        <span class="text-[11px] text-slate-500">per {{ $multi ? 'ukuran' : 'pesanan' }} &divide; {{ $r['setup_qty'] ?? $r['qty'] }} pcs</span>
                                     </div>
                                 </td>
                                 <td class="px-5 py-2 w-36 align-top whitespace-nowrap text-right">{{ $rp($r['current']['setup_per_unit']) }}</td>

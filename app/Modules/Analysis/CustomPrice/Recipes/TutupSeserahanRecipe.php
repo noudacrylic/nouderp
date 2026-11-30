@@ -13,6 +13,8 @@ use App\Modules\Analysis\CustomPrice\Recipe;
  *   + Alas     : Alas P×L ×1 · Samping alas P×5 ×2 · Depan-belakang alas L×5 ×2 (+5 komponen)
  *
  * Alas = baki setinggi 5 cm dengan P×L sama dengan tutup; bahannya boleh beda tebal dari tutup.
+ * Pakai alas menambah biaya setting (setting_alas) — mesin disetel lagi untuk bahan/ukuran alas.
+ * Setting dihitung per ukuran (tiap baris pesanan), bukan sekali per pesanan (pemilik, 30 Nov).
  * Panjang lem tiap bagian = keliling 2(P+L) + 4 rusuk tegak.
  */
 class TutupSeserahanRecipe implements Recipe, MultiUkuran
@@ -35,7 +37,8 @@ class TutupSeserahanRecipe implements Recipe, MultiUkuran
     public function params(): array
     {
         return [
-            'alas_tinggi' => ['label' => 'Tinggi alas', 'default' => 5, 'unit' => 'cm'],
+            'alas_tinggi'  => ['label' => 'Tinggi alas',                'default' => 5,     'unit' => 'cm'],
+            'setting_alas' => ['label' => 'Tambahan setting kalau pakai alas', 'default' => 20000, 'unit' => 'Rp per ukuran'],
         ];
     }
 
@@ -95,6 +98,7 @@ class TutupSeserahanRecipe implements Recipe, MultiUkuran
             'lem_cm'          => $lem,
             'komponen'        => $komponen,
             'accessory_count' => 0.0,
+            'setup_extra'     => $pakaiAlas ? (float) $params['setting_alas'] : 0.0,
             // Dikirim tutup menumpang di atas alas.
             'outer'           => ['p' => $P, 'l' => $L, 't' => $T + ($pakaiAlas ? $Ta : 0.0)],
             'description'     => $this->fmt($P) . ' x ' . $this->fmt($L) . ' x ' . $this->fmt($T) . ' cm'

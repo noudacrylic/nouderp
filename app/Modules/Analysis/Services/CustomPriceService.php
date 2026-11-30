@@ -401,6 +401,7 @@ class CustomPriceService
             'lem_cm'          => $built['lem_cm'],
             'komponen'        => $komponen,
             'accessory_count' => $built['accessory_count'],
+            'setup_extra'     => (float) ($built['setup_extra'] ?? 0),
             'cnc_potong_sec'  => $cncPotong,
             'cnc_siap_sec'    => $cncSiap,
             'cnc_base_sec'    => $cncBase,
@@ -489,8 +490,8 @@ class CustomPriceService
         $channels = $this->channelFees($params);
         $markup   = 1 + $category->markup_percent / 100;
 
-        $tier = function (int $q) use ($perUnitFixed, $category, $minOrder, $channels, $markup, $packing, $kayuFor, $setupQty) {
-            $setup = $category->setup_cost / ($setupQty ?? $q);
+        $tier = function (int $q) use ($perUnitFixed, $category, $minOrder, $channels, $markup, $packing, $kayuFor, $setupQty, $geo) {
+            $setup = ($category->setup_cost + $geo['setup_extra']) / ($setupQty ?? $q);
             $hpp   = $perUnitFixed + $setup + ($packing === 'kayu' ? $kayuFor($q)['total'] : 0.0);
             $dasar = $hpp * $markup;
             $price = $this->roundPrice($dasar);
@@ -566,7 +567,8 @@ class CustomPriceService
 
     /**
      * Pesanan banyak ukuran (resep MultiUkuran): tiap baris {p,l,t,qty} dihitung sendiri dengan
-     * bahan/tipe yang sama, biaya setting dibagi total pcs semua baris.
+     * bahan/tipe yang sama. Setting per ukuran: tiap baris kena setting penuh ÷ jumlah baris itu
+     * (pemilik 30 Nov: tiap ukuran tetap harus disetel sendiri).
      *
      * @param  array<int,array{p:mixed,l:mixed,t:mixed,qty:mixed}>  $baris
      */
@@ -588,7 +590,7 @@ class CustomPriceService
         $errors   = [];
         foreach ($baris as $i => $b) {
             $res = $this->calculate($category, ['p' => $b['p'], 'l' => $b['l'], 't' => $b['t']] + $raw,
-                $b['qty'], $packingKhusus, $packing, $totalQty);
+                $b['qty'], $packingKhusus, $packing);
             if (!$res['ok']) {
                 foreach ($res['errors'] as $e) {
                     $errors[] = 'Baris ' . ($i + 1) . ': ' . $e;
