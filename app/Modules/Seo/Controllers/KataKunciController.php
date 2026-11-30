@@ -11,6 +11,7 @@ use App\Modules\Seo\Services\KelompokKataKunciService;
 use App\Modules\Seo\Services\SaranHalamanService;
 use Illuminate\Support\Facades\Cache;
 use App\Modules\Seo\Services\SearchConsoleService;
+use App\Modules\Seo\Services\SkorKataKunciService;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Validation\Rule;
@@ -21,7 +22,13 @@ use Illuminate\Validation\Rule;
  */
 class KataKunciController extends Controller
 {
-    public function __construct(private SearchConsoleService $gsc) {}
+    public function __construct(private SearchConsoleService $gsc, private SkorKataKunciService $skor) {}
+
+    public function hitungSkor()
+    {
+        $h = $this->skor->hitung();
+        return back()->with('success', "{$h['dinilai']} kata dinilai: {$h['utama']} Utama, {$h['pendukung']} Pendukung.");
+    }
 
     public function index(Request $request)
     {
@@ -34,8 +41,10 @@ class KataKunciController extends Controller
             ->when($pilih && $pilih !== 'tanpa', fn ($w) => $w->where('seo_jenis_id', (int) $pilih))
             ->when($q !== '', fn ($w) => $w->where('kata', 'like', '%' . $q . '%'))
             ->when($request->query('sumber'), fn ($w, $s) => $w->where('sumber', $s))
-            ->orderByRaw('gsc_tayang IS NULL')->orderByDesc('gsc_tayang')
-            ->orderByRaw("FIELD(perkiraan, 'tinggi', 'sedang', 'rendah') = 0")->orderByRaw("FIELD(perkiraan, 'tinggi', 'sedang', 'rendah')")
+            ->when($request->query('peran'), fn ($w, $p) => $w->where('peran', $p))
+            // Utama → Pendukung → sisanya, lalu skor tertinggi.
+            ->orderByRaw("FIELD(peran, 'utama', 'pendukung') = 0")->orderByRaw("FIELD(peran, 'utama', 'pendukung')")
+            ->orderByRaw('skor IS NULL')->orderByDesc('skor')->orderByDesc('gsc_tayang')
             ->orderBy('kata')
             ->paginate(per_page_size())->withQueryString();
 
@@ -46,6 +55,9 @@ class KataKunciController extends Controller
             'q'          => $q,
             'kata'       => $kata,
             'tanpaJenis' => SeoKataKunci::whereNull('seo_jenis_id')->count(),
+            'peranJenis' => $pilih && $pilih !== 'tanpa'
+                ? SeoKataKunci::where('seo_jenis_id', (int) $pilih)->whereNotNull('peran')->orderByRaw("FIELD(peran, 'utama', 'pendukung')")->orderByDesc('skor')->get(['kata', 'peran', 'skor', 'peran_manual'])
+                : collect(),
             'gsc'        => ['tersambung' => $this->gsc->tersambung(), 'email' => $this->gsc->emailAkun(), 'status' => $this->gsc->status(),
                              'klien' => $this->gsc->klienSiap(), 'callback' => route('store.kata-kunci.google.callback'),
                              'client_id' => SeoGoogleAkun::query()->value('client_id')],
@@ -63,6 +75,7 @@ class KataKunciController extends Controller
         if (SeoKataKunci::where('kata', $kata)->exists()) return back()->with('error', "\"$kata\" sudah ada di bank.");
 
         SeoKataKunci::create(['kata' => $kata, 'seo_jenis_id' => $d['seo_jenis_id'] ?? null, 'jenis_oleh' => 'manual', 'niat' => $d['niat'] ?? null, 'sumber' => 'manual']);
+        $this->skor->hitung();
         return back()->with('success', "\"$kata\" ditambahkan.");
     }
 
@@ -72,17 +85,27 @@ class KataKunciController extends Controller
             'seo_jenis_id' => 'nullable|exists:seo_jenis,id',
             'niat'         => ['nullable', Rule::in(array_keys(SeoKataKunci::NIAT))],
             'aktif'        => 'nullable|boolean',
+            'peran'        => ['nullable', Rule::in(['utama', 'pendukung', 'tidak', 'otomatis'])],
         ]);
         $ubah = array_intersect_key($d, $request->all());
         // Jenis dipilih orang → tak pernah ditimpa pengelompokan otomatis.
         if (array_key_exists('seo_jenis_id', $ubah)) $ubah['jenis_oleh'] = 'manual';
+        // Peran dipilih orang → dikunci; "otomatis" melepas kuncinya.
+        if (array_key_exists('peran', $ubah)) {
+            $p = $ubah['peran'];
+            $ubah = array_merge($ubah, $p === 'otomatis'
+                ? ['peran' => $kata->peran, 'peran_manual' => false]
+                : ['peran' => $p === 'tidak' ? null : $p, 'peran_manual' => true]);
+        }
         $kata->update($ubah);
+        $this->skor->hitung();
         return back()->with('success', "\"{$kata->kata}\" diperbarui.");
     }
 
     public function hapus(SeoKataKunci $kata)
     {
         $kata->delete();
+        $this->skor->hitung();
         return back()->with('success', "\"{$kata->kata}\" dihapus.");
     }
 
@@ -127,6 +150,7 @@ class KataKunciController extends Controller
                 $pesan .= ' (Pemeriksaan AI gagal — tekan Kelompokkan dengan AI.)';
             }
         }
+        $this->skor->hitung();
         return back()->with('success', $pesan);
     }
 
@@ -138,6 +162,7 @@ class KataKunciController extends Controller
         } catch (\Throwable $e) {
             return back()->with('error', $e->getMessage());
         }
+        $this->skor->hitung();
         return back()->with('success', "{$k['diperiksa']} kata diperiksa AI, {$k['berubah']} pindah jenis.");
     }
 
@@ -240,6 +265,7 @@ class KataKunciController extends Controller
                 $pesan .= ' (Pengelompokan AI gagal — coba tombol Kelompokkan.)';
             }
         }
+        $this->skor->hitung();
         return back()->with('success', $pesan);
     }
 }

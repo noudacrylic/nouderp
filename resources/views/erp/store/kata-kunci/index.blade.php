@@ -131,6 +131,21 @@
                     <label class="text-xs flex items-center gap-1"><input type="checkbox" name="aktif" value="1" @checked($jenisAktif->aktif)> Aktif</label>
                     <button class="bg-gray-700 text-white px-2 py-1 rounded text-xs">Simpan</button>
                 </form>
+                @if ($peranJenis->isNotEmpty())
+                    {{-- Utama: judul halaman/listing & nama berkas foto. Pendukung: deskripsi, alt, caption, tag. --}}
+                    <div class="text-xs space-y-1 border-t pt-2">
+                        <div><span class="font-semibold text-emerald-700">★ Utama:</span>
+                            @foreach ($peranJenis->where('peran', 'utama') as $p)
+                                <span class="inline-block bg-emerald-100 text-emerald-800 rounded px-1.5 py-0.5 mr-1">{{ $p->kata }} <span class="opacity-60">{{ $p->skor }}</span>{{ $p->peran_manual ? ' 🔒' : '' }}</span>
+                            @endforeach
+                        </div>
+                        <div><span class="font-semibold text-sky-700">Pendukung:</span>
+                            @foreach ($peranJenis->where('peran', 'pendukung') as $p)
+                                <span class="inline-block bg-sky-50 text-sky-800 rounded px-1.5 py-0.5 mr-1 mb-1">{{ $p->kata }} <span class="opacity-60">{{ $p->skor }}</span>{{ $p->peran_manual ? ' 🔒' : '' }}</span>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
             </div>
         @endif
 
@@ -151,8 +166,19 @@
                         @endforeach
                     </select>
                 </div>
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">Peran</label>
+                    <select name="peran" class="border rounded px-2 py-1.5">
+                        <option value="">Semua</option>
+                        <option value="utama" @selected(request('peran') === 'utama')>★ Utama</option>
+                        <option value="pendukung" @selected(request('peran') === 'pendukung')>Pendukung</option>
+                    </select>
+                </div>
                 @include('erp._partials.per-page-select')
                 <button class="bg-gray-700 text-white px-3 py-1.5 rounded text-sm">Filter</button>
+            </form>
+            <form method="POST" action="{{ route('store.kata-kunci.hitung-skor') }}">@csrf
+                <button class="border border-gray-300 text-gray-700 px-3 py-1.5 rounded text-sm hover:bg-gray-50" title="Biasanya otomatis; tekan bila ingin menghitung ulang sekarang">↻ Hitung ulang skor</button>
             </form>
             <form method="POST" action="{{ route('store.kata-kunci.simpan') }}" class="flex gap-2 items-end flex-wrap ml-auto">@csrf
                 <div>
@@ -172,6 +198,8 @@
                 <thead class="bg-gray-50 border-b text-gray-600">
                     <tr>
                         <th class="px-3 py-2 text-left">Kata kunci</th>
+                        <th class="px-3 py-2 text-right" title="0–100: Search Console 40 · Google Autocomplete 25 · taksiran AI 15 · niat 10 · ringkas 10">Skor</th>
+                        <th class="px-3 py-2 text-left" title="Utama: judul & nama berkas. Pendukung: deskripsi, alt, caption. 🔒 = dipilih manual">Peran</th>
                         <th class="px-3 py-2 text-left">Jenis</th>
                         <th class="px-3 py-2 text-left">Niat</th>
                         <th class="px-3 py-2 text-left" title="Taksiran AI dari bukti pencarian — bukan volume">Taksiran</th>
@@ -187,6 +215,18 @@
                         <tr class="border-b hover:bg-blue-50 {{ $k->aktif ? '' : 'opacity-50' }}">
                             <td class="px-3 py-1.5 font-medium" title="{{ $k->catatan }}">{{ $k->kata }}
                                 @if ($k->autocomplete_at)<span class="ml-1 text-[10px] bg-sky-100 text-sky-800 rounded px-1" title="Muncul di saran Google saat orang mengetik ({{ $k->autocomplete_at->translatedFormat('d M Y') }}) — sering dicari">🔤 Google</span>@endif
+                            </td>
+                            <td class="px-3 py-1.5 text-right font-semibold {{ $k->skor >= 60 ? 'text-emerald-700' : ($k->skor >= 35 ? 'text-gray-700' : 'text-gray-400') }}">{{ $k->skor ?? '—' }}</td>
+                            <td class="px-3 py-1.5 whitespace-nowrap">
+                                <form method="POST" action="{{ route('store.kata-kunci.ubah', $k->id) }}">@csrf @method('PUT')
+                                    <select name="peran" onchange="this.form.submit()"
+                                            class="border-0 bg-transparent text-xs py-0 pl-0 font-semibold {{ $k->peran === 'utama' ? 'text-emerald-700' : ($k->peran === 'pendukung' ? 'text-sky-700' : 'text-gray-400') }}">
+                                        <option value="utama" @selected($k->peran === 'utama')>★ Utama</option>
+                                        <option value="pendukung" @selected($k->peran === 'pendukung')>Pendukung</option>
+                                        <option value="tidak" @selected(!$k->peran)>—</option>
+                                        @if ($k->peran_manual)<option value="otomatis">↺ Otomatis</option>@endif
+                                    </select>{{ $k->peran_manual ? '🔒' : '' }}
+                                </form>
                             </td>
                             <td class="px-3 py-1.5">
                                 <form method="POST" action="{{ route('store.kata-kunci.ubah', $k->id) }}">@csrf @method('PUT')
@@ -222,7 +262,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="9" class="px-3 py-6 text-center text-gray-500">
+                        <tr><td colspan="11" class="px-3 py-6 text-center text-gray-500">
                             Belum ada kata kunci{{ $jenisAktif ? ' untuk ' . $jenisAktif->nama . ' — tekan 🔎 Riset AI' : '' }}.
                         </td></tr>
                     @endforelse

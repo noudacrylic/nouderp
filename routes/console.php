@@ -50,6 +50,7 @@ Artisan::command('seo:riset-kata-kunci {jenis? : id atau nama jenis} {--antrean 
                 $this->info("  Autocomplete: {$a['baru']} baru, {$a['terlihat']} sudah ada");
                 $k = app(\App\Modules\Seo\Services\KelompokKataKunciService::class)->kelompokkan();
                 $this->info("  Diperiksa AI: {$k['berubah']} dipindah/dinonaktifkan");
+                app(\App\Modules\Seo\Services\SkorKataKunciService::class)->hitung();
             } catch (\Throwable $e) {
                 $this->warn('  Autocomplete gagal: ' . $e->getMessage()); // riset AI tetap tercatat berhasil
             }
@@ -70,6 +71,7 @@ Artisan::command('seo:tarik-gsc', function () {
     try {
         $k = app(\App\Modules\Seo\Services\KelompokKataKunciService::class)->kelompokkan();
         $this->info("Dikelompokkan AI: {$k['diperiksa']} diperiksa, {$k['berubah']} berubah.");
+        app(\App\Modules\Seo\Services\SkorKataKunciService::class)->hitung();
     } catch (\Throwable $e) {
         $this->warn('Kelompok AI gagal: ' . $e->getMessage());
     }
@@ -101,11 +103,19 @@ Artisan::command('seo:autocomplete {jenis? : id atau nama jenis; kosong = semua 
     }
     $k = app(\App\Modules\Seo\Services\KelompokKataKunciService::class)->kelompokkan();
     $this->info("Diperiksa AI: {$k['diperiksa']} kata, {$k['berubah']} pindah/nonaktif.");
+    app(\App\Modules\Seo\Services\SkorKataKunciService::class)->hitung();
 })->purpose('Ambil saran Google Autocomplete per jenis ke bank kata kunci (gratis)');
+
+Artisan::command('seo:skor', function () {
+    $h = app(\App\Modules\Seo\Services\SkorKataKunciService::class)->hitung();
+    $this->info("{$h['dinilai']} kata dinilai: {$h['utama']} Utama, {$h['pendukung']} Pendukung.");
+})->purpose('Hitung skor & peran Utama/Pendukung kata kunci per jenis');
+Schedule::command('seo:skor')->dailyAt('04:40')->name('seo-skor')->withoutOverlapping();
 
 Artisan::command('seo:kelompokkan', function () {
     $k = app(\App\Modules\Seo\Services\KelompokKataKunciService::class)->kelompokkan();
     $this->info("{$k['diperiksa']} kata diperiksa, {$k['berubah']} berubah jenis.");
+    app(\App\Modules\Seo\Services\SkorKataKunciService::class)->hitung();
 })->purpose('Kelompokkan kata kunci tanpa jenis / hasil alias ke jenis produk (Claude Haiku)');
 Schedule::command('seo:tarik-gsc')->dailyAt('04:10')->name('seo-tarik-gsc')->withoutOverlapping();
 

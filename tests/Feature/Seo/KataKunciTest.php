@@ -297,6 +297,42 @@ class KataKunciTest extends TestCase
         $this->get(route('store.kata-kunci.index', ['jenis' => $plakat->id]))->assertOk()->assertSee('🔤 Google')->assertSee('Google Autocomplete');
     }
 
+    public function test_skor_dan_peran_utama_pendukung_per_jenis(): void
+    {
+        $ks = $this->jenis('Kotak Saran');
+        $buat = fn (string $kata, array $x = []) => SeoKataKunci::create($x + ['kata' => $kata, 'sumber' => 'riset', 'seo_jenis_id' => $ks->id]);
+        $a = $buat('kotak saran', ['gsc_tayang' => 692, 'autocomplete_at' => now(), 'niat' => 'beli', 'perkiraan' => 'tinggi']);
+        $b = $buat('kotak saran akrilik', ['gsc_tayang' => 146, 'autocomplete_at' => now(), 'niat' => 'custom']);
+        $c = $buat('cara membuat kotak saran', ['gsc_tayang' => 500, 'autocomplete_at' => now(), 'niat' => 'info', 'perkiraan' => 'tinggi']);
+        $pendukung = collect(range(1, 10))->map(fn ($i) => $buat("kotak saran variasi $i", ['perkiraan' => 'rendah']));
+        $mati = $buat('kotak saran kayu', ['aktif' => false, 'gsc_tayang' => 999]);
+
+        $svc = app(\App\Modules\Seo\Services\SkorKataKunciService::class);
+        $h = $svc->hitung();
+
+        // 'kotak saran': 40 (GSC terkuat) + 25 + 15 + 10 + 10 = 100.
+        $this->assertSame(100, $a->fresh()->skor);
+        $this->assertSame(['utama', 'utama'], [$a->fresh()->peran, $b->fresh()->peran]);
+        $this->assertSame('pendukung', $c->fresh()->peran, 'Niat info tak boleh jadi Utama walau skornya tinggi.');
+        $this->assertSame(7, $pendukung->filter(fn ($k) => $k->fresh()->peran === 'pendukung')->count(), '8 jatah Pendukung − 1 dipakai kata info.');
+        $this->assertSame([null, null], [$mati->fresh()->skor, $mati->fresh()->peran], 'Kata nonaktif tak dinilai.');
+        $this->assertSame(2, $h['utama']);
+
+        // Pilihan manual dikunci & ikut mengisi jatah.
+        $owner = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        $v = $pendukung->last();
+        $this->actingAs($owner)->put(route('store.kata-kunci.ubah', $v->id), ['peran' => 'utama'])->assertSessionHas('success');
+        $this->assertSame(['utama', true], [$v->fresh()->peran, $v->fresh()->peran_manual]);
+        $this->assertSame(['utama', 'pendukung'], [$a->fresh()->peran, $b->fresh()->peran], 'Satu jatah Utama dipakai pilihan manual.');
+
+        $this->put(route('store.kata-kunci.ubah', $v->id), ['peran' => 'otomatis']);
+        $this->assertFalse($v->fresh()->peran_manual);
+        $this->assertSame('utama', $b->fresh()->peran);
+
+        $this->get(route('store.kata-kunci.index', ['jenis' => $ks->id, 'peran' => 'utama']))->assertOk()
+            ->assertSee('★ Utama')->assertSee('kotak saran akrilik');
+    }
+
     public function test_halaman_kata_kunci_tambah_ubah_hapus(): void
     {
         $owner = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);

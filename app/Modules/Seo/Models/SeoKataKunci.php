@@ -10,10 +10,10 @@ class SeoKataKunci extends Model
 {
     protected $table = 'seo_kata_kunci';
 
-    protected $fillable = ['seo_jenis_id', 'jenis_oleh', 'kata', 'niat', 'perkiraan', 'sumber', 'aktif', 'catatan',
+    protected $fillable = ['seo_jenis_id', 'jenis_oleh', 'kata', 'niat', 'perkiraan', 'skor', 'peran', 'peran_manual', 'sumber', 'aktif', 'catatan',
         'gsc_tayang', 'gsc_klik', 'gsc_posisi', 'gsc_sampai', 'autocomplete_at'];
 
-    protected $casts = ['aktif' => 'boolean', 'gsc_sampai' => 'date', 'gsc_posisi' => 'float', 'autocomplete_at' => 'datetime'];
+    protected $casts = ['aktif' => 'boolean', 'gsc_sampai' => 'date', 'gsc_posisi' => 'float', 'autocomplete_at' => 'datetime', 'peran_manual' => 'boolean'];
 
     public const NIAT = ['beli' => 'Beli', 'custom' => 'Pesan custom', 'lokal' => 'Lokal', 'info' => 'Info'];
 
