@@ -109,12 +109,21 @@
                             @elseif ($jenisAktif->riset_at) Riset {{ $jenisAktif->riset_at->translatedFormat('d M Y H:i') }} — {{ $jenisAktif->riset_ringkasan }}{{ $jenisAktif->riset_biaya_rp ? ' · Rp' . number_format($jenisAktif->riset_biaya_rp, 0, ',', '.') : '' }}
                             @else {{ $jenisAktif->riset_ringkasan ?: 'Belum pernah diriset.' }}
                             @endif
+                            @if ($jenisAktif->autocomplete_at)
+                                <br>Autocomplete {{ $jenisAktif->autocomplete_at->translatedFormat('d M Y H:i') }} — {{ $jenisAktif->autocomplete_ringkasan }}
+                            @endif
                         </span>
                     </div>
-                    <form method="POST" action="{{ route('store.kata-kunci.riset') }}">@csrf
-                        <input type="hidden" name="jenis" value="{{ $jenisAktif->id }}">
-                        <button class="bg-blue-600 text-white px-3 py-1.5 rounded text-sm disabled:opacity-40" @disabled($jenisAktif->riset_diminta_at || !$jenisAktif->aktif)>🔎 Riset AI</button>
-                    </form>
+                    <div class="flex gap-2">
+                        <form method="POST" action="{{ route('store.kata-kunci.autocomplete', $jenisAktif->id) }}">@csrf
+                            <button class="border border-gray-300 text-gray-700 px-3 py-1.5 rounded text-sm hover:bg-gray-50"
+                                    title="Saran yang muncul saat orang mengetik di Google — gratis, ±15 detik">🔤 Google Autocomplete</button>
+                        </form>
+                        <form method="POST" action="{{ route('store.kata-kunci.riset') }}">@csrf
+                            <input type="hidden" name="jenis" value="{{ $jenisAktif->id }}">
+                            <button class="bg-blue-600 text-white px-3 py-1.5 rounded text-sm disabled:opacity-40" @disabled($jenisAktif->riset_diminta_at || !$jenisAktif->aktif)>🔎 Riset AI</button>
+                        </form>
+                    </div>
                 </div>
                 <form method="POST" action="{{ route('store.kata-kunci.jenis.ubah', $jenisAktif->id) }}" class="flex gap-2 items-center flex-wrap">@csrf @method('PUT')
                     <input name="petunjuk" value="{{ $jenisAktif->petunjuk }}" maxlength="500" placeholder="Keterangan untuk riset AI (mis. untuk siapa, bahan, ukuran)" class="border rounded px-2 py-1 text-xs flex-1 min-w-[16rem]">
@@ -137,7 +146,7 @@
                     <label class="block text-xs text-gray-500 mb-1">Sumber</label>
                     <select name="sumber" class="border rounded px-2 py-1.5">
                         <option value="">Semua</option>
-                        @foreach (['riset' => 'Riset AI', 'gsc' => 'Search Console', 'manual' => 'Manual'] as $k => $l)
+                        @foreach (['riset' => 'Riset AI', 'auto' => 'Google Autocomplete', 'gsc' => 'Search Console', 'manual' => 'Manual'] as $k => $l)
                             <option value="{{ $k }}" @selected(request('sumber') === $k)>{{ $l }}</option>
                         @endforeach
                     </select>
@@ -176,7 +185,9 @@
                 <tbody>
                     @forelse ($kata as $k)
                         <tr class="border-b hover:bg-blue-50 {{ $k->aktif ? '' : 'opacity-50' }}">
-                            <td class="px-3 py-1.5 font-medium" title="{{ $k->catatan }}">{{ $k->kata }}</td>
+                            <td class="px-3 py-1.5 font-medium" title="{{ $k->catatan }}">{{ $k->kata }}
+                                @if ($k->autocomplete_at)<span class="ml-1 text-[10px] bg-sky-100 text-sky-800 rounded px-1" title="Muncul di saran Google saat orang mengetik ({{ $k->autocomplete_at->translatedFormat('d M Y') }}) — sering dicari">🔤 Google</span>@endif
+                            </td>
                             <td class="px-3 py-1.5">
                                 <form method="POST" action="{{ route('store.kata-kunci.ubah', $k->id) }}">@csrf @method('PUT')
                                     <select name="seo_jenis_id" onchange="this.form.submit()" class="border-0 bg-transparent text-xs py-0 pl-0 {{ $k->seo_jenis_id ? '' : 'text-amber-700' }}">
@@ -197,7 +208,7 @@
                             <td class="px-3 py-1.5 text-right">{{ $k->gsc_tayang !== null ? number_format($k->gsc_tayang, 0, ',', '.') : '—' }}</td>
                             <td class="px-3 py-1.5 text-right">{{ $k->gsc_klik !== null ? number_format($k->gsc_klik, 0, ',', '.') : '—' }}</td>
                             <td class="px-3 py-1.5 text-right">{{ $k->gsc_posisi !== null ? number_format($k->gsc_posisi, 1, ',', '.') : '—' }}</td>
-                            <td class="px-3 py-1.5 text-xs text-gray-500">{{ ['riset' => 'AI', 'gsc' => 'GSC', 'manual' => 'Manual'][$k->sumber] ?? $k->sumber }}</td>
+                            <td class="px-3 py-1.5 text-xs text-gray-500">{{ ['riset' => 'AI', 'auto' => 'Google', 'gsc' => 'GSC', 'manual' => 'Manual'][$k->sumber] ?? $k->sumber }}</td>
                             <td class="px-3 py-1.5 text-right">
                                 <div class="flex gap-1 flex-row-reverse">
                                     <form method="POST" action="{{ route('store.kata-kunci.hapus', $k->id) }}" onsubmit="return confirm('Hapus kata kunci ini?')">@csrf @method('DELETE')

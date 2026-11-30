@@ -10,9 +10,9 @@ class SeoJenis extends Model
 {
     protected $table = 'seo_jenis';
 
-    protected $fillable = ['nama', 'petunjuk', 'aktif', 'urutan', 'riset_diminta_at', 'riset_at', 'riset_ringkasan', 'riset_biaya_rp'];
+    protected $fillable = ['nama', 'petunjuk', 'aktif', 'urutan', 'riset_diminta_at', 'riset_at', 'riset_ringkasan', 'riset_biaya_rp', 'autocomplete_at', 'autocomplete_ringkasan'];
 
-    protected $casts = ['aktif' => 'boolean', 'riset_diminta_at' => 'datetime', 'riset_at' => 'datetime'];
+    protected $casts = ['aktif' => 'boolean', 'riset_diminta_at' => 'datetime', 'riset_at' => 'datetime', 'autocomplete_at' => 'datetime'];
 
     public function kataKunci(): HasMany
     {

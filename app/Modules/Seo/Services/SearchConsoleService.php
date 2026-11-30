@@ -21,7 +21,7 @@ class SearchConsoleService
     public const KUNCI_STATUS = 'seo.gsc.terakhir';
 
     /** Kata pendek tambahan per jenis untuk mengelompokkan kata GSC (selain nama jenisnya). */
-    private const ALIAS = [
+    public const ALIAS = [
         'Box Mahar'         => ['mahar', 'kotak mahar'],
         'Kotak Saran'       => ['kotak saran', 'kotak aspirasi', 'kotak pengaduan'],
         'Tempat Brosur'     => ['brosur', 'rak brosur'],

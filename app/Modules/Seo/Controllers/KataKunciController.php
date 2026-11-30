@@ -6,6 +6,7 @@ use App\Modules\Seo\Models\SeoGoogleAkun;
 use App\Modules\Seo\Models\SeoJenis;
 use App\Modules\Seo\Models\SeoKataKunci;
 use App\Modules\Seo\Models\SeoSaranHalaman;
+use App\Modules\Seo\Services\AutocompleteService;
 use App\Modules\Seo\Services\KelompokKataKunciService;
 use App\Modules\Seo\Services\SaranHalamanService;
 use Illuminate\Support\Facades\Cache;
@@ -107,6 +108,17 @@ class KataKunciController extends Controller
         $d = $request->validate(['petunjuk' => 'nullable|string|max:500', 'aktif' => 'nullable|boolean']);
         $jenis->update(array_intersect_key($d, $request->all()));
         return back()->with('success', "Jenis \"{$jenis->nama}\" diperbarui.");
+    }
+
+    /** Saran Google Autocomplete untuk satu jenis (gratis, ±10–15 detik). */
+    public function autocomplete(SeoJenis $jenis, AutocompleteService $ac)
+    {
+        try {
+            $a = $ac->jalankan($jenis);
+        } catch (\Throwable $e) {
+            return back()->with('error', 'Autocomplete gagal: ' . $e->getMessage());
+        }
+        return back()->with('success', "Autocomplete {$jenis->nama}: {$a['baru']} kata baru, {$a['terlihat']} sudah ada di bank.");
     }
 
     /** Kelompokkan kata tanpa jenis / hasil alias dengan AI (Haiku; ±150 kata per panggilan, beberapa detik). */

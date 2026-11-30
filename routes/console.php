@@ -44,6 +44,13 @@ Artisan::command('seo:riset-kata-kunci {jenis? : id atau nama jenis} {--antrean 
         try {
             $h = $svc->riset($jenis);
             $this->info("{$jenis->nama}: {$h['baru']} baru, {$h['ada']} sudah ada, {$h['cari']} pencarian, Rp{$h['biaya_rp']}");
+            // Lalu saran Google Autocomplete (gratis) — bukti kata yang benar-benar sering diketik.
+            try {
+                $a = app(\App\Modules\Seo\Services\AutocompleteService::class)->jalankan($jenis->fresh());
+                $this->info("  Autocomplete: {$a['baru']} baru, {$a['terlihat']} sudah ada");
+            } catch (\Throwable $e) {
+                $this->warn('  Autocomplete gagal: ' . $e->getMessage()); // riset AI tetap tercatat berhasil
+            }
         } catch (\Throwable $e) {
             $jenis->update(['riset_diminta_at' => null, 'riset_ringkasan' => 'Gagal: ' . mb_substr($e->getMessage(), 0, 200)]);
             $this->error("{$jenis->nama}: " . $e->getMessage());
@@ -82,6 +89,15 @@ Artisan::command('seo:saran-halaman {--antrean : hanya bila diminta dari halaman
 })->purpose('Laporan halaman tampil tapi tak diklik + usulan judul/deskripsi (Claude)');
 Schedule::command('seo:saran-halaman --antrean')->everyMinute()->name('seo-saran-antrean')->withoutOverlapping(30)->runInBackground();
 Schedule::command('seo:saran-halaman')->weeklyOn(1, '05:00')->name('seo-saran-mingguan')->withoutOverlapping();
+
+Artisan::command('seo:autocomplete {jenis? : id atau nama jenis; kosong = semua jenis aktif}', function () {
+    $q = \App\Modules\Seo\Models\SeoJenis::where('aktif', true)->orderBy('urutan');
+    if ($j = $this->argument('jenis')) $q->where(fn ($w) => $w->where('id', $j)->orWhere('nama', $j));
+    foreach ($q->get() as $jenis) {
+        $a = app(\App\Modules\Seo\Services\AutocompleteService::class)->jalankan($jenis);
+        $this->info("{$jenis->nama}: {$a['baru']} baru, {$a['terlihat']} sudah ada ({$a['permintaan']} ketikan)");
+    }
+})->purpose('Ambil saran Google Autocomplete per jenis ke bank kata kunci (gratis)');
 
 Artisan::command('seo:kelompokkan', function () {
     $k = app(\App\Modules\Seo\Services\KelompokKataKunciService::class)->kelompokkan();

@@ -260,6 +260,36 @@ class KataKunciTest extends TestCase
         @unlink($file);
     }
 
+    public function test_google_autocomplete_menambah_kata_dan_menandai_yang_sudah_ada(): void
+    {
+        $plakat = $this->jenis('Plakat Akrilik');
+        $ada = SeoKataKunci::create(['kata' => 'plakat akrilik custom', 'sumber' => 'riset', 'seo_jenis_id' => $plakat->id]);
+
+        Http::fake(['suggestqueries.google.com/*' => function ($req) {
+            parse_str(parse_url($req->url(), PHP_URL_QUERY), $p);
+            $this->assertSame(['firefox', 'id', 'id'], [$p['client'], $p['hl'], $p['gl']]);
+            return Http::response(json_encode([$p['q'], match ($p['q']) {
+                'plakat akrilik'  => ['plakat akrilik', 'plakat akrilik custom', 'harga plakat akrilik'],
+                'plakat akrilik ' => ['plakat akrilik wisuda', 'plakat akrilik terdekat'],
+                default           => [],
+            }]));
+        }]);
+
+        $owner = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        $this->actingAs($owner)->post(route('store.kata-kunci.autocomplete', $plakat->id))->assertSessionHas('success');
+
+        $this->assertNotNull($ada->fresh()->autocomplete_at, 'Kata yang sudah ada ditandai muncul di Google.');
+        $this->assertSame('riset', $ada->fresh()->sumber);
+        $w = SeoKataKunci::where('kata', 'plakat akrilik wisuda')->first();
+        $this->assertSame(['auto', $plakat->id], [$w->sumber, $w->seo_jenis_id]);
+        $this->assertSame('beli', SeoKataKunci::where('kata', 'harga plakat akrilik')->value('niat'));
+        $this->assertSame('lokal', SeoKataKunci::where('kata', 'plakat akrilik terdekat')->value('niat'));
+        $this->assertNotNull($plakat->fresh()->autocomplete_at);
+        Http::assertSentCount(5 * 3); // 5 pola × (nama jenis + alias "plakat" + kata kuat yang sudah ada)
+
+        $this->get(route('store.kata-kunci.index', ['jenis' => $plakat->id]))->assertOk()->assertSee('🔤 Google')->assertSee('Google Autocomplete');
+    }
+
     public function test_halaman_kata_kunci_tambah_ubah_hapus(): void
     {
         $owner = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);

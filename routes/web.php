@@ -752,6 +752,7 @@ Route::prefix('erp/store')->group(function () {
         Route::put   ('/jenis/{jenis}', 'ubahJenis')->whereNumber('jenis')->name('jenis.ubah');
         Route::post  ('/tarik-gsc',     'tarikGsc')->name('tarik-gsc');
         Route::post  ('/kelompokkan',   'kelompokkan')->name('kelompokkan');
+        Route::post  ('/jenis/{jenis}/autocomplete', 'autocomplete')->whereNumber('jenis')->name('autocomplete');
         // Laporan halaman tampil-tapi-tak-diklik + usulan judul/deskripsi.
         Route::get   ('/halaman',                 'halaman')->name('halaman');
         Route::post  ('/halaman/susun',           'susunHalaman')->name('halaman.susun');
