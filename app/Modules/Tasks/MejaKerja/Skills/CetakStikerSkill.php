@@ -18,6 +18,10 @@ use Illuminate\Support\Facades\DB;
  *
  * Selesai: tombol Selesai, atau otomatis begitu langkah Assembling OP dimulai (stiker pasti
  * sudah ada). Batal bila OP batal/digabung.
+ *
+ * OP yang punya langkah Desain (mis. Akrilik Sign) DILEWATI: cetaknya sudah jadi kartu
+ * "Cetak & tempel stiker (langkah OP)" yang sekaligus meneruskan OP — tanpa ini Admin Desain
+ * mendapat dua kartu untuk satu OP (kejadian 30 Nov 2026, OP/2026/11/00160–00171).
  */
 class CetakStikerSkill implements SkillAdmin
 {
@@ -50,6 +54,7 @@ class CetakStikerSkill implements SkillAdmin
             ->whereIn('status', self::STATUS_OP)
             ->where('created_at', '>=', $sejak)
             ->whereHas('materials.product', fn ($q) => $q->where('name', 'like', 'Stiker%'))
+            ->whereDoesntHave('steps', fn ($q) => $q->whereNotNull('desain'))
             ->get();
 
         foreach ($ops as $op) {
@@ -81,6 +86,9 @@ class CetakStikerSkill implements SkillAdmin
     {
         $op = DB::table('production_orders')->where('id', $task->taskable_id)->value('status');
         if (!$op || in_array($op, ['cancelled', 'merged'], true)) return ['cancelled', 'OP dibatalkan/digabung.'];
+        if (DB::table('production_order_steps')->where('production_order_id', $task->taskable_id)->whereNotNull('desain')->exists()) {
+            return ['cancelled', 'OP punya langkah Desain — cetaknya lewat kartu langkah Desain.'];
+        }
         if ($op === 'finalized' || $this->assemblingMulai((int) $task->taskable_id)) {
             return ['done', 'Langkah Assembling sudah dimulai — stiker sudah dipakai.'];
         }

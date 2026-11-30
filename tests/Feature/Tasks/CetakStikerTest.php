@@ -93,6 +93,28 @@ class CetakStikerTest extends TestCase
         $this->assertSame('done', $task->fresh()->status);
     }
 
+    /** OP berlangkah Desain (Akrilik Sign) sudah punya kartu langkah Desain — jangan dobel. */
+    public function test_op_berlangkah_desain_dilewati_dan_kartu_lama_dibatalkan(): void
+    {
+        $op = $this->op('Stiker Vynil A3+ Transparan');
+        $meja = app(MejaKerjaService::class);
+        $meja->sinkron();
+        $lama = Task::where('skill', 'cetak-stiker')->sole();          // kartu sebelum perbaikan
+
+        ProductionOrderStep::where('production_order_id', $op->id)->where('step_number', 1)
+            ->update(['department_id' => null, 'desain' => 'cetak', 'name' => 'Desain — cetak stiker']);
+        $this->op('Stiker Chromo A3+');                                  // OP biasa tetap dapat kartu
+        $baru = $this->op('Stiker Vynil A3+ Transparan');
+        ProductionOrderStep::where('production_order_id', $baru->id)->where('step_number', 1)
+            ->update(['department_id' => null, 'desain' => 'tempel', 'name' => 'Desain — cetak & tempel stiker']);
+
+        $meja->sinkron();
+
+        $this->assertSame('cancelled', $lama->fresh()->status);
+        $this->assertSame(0, Task::where('skill', 'cetak-stiker')->where('taskable_id', $baru->id)->count());
+        $this->assertSame(1, Task::where('skill', 'cetak-stiker')->where('status', 'open')->count());
+    }
+
     public function test_op_dibatalkan_task_batal(): void
     {
         $op = $this->op('Stiker Chromo A3+');
