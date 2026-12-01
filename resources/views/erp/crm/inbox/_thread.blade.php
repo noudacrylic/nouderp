@@ -391,11 +391,12 @@
              titik tiga (catatan, arsip, unduh lampiran) dipakai sekali-sekali.
              Menyatukan keduanya membuat yang sering jadi dua ketukan demi
              merapikan yang jarang. --}}
-        <div class="shrink-0 grid grid-cols-3 gap-1 px-2 py-1.5 border-b border-gray-200 bg-gray-50">
+        <div class="shrink-0 grid grid-cols-4 gap-1 px-2 py-1.5 border-b border-gray-200 bg-gray-50">
             @foreach([
                 'produk'  => ['Produk',  '📦'],
                 'ongkir'  => ['Ongkir',  '🚚'],
                 'pesanan' => ['Pesanan', '🧾'],
+                'custom'  => ['Custom',  '📐'],
             ] as $kunci => [$label, $ikon])
                 <button type="button" @click="$dispatch('buka-tab', { tab: '{{ $kunci }}' })"
                         class="flex items-center justify-center gap-1.5 rounded border border-gray-300 bg-white

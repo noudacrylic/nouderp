@@ -29,14 +29,6 @@ class CustomPriceController extends Controller
     public function index(Request $request)
     {
         $category = $this->category($request);
-        $raw      = $request->except(['kategori', 'qty', 'packing_khusus', 'packing', 'setup', 'markup']);
-
-        // Bahan/varian bawaan kategori (tombol "Jadikan bawaan") mengisi pilihan yang belum dikirim.
-        foreach ($category->params['form_default'] ?? [] as $field => $value) {
-            if (!$request->has($field)) {
-                data_set($raw, $field, $value);
-            }
-        }
 
         // Setting & markup boleh diganti untuk SATU hitungan ini saja (tidak disimpan) —
         // angka bawaannya tetap dari Pengaturan kategori.
@@ -49,6 +41,38 @@ class CustomPriceController extends Controller
         }
 
         // Form dikirim lewat GET supaya hasilnya bisa dibuka ulang / dibagikan apa adanya.
+        [$raw, $result, $multi] = $this->hitung($request, $category);
+
+        return view('erp.analisa.harga-custom.index', $this->formData($category) + [
+            'raw'    => $raw + [
+                'qty'            => $request->input('qty', 1),
+                'packing_khusus' => $request->input('packing_khusus'),
+                'packing'        => $request->input('packing', 'instant'),
+                'setup'          => $request->input('setup'),
+                'markup'         => $request->input('markup'),
+            ],
+            'result'  => $result,
+            'multi'   => $multi,
+            'default' => $default,
+        ]);
+    }
+
+    /**
+     * Isian form + hasil hitung dari request (layar Hitung & tab Custom di CRM memakai yang sama).
+     *
+     * @return array{0:array,1:?array,2:?array} [$raw, $result, $multi]
+     */
+    private function hitung(Request $request, CustomPriceCategory $category): array
+    {
+        $raw = $request->except(['kategori', 'qty', 'packing_khusus', 'packing', 'setup', 'markup']);
+
+        // Bahan/varian bawaan kategori (tombol "Jadikan bawaan") mengisi pilihan yang belum dikirim.
+        foreach ($category->params['form_default'] ?? [] as $field => $value) {
+            if (!$request->has($field)) {
+                data_set($raw, $field, $value);
+            }
+        }
+
         $result = null;
         $multi  = null;
         if ($this->service->recipe($category) instanceof MultiUkuran) {
@@ -81,17 +105,76 @@ class CustomPriceController extends Controller
             );
         }
 
-        return view('erp.analisa.harga-custom.index', $this->formData($category) + [
-            'raw'    => $raw + [
-                'qty'            => $request->input('qty', 1),
-                'packing_khusus' => $request->input('packing_khusus'),
-                'packing'        => $request->input('packing', 'instant'),
-                'setup'          => $request->input('setup'),
-                'markup'         => $request->input('markup'),
-            ],
-            'result'  => $result,
-            'multi'   => $multi,
-            'default' => $default,
+        return [$raw, $result, $multi];
+    }
+
+    // ── Tab "Custom" di CRM ──────────────────────────────────────────────────────
+
+    /**
+     * Isian ringkas satu kategori untuk panel kanan CRM (dimuat saat tab dibuka / kategori
+     * diganti). Bahan & varian bawaan kategori langsung terpilih.
+     */
+    public function panelCrm(Request $request)
+    {
+        $category = $this->category($request);
+        [$raw]    = $this->hitung($request, $category);
+
+        // Tanpa formDefault: tombol "Jadikan bawaan" hanya di layar Analisa.
+        return view('erp.analisa.harga-custom._panel-crm', array_diff_key($this->formData($category), ['formDefault' => 1]) + [
+            'raw' => $raw + ['qty' => 1, 'packing' => 'instant'],
+        ]);
+    }
+
+    /** Hitung cepat dari tab Custom CRM: cukup harga & teks siap kirim; rinciannya di Analisa. */
+    public function hitungCrm(Request $request)
+    {
+        $category = $this->category($request);
+        [, $result, $multi] = $this->hitung($request, $category);
+
+        if (!$result || !($result['ok'] ?? false)) {
+            return response()->json([
+                'ok'     => false,
+                'errors' => $result['errors'] ?? ['Isi ukuran dulu.'],
+            ]);
+        }
+
+        $rincian = route('analisa.harga-custom.index', $request->except(['_token']));
+        $kanal   = fn (array $channels) => collect($channels)->map(fn ($c) => [
+            'label' => $c['label'],
+            'price' => $c['price'],
+        ])->values()->all();
+
+        if ($multi) {
+            return response()->json([
+                'ok'      => true,
+                'multi'   => true,
+                'baris'   => collect($multi['rows'])->map(fn ($row) => [
+                    'ukuran' => $row['result']['description'],
+                    'qty'    => $row['result']['current']['qty'],
+                    'price'  => $row['result']['current']['price'],
+                    'total'  => $row['result']['current']['total'],
+                ])->all(),
+                'qty'     => $multi['total_qty'],
+                'total'   => $multi['total'],
+                'kanal'   => collect($multi['channels'])->map(fn ($c) => ['label' => $c['label'], 'total' => $c['total']])->values()->all(),
+                'teks'    => $multi['text'],
+                'rincian' => $rincian,
+            ]);
+        }
+
+        $cur = $result['current'];
+
+        return response()->json([
+            'ok'       => true,
+            'multi'    => false,
+            'qty'      => $cur['qty'],
+            'price'    => $cur['price'],
+            'total'    => $cur['total'],
+            'hpp'      => $cur['hpp'],
+            'kanal'    => $kanal($cur['channels']),
+            'warnings' => $result['warnings'],
+            'teks'     => $result['text'],
+            'rincian'  => $rincian,
         ]);
     }
 

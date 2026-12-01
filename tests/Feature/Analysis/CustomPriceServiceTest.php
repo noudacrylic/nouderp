@@ -356,6 +356,49 @@ class CustomPriceServiceTest extends TestCase
         $this->assertSame('Kayu', $svc->bahanSingkat('Kayu'));   // tanpa tebal: nama apa adanya
     }
 
+    public function test_tab_custom_crm_isian_dan_hitung_cepat(): void
+    {
+        $user = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        $this->mahar();
+        $to = CustomPriceCategory::where('code', 'tempat_obat')->firstOrFail();
+        $to->update(['cnc_department_id' => $this->cnc, 'assembly_department_id' => $this->asm]);
+
+        // Isian ringkas: field resep + jumlah, tanpa tombol "Jadikan bawaan".
+        $this->actingAs($user)->get(route('crm.inbox.harga-custom.form', ['kategori' => 'tempat_obat']))
+            ->assertOk()
+            ->assertSee('Varian')
+            ->assertSee('name="qty"', false)
+            ->assertDontSee('Jadikan bawaan');
+
+        // Hitung satu ukuran → harga, kanal, teks siap kirim, tautan rincian Analisa.
+        $j = $this->actingAs($user)->getJson(route('crm.inbox.harga-custom.hitung', [
+            'kategori' => 'mahar', 'p' => '40', 'l' => '30', 't' => '6',
+            'bahan' => ['utama' => $this->bahan], 'qty' => '2', 'packing' => 'instant',
+        ]))->assertOk()->json();
+        $this->assertTrue($j['ok']);
+        $this->assertFalse($j['multi']);
+        $this->assertSame(2, $j['qty']);
+        $this->assertGreaterThan(0, $j['price']);
+        $this->assertStringContainsString('40 x 30 x 6 cm', $j['teks']);
+        $this->assertStringContainsString('/erp/analisa/harga-custom', $j['rincian']);
+
+        // Ukuran kosong → pesan galat, bukan 500.
+        $this->actingAs($user)->getJson(route('crm.inbox.harga-custom.hitung', ['kategori' => 'mahar']))
+            ->assertOk()->assertJson(['ok' => false]);
+
+        // Banyak ukuran (Tutup Seserahan).
+        $ts = CustomPriceCategory::where('code', 'tutup_seserahan')->firstOrFail();
+        $ts->update(['cnc_department_id' => $this->cnc, 'assembly_department_id' => $this->asm]);
+        $m = $this->actingAs($user)->getJson(route('crm.inbox.harga-custom.hitung', [
+            'kategori' => 'tutup_seserahan', 'bahan' => ['utama' => $this->bahan],
+            'baris'    => [['p' => '30', 'l' => '20', 't' => '15', 'qty' => '1'], ['p' => '40', 'l' => '30', 't' => '20', 'qty' => '2']],
+        ]))->assertOk()->json();
+        $this->assertTrue($m['multi']);
+        $this->assertSame(3, $m['qty']);
+        $this->assertCount(2, $m['baris']);
+        $this->assertStringContainsString('Total 3 pcs', $m['teks']);
+    }
+
     public function test_pembulatan_berakhiran_900(): void
     {
         $svc = app(CustomPriceService::class);

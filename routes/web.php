@@ -151,6 +151,10 @@ Route::prefix('erp')->group(function () {
         // Angka lencana menu CRM di sidebar — ditanya berkala dari halaman mana pun.
         Route::get('/lencana', [\App\Modules\CRM\Controllers\CrmInboxController::class, 'lencana'])
             ->middleware('auth')->name('lencana');
+        // Tab "Custom" di panel kanan: hitung harga produk custom tanpa pindah ke Analisa.
+        // WAJIB sebelum '/{conversation}' (sama seperti 'template' & 'label').
+        Route::get('/harga-custom/form',  [\App\Modules\Analysis\Controllers\CustomPriceController::class, 'panelCrm'])->name('inbox.harga-custom.form');
+        Route::get('/harga-custom/hitung', [\App\Modules\Analysis\Controllers\CustomPriceController::class, 'hitungCrm'])->name('inbox.harga-custom.hitung');
 
         Route::get('/notifikasi', [\App\Modules\CRM\Controllers\CrmNotifikasiController::class, 'index'])->name('notifikasi.index');
         Route::post('/notifikasi/kirim', [\App\Modules\CRM\Controllers\CrmNotifikasiController::class, 'kirimSekarang'])->name('notifikasi.kirim');

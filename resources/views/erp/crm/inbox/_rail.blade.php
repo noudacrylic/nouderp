@@ -23,7 +23,7 @@
         {{-- Produk kembali ke rail (7 Sep 2026): di menu klip ia cuma jadi
              pengirim tautan, padahal yang paling sering dibutuhkan justru
              MEMBACA — stok dan harga — sambil mengetik balasan. --}}
-        @foreach(['produk' => 'Produk', 'ongkir' => 'Ongkir', 'pesanan' => 'Pesanan'] as $key => $label)
+        @foreach(['produk' => 'Produk', 'ongkir' => 'Ongkir', 'pesanan' => 'Pesanan', 'custom' => 'Custom'] as $key => $label)
             <button type="button" @click="tab = '{{ $key }}'"
                     :class="tab === '{{ $key }}' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-gray-300 bg-white hover:bg-gray-50'"
                     class="px-2 py-1 rounded border">{{ $label }}</button>
@@ -44,6 +44,12 @@
              jaringan yang jalan sampai ada yang mengetik, jadi murah. --}}
         <div x-show="tab === 'ongkir'" x-cloak>
             @include('erp.crm.inbox._ongkir')
+        </div>
+
+        {{-- ---------------------------------------------------------- custom --}}
+        {{-- Hitung harga produk custom tanpa pindah ke Analisa; isiannya dimuat saat tab dibuka. --}}
+        <div x-show="tab === 'custom'" x-cloak>
+            @include('erp.crm.inbox._custom')
         </div>
 
         {{-- --------------------------------------------------------- pesanan --}}
