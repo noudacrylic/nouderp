@@ -165,16 +165,8 @@ class SalaryPaymentController extends Controller
                     'periode_bulan'     => $periode->bulan,
                     'periode_tahun'     => $periode->tahun,
                     'cash_account_id'   => $data['cash_account_id'],
-                    // Bruto = subtotal + komponen earning custom. Tanpa komponen, validate()
-                    // "Tidak balance" krn nett (=subtotal+komponen-potongan) tak cocok.
-                    'bruto_gaji'        => (float) $slip->subtotal + (float) $slip->total_komponen_earning,
-                    'bpjs_kes_employee' => (float) $slip->bpjs_kesehatan_amount,
-                    'bpjs_tk_employee'  => (float) $slip->bpjs_tk_amount,
-                    'pph21_amount'      => (float) $slip->pph21_amount,
-                    'kasbon_potongan'   => (float) $slip->kasbon_payment,
-                    'nett_dibayar'      => (float) $slip->total_gaji,
                     'notes'             => 'Auto dari Periode Gaji ' . ($periode->code ?? ''),
-                ]);
+                ] + SalaryPaymentService::komponenDariSlip($slip));
                 $created++;
             } catch (\Throwable $e) {
                 $errors[] = ($slip->karyawan->name ?? 'Slip #' . $slip->id) . ': ' . $e->getMessage();
@@ -204,12 +196,7 @@ class SalaryPaymentController extends Controller
             'periode_tahun' => 'required|integer|min:2020|max:2100',
         ]);
 
-        $periode = \App\Modules\SDM\Models\PeriodePenggajian::where('bulan', (int) $data['periode_bulan'])
-            ->where('tahun', (int) $data['periode_tahun'])->first();
-        $slip = $periode
-            ? \App\Modules\SDM\Models\SlipGaji::where('periode_id', $periode->id)
-                ->where('karyawan_id', (int) $data['karyawan_id'])->first()
-            : null;
+        $slip = $this->service->slipUntuk((int) $data['karyawan_id'], (int) $data['periode_bulan'], (int) $data['periode_tahun']);
 
         if ($slip) {
             return response()->json($this->previewFromSlip($slip));
@@ -231,7 +218,7 @@ class SalaryPaymentController extends Controller
      */
     protected function previewFromSlip(\App\Modules\SDM\Models\SlipGaji $slip): array
     {
-        $bruto = (float) $slip->subtotal + (float) $slip->total_komponen_earning;
+        $bruto = SalaryPaymentService::komponenDariSlip($slip)['bruto_gaji'];
 
         return [
             'source'            => 'slip',
@@ -322,12 +309,7 @@ class SalaryPaymentController extends Controller
         }
 
         // Sumber komponen: pakai SlipGaji kalau ada (lebih akurat); fallback ke preview.
-        $periode = \App\Modules\SDM\Models\PeriodePenggajian::where('bulan', $data['periode_bulan'])
-            ->where('tahun', $data['periode_tahun'])->first();
-        $slip = $periode
-            ? \App\Modules\SDM\Models\SlipGaji::where('periode_id', $periode->id)
-                ->where('karyawan_id', $data['karyawan_id'])->first()
-            : null;
+        $slip = $this->service->slipUntuk((int) $data['karyawan_id'], (int) $data['periode_bulan'], (int) $data['periode_tahun']);
 
         if ($slip) {
             $payload = [
@@ -336,17 +318,10 @@ class SalaryPaymentController extends Controller
                 'periode_bulan'        => $data['periode_bulan'],
                 'periode_tahun'        => $data['periode_tahun'],
                 'cash_account_id'      => $data['cash_account_id'],
-                // Bruto = subtotal + komponen earning custom (lihat bulkFromSlips).
-                'bruto_gaji'           => (float) $slip->subtotal + (float) $slip->total_komponen_earning,
-                'bpjs_kes_employee'    => (float) $slip->bpjs_kesehatan_amount,
-                'bpjs_tk_employee'     => (float) $slip->bpjs_tk_amount,
-                'pph21_amount'         => (float) $slip->pph21_amount,
-                'kasbon_potongan'      => (float) $slip->kasbon_payment,
-                'nett_dibayar'         => (float) $slip->total_gaji,
                 'admin_fee'            => $adminFee,
                 'admin_fee_account_id' => $data['admin_fee_account_id'] ?? null,
                 'notes'                => $data['notes'] ?? 'Quick pay dari dashboard absensi',
-            ];
+            ] + SalaryPaymentService::komponenDariSlip($slip);
         } else {
             $preview = \App\Modules\SDM\Services\SummaryPreviewService::buildPayrollPreview(
                 (int) $data['karyawan_id'],

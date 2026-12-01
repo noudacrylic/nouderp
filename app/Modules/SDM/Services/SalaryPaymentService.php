@@ -10,7 +10,9 @@ use App\Modules\Finance\Services\NumberGeneratorTrait;
 use App\Modules\SDM\Models\Karyawan;
 use App\Modules\SDM\Models\Kasbon;
 use App\Modules\SDM\Models\PayrollSetting;
+use App\Modules\SDM\Models\PeriodePenggajian;
 use App\Modules\SDM\Models\SalaryPayment;
+use App\Modules\SDM\Models\SlipGaji;
 use Carbon\Carbon;
 use DomainException;
 use Illuminate\Support\Facades\DB;
@@ -52,6 +54,44 @@ class SalaryPaymentService
                 'created_by'           => auth()->id(),
             ]);
         });
+    }
+
+    /** Slip gaji karyawan pada periode bulan/tahun — sumber angka Bayar Gaji. */
+    public function slipUntuk(int $karyawanId, int $bulan, int $tahun): ?SlipGaji
+    {
+        $periode = PeriodePenggajian::where('bulan', $bulan)->where('tahun', $tahun)->first();
+
+        return $periode
+            ? SlipGaji::where('periode_id', $periode->id)->where('karyawan_id', $karyawanId)->first()
+            : null;
+    }
+
+    /** Pembayaran gaji yang masih aktif (draft/posted) untuk karyawan + periode, bila ada. */
+    public function aktifUntuk(int $karyawanId, int $bulan, int $tahun): ?SalaryPayment
+    {
+        return SalaryPayment::where('karyawan_id', $karyawanId)
+            ->where('periode_bulan', $bulan)
+            ->where('periode_tahun', $tahun)
+            ->whereIn('status', ['draft', 'posted'])
+            ->first();
+    }
+
+    /**
+     * Komponen Bayar Gaji dari slip — satu-satunya pemetaan slip → SalaryPayment
+     * (dipakai buat massal dari Periode Gaji, bayar cepat dari absensi, dan bot Telegram).
+     * Bruto = subtotal + komponen earning custom; tanpa komponen, validate() "Tidak balance"
+     * karena nett (= subtotal + komponen − potongan) tak cocok.
+     */
+    public static function komponenDariSlip(SlipGaji $slip): array
+    {
+        return [
+            'bruto_gaji'        => (float) $slip->subtotal + (float) $slip->total_komponen_earning,
+            'bpjs_kes_employee' => (float) $slip->bpjs_kesehatan_amount,
+            'bpjs_tk_employee'  => (float) $slip->bpjs_tk_amount,
+            'pph21_amount'      => (float) $slip->pph21_amount,
+            'kasbon_potongan'   => (float) $slip->kasbon_payment,
+            'nett_dibayar'      => (float) $slip->total_gaji,
+        ];
     }
 
     public function update(SalaryPayment $sp, array $data): SalaryPayment

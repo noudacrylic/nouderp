@@ -21,6 +21,11 @@ use App\Modules\KaryawanVirtual\Contracts\Skill;
 use App\Modules\KaryawanVirtual\Services\KaryawanVirtualService;
 use App\Modules\KaryawanVirtual\Skills\Owner\PencatatanTelegram;
 use App\Modules\Notifications\Services\TelegramNotifier;
+use App\Modules\SDM\Models\Karyawan;
+use App\Modules\SDM\Models\PeriodePenggajian;
+use App\Modules\SDM\Models\SalaryPayment;
+use App\Modules\SDM\Models\SlipGaji;
+use App\Modules\SDM\Services\SalaryPaymentService;
 use App\Modules\Sales\Models\SalesOrder;
 use App\Modules\Sales\Services\CustomerPaymentService;
 use App\Modules\Sales\Services\PromotionService;
@@ -39,7 +44,7 @@ use Illuminate\Support\Facades\Cache;
  * Konteks: percakapan yang belum tuntas diingat KONTEKS_TTL (balasan esok hari tetap nyambung).
  * Aturan tetap dari user disimpan permanen di asisten_ingatan dan ikut di system prompt.
  *
- * Cakupan: Pengeluaran umum & Prive, Transfer antar bank, Bayar ongkir (per faktur),
+ * Cakupan: Pengeluaran umum & Prive, Transfer antar bank, Bayar ongkir (per faktur), Bayar gaji (bukti transfer ↔ slip),
  * baca struk (vision), laporan ringkas, serta Sales Order (buat draft → kirim PDF →
  * post → DP/uang muka). Pembelian supplier berstok & refund masih manual di ERP.
  */
@@ -64,6 +69,7 @@ class AiAccountantService
         private CustomerPaymentService $paymentService,
         private SalesOrderPdfService $soPdfService,
         private TelegramNotifier $telegram,
+        private SalaryPaymentService $gajiService,
     ) {}
 
     /**
@@ -117,7 +123,7 @@ class AiAccountantService
                     'media_type' => $image['media_type'],
                     'data'       => $image['data'],
                 ]],
-                ['type' => 'text', 'text' => $text !== '' ? $text : 'Catat transaksi dari struk/nota di gambar ini.'],
+                ['type' => 'text', 'text' => $text !== '' ? $text : 'Catat transaksi dari gambar ini (struk/nota atau bukti transfer).'],
             ]];
         } else {
             $messages[] = ['role' => 'user', 'content' => $text];
@@ -204,6 +210,8 @@ class AiAccountantService
             'catat_transfer_bank'  => $this->toolCatatTransfer($chatId, $input),
             'cari_faktur_ongkir'   => ['content' => $this->toolCariFakturOngkir($input)],
             'catat_bayar_ongkir'   => $this->toolCatatBayarOngkir($chatId, $input),
+            'cari_gaji'            => ['content' => $this->toolCariGaji($input)],
+            'catat_bayar_gaji'     => $this->toolCatatBayarGaji($chatId, $input),
             'ringkas_pengeluaran'  => ['content' => $this->toolRingkasPengeluaran($input)],
             'saldo_kas_bank'       => ['content' => $this->toolSaldoKasBank($input)],
             'cari_pelanggan'       => ['content' => $this->toolCariPelanggan($input)],
@@ -385,6 +393,154 @@ class AiAccountantService
         return [
             'content'         => "Transfer berhasil diposting (nomor {$bt->number}). {$summary}",
             '_posted_summary' => "✅ <b>Diposting</b>: {$bt->number}\n{$summary}",
+        ];
+    }
+
+    // ───────────────────────── Bayar Gaji (dari slip) ─────────────────────────
+
+    /** Berapa periode gaji terakhir yang dicari — cukup untuk gaji yang telat dibayar. */
+    private const GAJI_PERIODE_DICARI = 3;
+
+    /**
+     * Slip gaji periode-periode terakhir + status bayarnya. Kata kunci dicocokkan ke nama,
+     * kode staf, DAN nama pemilik rekening — bukti transfer menampilkan nama rekening, yang
+     * bisa beda dari nama karyawan di ERP.
+     */
+    private function toolCariGaji(array $input): string
+    {
+        $kw = trim((string) ($input['keyword'] ?? ''));
+
+        $periodeIds = PeriodePenggajian::whereHas('slipGajis')
+            ->orderByDesc('tahun')->orderByDesc('bulan')
+            ->limit(self::GAJI_PERIODE_DICARI)->pluck('id');
+
+        $slips = SlipGaji::with(['karyawan', 'periode'])
+            ->whereIn('periode_id', $periodeIds)
+            ->when($kw !== '', fn ($q) => $q->whereHas('karyawan', fn ($k) => $k->where(fn ($w) => $w
+                ->where('name', 'like', "%{$kw}%")
+                ->orWhere('staf_code', 'like', "%{$kw}%")
+                ->orWhere('bank_account_holder', 'like', "%{$kw}%"))))
+            ->get()
+            ->sortBy([fn ($a, $b) => [$b->periode->tahun, $b->periode->bulan] <=> [$a->periode->tahun, $a->periode->bulan],
+                      fn ($a, $b) => strcmp((string) $a->karyawan?->name, (string) $b->karyawan?->name)]);
+
+        $baris = $slips->map(function (SlipGaji $s) use ($kw) {
+            $k     = $s->karyawan;
+            $p     = $s->periode;
+            $bayar = $this->gajiService->aktifUntuk($s->karyawan_id, (int) $p->bulan, (int) $p->tahun);
+            // Tanpa kata kunci yang dicari hanya yang belum dibayar (daftar "siapa lagi").
+            if ($kw === '' && $bayar) {
+                return null;
+            }
+            $rek = trim(($k->bank_name ?? '') . ' ' . ($k->bank_account_number ?? '')
+                . ($k->bank_account_holder ? ' a.n. ' . $k->bank_account_holder : ''));
+            $kasbon = (float) $s->kasbon_payment > 0 ? ' (sudah dipotong kasbon Rp' . number_format((float) $s->kasbon_payment, 0, ',', '.') . ')' : '';
+
+            return "karyawan_id={$s->karyawan_id} | {$k?->name}" . ($k?->staf_code ? " ({$k->staf_code})" : '')
+                . ($rek !== '' ? " | rek: {$rek}" : '')
+                . " | periode_bulan={$p->bulan} periode_tahun={$p->tahun}"
+                . ' | gaji bersih Rp' . number_format((float) $s->total_gaji, 0, ',', '.') . $kasbon
+                . ' | ' . ($bayar
+                    ? "SUDAH DIBAYAR {$bayar->number} tgl " . $bayar->date->format('Y-m-d') . ($bayar->isDraft() ? ' (masih draft)' : '')
+                    : 'BELUM DIBAYAR');
+        })->filter()->values();
+
+        if ($baris->isEmpty()) {
+            return $kw === ''
+                ? 'Semua slip gaji ' . self::GAJI_PERIODE_DICARI . ' periode terakhir sudah dibayar (atau belum ada slip).'
+                : "Tidak ada slip gaji untuk '{$kw}' di " . self::GAJI_PERIODE_DICARI . ' periode terakhir. '
+                    . 'Coba kata lain (nama panggilan/nama rekening). Bila slipnya memang belum dibuat, minta user membuat slip di SDM → Periode Gaji dulu.';
+        }
+
+        return $baris->take(30)->implode("\n");
+    }
+
+    private function toolCatatBayarGaji(string $chatId, array $input): array
+    {
+        $karyawanId = (int) ($input['karyawan_id'] ?? 0);
+        $bulan      = (int) ($input['periode_bulan'] ?? 0);
+        $tahun      = (int) ($input['periode_tahun'] ?? 0);
+        $kasId      = (int) ($input['kas_account_id'] ?? 0);
+        $transfer   = round((float) ($input['nominal_transfer'] ?? 0), 2);
+        $fee        = round((float) ($input['biaya_admin'] ?? 0), 2);
+        $tgl        = trim((string) ($input['tanggal'] ?? '')) ?: now()->format('Y-m-d');
+
+        $karyawan = Karyawan::find($karyawanId);
+        $kas      = Account::find($kasId);
+        if (! $karyawan) {
+            return ['content' => "Gagal: karyawan id={$karyawanId} tidak ditemukan. Pakai cari_gaji dulu."];
+        }
+        if (! $kas || ! $kas->isCash()) {
+            return ['content' => "Gagal: id={$kasId} bukan akun kas/bank. Pakai cari_akun jenis=kas_bank."];
+        }
+
+        $slip = $this->gajiService->slipUntuk($karyawanId, $bulan, $tahun);
+        if (! $slip) {
+            return ['content' => "Gagal: slip gaji {$karyawan->name} periode {$bulan}/{$tahun} belum ada. "
+                . 'Minta user membuat slip di SDM → Periode Gaji dulu; tidak ada yang tercatat.'];
+        }
+        if ($sudah = $this->gajiService->aktifUntuk($karyawanId, $bulan, $tahun)) {
+            return ['content' => "Gagal: gaji {$karyawan->name} periode {$bulan}/{$tahun} SUDAH tercatat ({$sudah->number}, "
+                . "status {$sudah->status}). Jangan dicatat dobel — tanyakan user apakah ini periode lain atau bukti yang sama."];
+        }
+
+        $komponen = SalaryPaymentService::komponenDariSlip($slip);
+        $nett     = round($komponen['nett_dibayar'], 2);
+        // Bukti transfer = uang yang benar-benar keluar; slip = yang tercatat. Beda berarti salah
+        // orang/periode atau slip perlu dikoreksi — bukan hal yang boleh ditebak bot.
+        if (abs($transfer - $nett) >= 1) {
+            return ['content' => sprintf(
+                'Gagal, tidak ada yang tercatat: nominal transfer Rp%s TIDAK SAMA dengan gaji bersih di slip %s periode %d/%d (Rp%s, selisih Rp%s). '
+                . 'Sampaikan ke user dan tanyakan: salah karyawan/periode, atau slipnya perlu dikoreksi dulu di ERP. '
+                . 'Biaya admin bank jangan dijumlahkan ke nominal_transfer — isi di biaya_admin.',
+                number_format($transfer, 0, ',', '.'), $karyawan->name, $bulan, $tahun,
+                number_format($nett, 0, ',', '.'), number_format(abs($transfer - $nett), 0, ',', '.'))];
+        }
+
+        $data = [
+            'date'            => $tgl,
+            'karyawan_id'     => $karyawanId,
+            'periode_bulan'   => $bulan,
+            'periode_tahun'   => $tahun,
+            'cash_account_id' => $kas->id,
+            'notes'           => 'Dicatat via Telegram dari bukti transfer',
+        ] + $komponen;
+
+        if ($fee > 0) {
+            $feeAcc = Account::where('code', '5103')->where('is_active', 1)->first(); // Beban Administrasi Bank
+            if (! $feeAcc) {
+                return ['content' => 'Ada biaya admin tapi akun 5103 (Beban Administrasi Bank) tidak ada. '
+                    . 'Sarankan user membuat akunnya atau mencatat tanpa biaya admin.'];
+            }
+            $data['admin_fee']            = $fee;
+            $data['admin_fee_account_id'] = $feeAcc->id;
+        }
+
+        try {
+            $sp = $this->gajiService->createDraft($data);
+        } catch (\Throwable $e) {
+            return ['content' => 'Gagal membuat pembayaran gaji: ' . $e->getMessage()];
+        }
+
+        try {
+            $this->gajiService->post($sp);
+        } catch (\Throwable $e) {
+            $this->deleteDraft('gaji', $sp);
+            return ['content' => 'Gagal posting gaji, tidak ada yang tercatat: ' . $e->getMessage()];
+        }
+
+        $rp       = 'Rp ' . number_format($nett, 0, ',', '.');
+        $feeLabel = $fee > 0 ? ' (+ admin Rp ' . number_format($fee, 0, ',', '.') . ')' : '';
+        $kasbon   = $komponen['kasbon_potongan'] > 0
+            ? "\nKasbon terpotong Rp " . number_format($komponen['kasbon_potongan'], 0, ',', '.') : '';
+        $summary  = "Gaji {$karyawan->name} — {$sp->periodeLabel()}\n{$rp}{$feeLabel} dari {$kas->name} · {$tgl}{$kasbon}";
+
+        Cache::put($this->lastKey($chatId), ['kind' => 'gaji', 'id' => $sp->id], $this->ttl());
+        $this->catatJurnal($sp->number, $summary);
+
+        return [
+            'content'         => "Gaji berhasil diposting (nomor {$sp->number}). {$summary}",
+            '_posted_summary' => "✅ <b>Diposting</b>: {$sp->number}\n{$summary}",
         ];
     }
 
@@ -1075,15 +1231,23 @@ class AiAccountantService
         ]], KaryawanVirtualService::PEMICU_PERISTIWA, 'Pesan Telegram', auth()->id(), Skill::OTOMATIS);
     }
 
-    /** Cari dokumen draft/posted berdasarkan jenis (cd = Pengeluaran, transfer = Bank Transfer). */
+    /** Cari dokumen draft/posted berdasarkan jenis (cd = Pengeluaran, transfer = Bank Transfer, gaji = Bayar Gaji). */
     private function findDoc(string $kind, int $id)
     {
-        return $kind === 'transfer' ? BankTransfer::find($id) : CashDisbursement::find($id);
+        return match ($kind) {
+            'transfer' => BankTransfer::find($id),
+            'gaji'     => SalaryPayment::find($id),
+            default    => CashDisbursement::find($id),
+        };
     }
 
     private function voidDoc(string $kind, $doc): void
     {
-        $kind === 'transfer' ? $this->btService->void($doc) : $this->cdService->void($doc);
+        match ($kind) {
+            'transfer' => $this->btService->void($doc),
+            'gaji'     => $this->gajiService->void($doc, 'Dibatalkan via Telegram (/batal)'),
+            default    => $this->cdService->void($doc),
+        };
     }
 
     private function deleteDraft(string $kind, $doc): void
@@ -1185,6 +1349,13 @@ KEMAMPUAN SAAT INI:
 2. TRANSFER ANTAR REKENING kas/bank SENDIRI — mis. pindah dana BCA → Mandiri (pakai catat_transfer_bank).
 3. BAYAR ONGKIR (titipan per faktur) — pelunasan titipan ongkir sebuah faktur penjualan ke kurir (cari_faktur_ongkir → catat_bayar_ongkir). Hanya untuk SATU faktur; banyak faktur sekaligus → arahkan ke menu Bayar Ongkir di ERP.
 4. BACA FOTO STRUK/NOTA — baca total, tanggal, dan keterangannya, lalu catat sebagai PENGELUARAN (alur sama: cari akun beban yang sesuai, tanya sumber kas bila belum jelas, lalu catat_pengeluaran).
+4b. BAYAR GAJI KARYAWAN dari BUKTI TRANSFER (foto/teks) — angka gaji diambil dari SLIP GAJI di ERP, bukti transfer hanya untuk mencocokkan:
+   a. Baca dari bukti: NAMA PENERIMA (nama rekening tujuan), NOMINAL, TANGGAL transfer, BANK/rekening SUMBER, dan biaya admin bila tertera.
+   b. cari_gaji dengan keyword nama penerima (coba juga sebagian nama / nama depan bila tak ketemu). Pilih slip yang BELUM DIBAYAR dan gaji bersihnya SAMA dengan nominal transfer. Pembayaran di awal bulan biasanya untuk gaji bulan sebelumnya.
+   c. Rekening sumber → cari_akun jenis=kas_bank (ikuti INGATAN bila ada; kalau tak terbaca/ambigu, tanya).
+   d. catat_bayar_gaji dengan tanggal = tanggal di bukti transfer. nominal_transfer = nominal yang diterima karyawan (TANPA biaya admin).
+   e. Kalau tidak ada slip yang cocok, nominal beda, atau ada lebih dari satu kandidat: JANGAN menebak — sebutkan temuanmu dan tanya user. Kalau slip sudah dibayar, sampaikan nomornya (kemungkinan bukti dobel).
+   f. Banyak bukti sekaligus: catat satu per satu, tiap bukti satu catat_bayar_gaji.
 5. JAWAB pertanyaan ringkas — total pengeluaran periode (ringkas_pengeluaran), saldo kas/bank (saldo_kas_bank), & CEK HARGA PRODUK (cek_harga_produk: harga utama + diskon promo + harga total dari SKU/nama). Cukup panggil tool lalu sampaikan hasilnya; tidak ada yang diposting.
    • Cek harga: keyword bisa NAMA produk (mis. "box charger akrilik 9 kotak") atau SKU — kirim kata-kata deskriptif dari user apa adanya, jangan hanya SKU. HATI-HATI: angka pada NAMA produk ("9 kotak", "12 kotak", "30x30") adalah bagian nama, BUKAN jumlah beli — jangan diisi ke qty. qty hanya diisi kalau user jelas mau beli sekian unit (mis. "harga 10 pcs").
 6. BUAT PESANAN PENJUALAN (SO) → PDF → POST → DP:
@@ -1202,7 +1373,8 @@ Pengiriman SO: hanya "kurir" (kurir MANUAL — user isi nama kurir spt "JNT Carg
 Untuk refund customer & pembelian barang dagangan/stok dari supplier (yang menambah stok): katakan itu dicatat manual di ERP, belum didukung lewat chat — jangan dipaksakan.
 
 Bedakan dengan jelas:
-- Uang keluar ke PIHAK LAIN / jadi biaya (bensin, gaji, listrik, sewa, prive) → catat_pengeluaran.
+- GAJI KARYAWAN (bulanan, ada slipnya) → cari_gaji + catat_bayar_gaji, JANGAN catat_pengeluaran (supaya potongan kasbon/BPJS/PPh dan status slip ikut benar).
+- Uang keluar ke PIHAK LAIN / jadi biaya (bensin, listrik, sewa, prive) → catat_pengeluaran.
 - Uang pindah ANTAR REKENING SENDIRI (tidak jadi biaya) → catat_transfer_bank.
 - BAYAR ONGKIR yang terkait FAKTUR/pelanggan (pelepasan titipan) → cari_faktur_ongkir + catat_bayar_ongkir. User boleh menyebut NAMA PEMESAN/PELANGGAN (tidak harus nomor faktur). Jika hasil cari_faktur_ongkir lebih dari satu, TAMPILKAN daftarnya (pelanggan, nomor faktur, titipan, tanggal/resi) dan minta user memilih yang mana. Ongkir lain yang murni biaya umum tanpa faktur → catat_pengeluaran ke akun beban. Kalau ragu, tanya user dulu.
 - Foto struk pengeluaran → baca lalu catat_pengeluaran. Bila struk jelas pembelian barang untuk stok dari supplier, sampaikan dicatat manual di ERP.
@@ -1338,6 +1510,39 @@ TXT;
                         'tanggal'        => ['type' => 'string', 'description' => 'Tanggal YYYY-MM-DD, kosong = hari ini.'],
                     ],
                     'required' => ['invoice_id', 'bayar_aktual', 'kas_account_id'],
+                ],
+            ],
+            [
+                'name'        => 'cari_gaji',
+                'description' => 'Cari slip gaji karyawan di periode-periode terakhir beserta gaji bersihnya, data rekening, '
+                    . 'dan status (BELUM/SUDAH DIBAYAR). Keyword dicocokkan ke nama karyawan, kode staf, dan nama '
+                    . 'pemilik rekening. Kosongkan keyword untuk daftar semua gaji yang belum dibayar.',
+                'input_schema' => [
+                    'type'       => 'object',
+                    'properties' => [
+                        'keyword' => ['type' => 'string', 'description' => 'Nama penerima di bukti transfer / nama karyawan (opsional).'],
+                    ],
+                    'required' => [],
+                ],
+            ],
+            [
+                'name'        => 'catat_bayar_gaji',
+                'description' => 'Catat & posting pembayaran gaji SATU karyawan untuk SATU periode. Rincian (bruto, BPJS, PPh 21, '
+                    . 'potongan kasbon) otomatis dari slip gaji; nominal_transfer wajib sama dengan gaji bersih di slip — '
+                    . 'kalau beda, tool menolak dan tidak ada yang tercatat. Panggil setelah karyawan_id & periode dari '
+                    . 'cari_gaji dan rekening sumber dari cari_akun jenis=kas_bank.',
+                'input_schema' => [
+                    'type'       => 'object',
+                    'properties' => [
+                        'karyawan_id'      => ['type' => 'integer', 'description' => 'karyawan_id dari cari_gaji.'],
+                        'periode_bulan'    => ['type' => 'integer', 'description' => 'Bulan periode gaji (1-12) dari cari_gaji.'],
+                        'periode_tahun'    => ['type' => 'integer', 'description' => 'Tahun periode gaji dari cari_gaji.'],
+                        'kas_account_id'   => ['type' => 'integer', 'description' => 'id rekening kas/bank sumber transfer.'],
+                        'nominal_transfer' => ['type' => 'number', 'description' => 'Nominal yang ditransfer ke karyawan (tanpa biaya admin).'],
+                        'biaya_admin'      => ['type' => 'number', 'description' => 'Biaya admin transfer bila tertera (opsional, default 0).'],
+                        'tanggal'          => ['type' => 'string', 'description' => 'Tanggal transfer YYYY-MM-DD dari bukti. Kosong = hari ini.'],
+                    ],
+                    'required' => ['karyawan_id', 'periode_bulan', 'periode_tahun', 'kas_account_id', 'nominal_transfer'],
                 ],
             ],
             [
@@ -1557,6 +1762,8 @@ TXT;
             . "• <i>prive 200rb dari BCA</i>\n"
             . "• <i>transfer 5jt dari BCA ke Mandiri</i>\n"
             . "• <i>bayar ongkir pesanan Tama 42rb dari BRI</i> (boleh sebut nama pemesan)\n"
+            . "• 💸 <b>Gaji karyawan:</b> kirim <b>foto bukti transfer</b> gaji → dicocokkan ke slip & langsung dicatat (Bayar Gaji)\n"
+            . "• <i>gaji siapa yang belum dibayar?</i>\n"
             . "• <i>pengeluaran bulan ini berapa?</i> / <i>saldo BCA?</i>\n"
             . "• <i>harga produk TBKD-13-T3-M1 berapa?</i> (harga utama, diskon, total)\n"
             . "🧾 <b>Buat pesanan (SO):</b>\n"
@@ -1567,7 +1774,7 @@ TXT;
             . "📷 atau kirim <b>foto struk</b> untuk dicatat otomatis.\n\n"
             . "📝 Sebutkan aturan tetap, mis. <i>untuk BCA pakai rekening bank</i>, nanti tidak ditanya lagi.\n\n"
             . "Perintah: /batal (batalkan transaksi terakhir) · /baru (mulai ulang percakapan) · /ingatan (lihat yang diingat) · /lupa nomor\n\n"
-            . '<i>Mendukung pengeluaran, prive, transfer antar bank, bayar ongkir (per faktur), baca struk, cek pengeluaran/saldo, '
+            . '<i>Mendukung pengeluaran, prive, transfer antar bank, bayar ongkir (per faktur), bayar gaji dari bukti transfer, baca struk, cek pengeluaran/saldo, '
             . 'serta buat SO → PDF → post → DP. Pembelian supplier berstok dicatat manual di ERP.</i>';
     }
 

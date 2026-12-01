@@ -16,7 +16,7 @@ class PencatatanTelegram implements Skill
 
     public function deskripsi(): string
     {
-        return 'Mencatat pengeluaran, transfer, bayar ongkir, dan DP dari chat atau foto struk di Telegram. Tiap transaksi yang diposting masuk jurnal kerja.';
+        return 'Mencatat pengeluaran, transfer, bayar ongkir, bayar gaji (dari bukti transfer), dan DP dari chat atau foto di Telegram. Tiap transaksi yang diposting masuk jurnal kerja.';
     }
 
     public function jadwal(): string { return 'Saat ada pesan Telegram'; }
