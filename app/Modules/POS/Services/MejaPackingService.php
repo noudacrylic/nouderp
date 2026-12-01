@@ -13,8 +13,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Meja Packing (29 Nov 2026): petugas men-scan barcode resi (atau nomor pesanan) SEBELUM
- * mempacking → tercatat meja, petugas, pesanan, jam mulai. Scan berikutnya di meja yang sama
- * menutup paket sebelumnya; tombol Selesai menutupnya langsung.
+ * mempacking → tercatat meja, petugas, pesanan, jam mulai. Scan KEDUA resi yang sama (setelah
+ * resi ditempel) = selesai; scan resi lain juga menutup paket sebelumnya; tombol Selesai juga.
+ * Layar HP (kamera) merekam video di antara kedua scan — lihat PackingVideoService.
  *
  * Gunanya dua: data penilaian Packing (jumlah & lama per paket) dan penanda waktu untuk
  * memotong klip Video Packing (meja = kamera). Yang di-scan: resi SJ / resi marketplace /
@@ -92,8 +93,12 @@ class MejaPackingService
         }
 
         $berjalan = PackingCatatan::where('meja', $meja)->where('status', 'berjalan')->latest('id')->first();
+        // Scan kedua resi yang sama = paket selesai (resi sudah ditempel, video ditutup).
         if ($berjalan && $berjalan->sales_order_id === $so->id && $berjalan->resi === $temu['resi']) {
-            return ['tingkat' => 'ok', 'pesan' => 'Paket ini sedang dipacking.', 'catatan' => $berjalan];
+            $berjalan->update(['status' => 'selesai', 'selesai_at' => now(), 'cara_selesai' => 'scan_kedua']);
+
+            return ['tingkat' => 'selesai', 'pesan' => 'Selesai ' . $so->order_number . ' (' . self::teksDurasi($berjalan->detik()) . ').',
+                'selesai_id' => $berjalan->id];
         }
 
         if (!$ulang) {
@@ -218,6 +223,7 @@ class MejaPackingService
             'peringatan' => $peringatan,
             'mulai'      => $c->mulai_at?->toIso8601String(),
             'petugas'    => $c->karyawan?->name,
+            'video_potong' => (int) $c->video_potong,
         ];
     }
 

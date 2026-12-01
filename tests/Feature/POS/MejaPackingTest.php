@@ -119,6 +119,85 @@ class MejaPackingTest extends TestCase
         $this->scan(['kode' => 'TIDAKADA'])->assertJsonPath('tingkat', 'tidak_dikenal');
     }
 
+    public function test_scan_kedua_resi_sama_menyelesaikan_paket(): void
+    {
+        $this->so('SO-K', resi: 'JXK');
+        $this->scan(['kode' => 'JXK'])->assertJsonPath('tingkat', 'ok');
+        Carbon::setTestNow('2026-11-30 09:03:00');
+        $this->scan(['kode' => 'JXK'])->assertOk()->assertJsonPath('tingkat', 'selesai')->assertJsonPath('berjalan', null);
+
+        $c = PackingCatatan::sole();
+        $this->assertSame(['selesai', 'scan_kedua', 180], [$c->status, $c->cara_selesai, $c->detik()]);
+    }
+
+    private function potong(int $id, int $seq, string $isi)
+    {
+        return $this->actingAs($this->user)->call('POST', route('pos.fulfillment.meja-packing.video.potong', $id) . "?seq={$seq}&mime=video/mp4",
+            [], [], [], ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json'], $isi);
+    }
+
+    public function test_video_potongan_disambung_berurutan_ke_nas_dan_dibuang_saat_salah_scan(): void
+    {
+        $root = sys_get_temp_dir() . '/packing-video-' . uniqid();
+        config(['packing.video_root' => $root, 'galeri.wajib_mount' => false]);
+
+        $this->so('SO-V', resi: 'JXV1');
+        $id = $this->scan(['kode' => 'JXV1'])->json('berjalan.id');
+
+        $this->potong($id, 0, 'AAA')->assertOk()->assertJsonPath('diterima', 1);
+        $this->potong($id, 0, 'AAA')->assertOk()->assertJsonPath('diterima', 1);      // kiriman ulang diabaikan
+        $this->potong($id, 2, 'CCC')->assertStatus(409)->assertJsonPath('diterima', 1); // potongan 1 belum ada
+        $this->potong($id, 1, 'BBB')->assertOk()->assertJsonPath('diterima', 2);
+        $this->actingAs($this->user)->postJson(route('pos.fulfillment.meja-packing.video.tutup', $id), ['total' => 2])
+            ->assertJsonPath('status', 'lengkap');
+
+        $c = PackingCatatan::find($id);
+        $this->assertStringEndsWith('.mp4', $c->video_path);
+        $this->assertStringContainsString('SO-V_JXV1', $c->video_path);
+        $this->assertSame('AAABBB', file_get_contents($root . '/' . $c->video_path));
+        $this->assertSame(6, (int) $c->video_bytes);
+
+        $this->actingAs($this->user)->get(route('pos.fulfillment.meja-packing.video', $id))->assertOk();
+        $this->actingAs($this->user)->getJson(route('pos.fulfillment.meja-packing.keadaan', ['meja' => 1]))
+            ->assertJsonPath('riwayat.0.video', route('pos.fulfillment.meja-packing.video', $id));
+
+        // Salah scan → berkas dibuang, potongan susulan ditolak (410) supaya HP berhenti mengirim.
+        $this->actingAs($this->user)->postJson(route('pos.fulfillment.meja-packing.batal', $id), ['meja' => 1])->assertOk();
+        $this->assertFileDoesNotExist($root . '/' . $c->video_path);
+        $this->potong($id, 2, 'CCC')->assertStatus(410);
+
+        $this->actingAs($this->user)->get(route('pos.fulfillment.meja-packing.kamera'))->assertOk()->assertSee('Nyalakan kamera')->assertSee('Fahmi');
+        \Illuminate\Support\Facades\File::deleteDirectory($root);
+    }
+
+    public function test_video_lewat_masa_simpan_dibuang_kecuali_pesanan_beretur(): void
+    {
+        $root = sys_get_temp_dir() . '/packing-sapu-' . uniqid();
+        config(['packing.video_root' => $root, 'galeri.wajib_mount' => false, 'packing.simpan_hari' => 60]);
+
+        $ids = [];
+        foreach (['LAMA' => '2026-09-01 09:00:00', 'RETUR' => '2026-09-01 10:00:00', 'BARU' => '2026-11-20 09:00:00'] as $no => $jam) {
+            Carbon::setTestNow($jam);
+            $this->so("SO-$no", resi: "JX$no");
+            $ids[$no] = $this->scan(['kode' => "JX$no"])->json('berjalan.id');
+            $this->potong($ids[$no], 0, 'X')->assertOk();
+            $this->actingAs($this->user)->postJson(route('pos.fulfillment.meja-packing.selesai'), ['meja' => 1]);
+        }
+        DB::table('sales_returns')->insert(['return_number' => 'RT-1', 'sales_order_id' => SalesOrder::where('order_number', 'SO-RETUR')->value('id'),
+            'customer_id' => $this->pelanggan, 'return_date' => '2026-09-10', 'status' => 'draft',
+            'created_at' => now(), 'updated_at' => now()]);
+
+        Carbon::setTestNow('2026-11-30 03:45:00');
+        $berkasLama = $root . '/' . PackingCatatan::find($ids['LAMA'])->video_path;
+        $this->artisan('packing:sapu-video')->assertSuccessful();
+
+        $this->assertFileDoesNotExist($berkasLama);
+        $this->assertSame([null, 'dihapus'], [PackingCatatan::find($ids['LAMA'])->video_path, PackingCatatan::find($ids['LAMA'])->video_status]);
+        $this->assertNotNull(PackingCatatan::find($ids['RETUR'])->video_path);
+        $this->assertNotNull(PackingCatatan::find($ids['BARU'])->video_path);
+        \Illuminate\Support\Facades\File::deleteDirectory($root);
+    }
+
     public function test_salah_scan_dibatalkan_dan_halaman_tampil(): void
     {
         $this->so('SO-3', resi: 'JX3');

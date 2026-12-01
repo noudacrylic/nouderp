@@ -14,6 +14,7 @@ class PackingCatatan extends Model
     protected $fillable = [
         'sales_order_id', 'sales_delivery_id', 'kode', 'resi', 'meja', 'karyawan_id', 'user_id',
         'status', 'mulai_at', 'selesai_at', 'cara_selesai', 'ulang',
+        'video_path', 'video_mime', 'video_potong', 'video_bytes', 'video_status',
     ];
 
     protected $casts = [

@@ -28,6 +28,12 @@ Artisan::command('galeri:sapu-kotak', function () {
 })->purpose('Buang berkas Kotak Porto yang tak dilampirkan');
 Schedule::command('galeri:sapu-kotak')->dailyAt('03:30')->name('galeri-sapu-kotak')->withoutOverlapping();
 
+// Video Packing: lewat masa simpan (config packing.simpan_hari) dibuang; pesanan yang punya retur disimpan.
+Artisan::command('packing:sapu-video', function () {
+    $this->info(app(\App\Modules\POS\Services\PackingVideoService::class)->sapu() . ' video packing dibuang.');
+})->purpose('Buang video packing yang lewat masa simpan');
+Schedule::command('packing:sapu-video')->dailyAt('03:45')->name('packing-sapu-video')->withoutOverlapping();
+
 // Bank kata kunci SEO. Riset AI (±1–3 menit/jenis) tak boleh di request web: tombol di halaman
 // hanya menandai riset_diminta_at, penjadwal tiap menit mengerjakan satu jenis.
 Artisan::command('seo:riset-kata-kunci {jenis? : id atau nama jenis} {--antrean : kerjakan satu jenis yang diminta dari halaman}', function () {

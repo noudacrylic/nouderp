@@ -7,6 +7,29 @@ route/view/console tidak perlu clear cache manual.)
 
 ---
 
+## Rilis 2026-12 — Video Packing dari HP (`/erp/pos/fulfillment/meja-packing/kamera`)
+
+HP di atas area packing merekam dari scan resi pertama sampai scan kedua; potongan video ditulis
+langsung ke NAS (tidak disimpan di disk server). Butuh migrasi (otomatis oleh deploy).
+Selama folder belum ter-mount, potongan ditolak dan ditahan di HP (dikirim ulang begitu tersambung).
+
+**1. DSM:** buat shared folder `packing`, beri user `erp-galeri` izin Baca/Tulis.
+
+**2. Server (butuh sudo — dijalankan user):**
+```bash
+sudo mkdir -p /mnt/nas/packing
+echo '//192.168.1.30/packing /mnt/nas/packing cifs credentials=/root/.smb-galeri,uid=www-data,gid=www-data,file_mode=0664,dir_mode=0775,iocharset=utf8,vers=3.0,_netdev,nofail 0 0' | sudo tee -a /etc/fstab
+sudo systemctl daemon-reload
+sudo mount /mnt/nas/packing && ls -la /mnt/nas/packing
+```
+
+**3. `.env` server:** `PACKING_VIDEO_ROOT=/mnt/nas/packing`, lalu `php artisan optimize`.
+
+**4. HP:** Chrome → login ERP → buka `/erp/pos/fulfillment/meja-packing/kamera` → "Nyalakan kamera"
+(izinkan kamera) → pilih meja & petugas → sambungkan scanner lewat Bluetooth.
+
+---
+
 ## Rilis 2026-11 — Tugas dari Owner (brief video, `/erp/tasks/meja/tugas`)
 
 Berkas brief & hasil disimpan di NAS, di folder terpisah dari "Foto Produk". Butuh migrasi.

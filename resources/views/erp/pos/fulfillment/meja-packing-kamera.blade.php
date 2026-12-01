@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<meta name="theme-color" content="#111827">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Kamera Packing</title>
+<style>
+    *{box-sizing:border-box}
+    html,body{margin:0;height:100%;background:#111827;color:#f9fafb;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+    body{display:flex;flex-direction:column}
+    .bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 8px;background:#1f2937}
+    select,button,input{font:inherit;border-radius:8px;border:1px solid #4b5563;background:#374151;color:#f9fafb;padding:6px 10px}
+    button{cursor:pointer;font-weight:700}
+    .hijau{background:#059669;border-color:#059669}
+    .merah{background:#dc2626;border-color:#dc2626}
+    .biru{background:#4f46e5;border-color:#4f46e5}
+    .kecil{font-size:12px;padding:4px 8px}
+    .utama{flex:1;display:flex;min-height:0}
+    .kiri{position:relative;flex:1.4;background:#000;min-height:0}
+    .kanan{flex:1;overflow:auto;padding:8px 10px;min-width:0}
+    @media (orientation:portrait){.utama{flex-direction:column}.kiri{flex:none;height:45vh}}
+    video{width:100%;height:100%;object-fit:contain;background:#000}
+    #status{position:absolute;left:8px;right:8px;top:8px;padding:10px 12px;border-radius:10px;font-weight:800;font-size:20px;background:rgba(17,24,39,.8)}
+    #status.rekam{background:rgba(220,38,38,.9)}
+    #status.siap{background:rgba(5,150,105,.85)}
+    #status small{display:block;font-size:13px;font-weight:600;opacity:.9}
+    #antrean{position:absolute;right:8px;bottom:8px;font-size:12px;background:rgba(0,0,0,.6);padding:3px 8px;border-radius:6px}
+    #pesan{display:none;margin-bottom:8px;padding:10px;border-radius:10px;font-weight:700}
+    #pesan.blokir{background:#dc2626}#pesan.konfirmasi{background:#b45309}#pesan.info{background:#374151}#pesan.gagal{background:#7f1d1d}#pesan.ok{background:#065f46}
+    #pesan button{margin:6px 6px 0 0}
+    .so{font-size:20px;font-weight:900}
+    .abu{color:#9ca3af;font-size:13px}
+    .brg{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #374151}
+    .brg img{width:52px;height:52px;object-fit:cover;border-radius:6px;background:#374151}
+    .brg .q{font-size:24px;font-weight:900;margin-left:auto}
+    .warn{background:#78350f;padding:6px 8px;border-radius:6px;margin:4px 0;font-weight:700;font-size:14px}
+    .tombol{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+    #manual{display:none;gap:6px;margin-top:8px}
+    #manual input{flex:1;min-width:0}
+</style>
+</head>
+<body>
+<div class="bar">
+    <select id="meja">
+        <option value="">Meja…</option>
+        @for($m = 1; $m <= $jumlahMeja; $m++)<option value="{{ $m }}">Meja {{ $m }}</option>@endfor
+    </select>
+    <select id="petugas" style="max-width:40vw">
+        <option value="">Petugas…</option>
+        @foreach($petugas as $p)<option value="{{ $p['id'] }}">{{ $p['nama'] }}</option>@endforeach
+    </select>
+    <button type="button" id="btn-kamera" class="biru">▶ Nyalakan kamera</button>
+    <span class="abu" id="nas">{{ $nas ? '' : '⚠ NAS belum tersambung — video ditahan di HP' }}</span>
+    <a href="{{ route('pos.fulfillment.meja-packing') }}" class="abu" style="margin-left:auto">Layar laptop</a>
+</div>
+
+<div class="utama">
+    <div class="kiri">
+        <video id="pratinjau" autoplay muted playsinline></video>
+        <div id="status">Tekan “Nyalakan kamera”<small>Lalu pilih meja &amp; petugas</small></div>
+        <div id="antrean"></div>
+    </div>
+    <div class="kanan">
+        <div id="pesan"></div>
+        <div id="kartu" style="display:none">
+            <div class="so" id="k-so"></div>
+            <div class="abu" id="k-kirim"></div>
+            <div id="k-peringatan"></div>
+            <div id="k-barang"></div>
+            <div style="margin-top:6px"><span class="abu">💬 </span><span id="k-catatan"></span></div>
+            <div><span class="abu">📝 </span><span id="k-instruksi"></span></div>
+        </div>
+        <div id="kosong" class="abu" style="padding:12px 0">Scan resi untuk mulai merekam. Scan resi yang sama sekali lagi setelah resi ditempel = selesai.</div>
+        <div class="tombol">
+            <button type="button" id="btn-selesai" class="hijau" style="display:none">✓ Selesai</button>
+            <button type="button" id="btn-salah" class="kecil" style="display:none">✕ Salah scan</button>
+            <button type="button" id="btn-ketik" class="kecil">⌨ Ketik manual</button>
+        </div>
+        <form id="manual"><input id="kode-manual" placeholder="Resi / nomor pesanan" autocomplete="off"><button class="biru">Kirim</button></form>
+    </div>
+</div>
+
+<script>
+(function () {
+    const URL_KEADAAN = @json(route('pos.fulfillment.meja-packing.keadaan'));
+    const URL_SCAN    = @json(route('pos.fulfillment.meja-packing.scan'));
+    const URL_SELESAI = @json(route('pos.fulfillment.meja-packing.selesai'));
+    const URL_DASAR   = @json(url('/erp/pos/fulfillment/meja-packing')) + '/';
+    const CSRF = document.querySelector('meta[name="csrf-token"]').content;
+    const FPS = 20, BITRATE = 2500000, POTONG_MS = 4000;
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+    const simpan = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+    const ambil = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+    const tidur = ms => new Promise(r => setTimeout(r, ms));
+
+    // ---- Jam server (stempel waktu di video memakai jam server, bukan jam HP) ----
+    let selisihJam = @json(now()->getTimestampMs()) - Date.now();
+    let tzMenit = @json(now()->utcOffset());
+    function jamServer(d) {
+        if (d && d.jam) selisihJam = d.jam - Date.now();
+        if (d && d.tz_menit !== undefined) tzMenit = d.tz_menit;
+    }
+    function teksJam() {
+        const t = new Date(Date.now() + selisihJam + tzMenit * 60000);
+        const p = n => String(n).padStart(2, '0');
+        return t.getUTCFullYear() + '-' + p(t.getUTCMonth() + 1) + '-' + p(t.getUTCDate()) + ' ' + p(t.getUTCHours()) + ':' + p(t.getUTCMinutes()) + ':' + p(t.getUTCSeconds());
+    }
+
+    // ---- Suara: petugas bekerja di lantai, layar HP menghadap ke atas ----
+    let audioCtx = null;
+    function bunyi(jenis) {
+        try {
+            audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+            const nada = {ok: [1200, .12], selesai: [900, .25], gagal: [300, .6]}[jenis] || [600, .2];
+            const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+            o.type = jenis === 'gagal' ? 'square' : 'sine'; o.frequency.value = nada[0];
+            o.connect(g); g.connect(audioCtx.destination); g.gain.value = .2;
+            o.start(); o.stop(audioCtx.currentTime + nada[1]);
+        } catch (e) {}
+    }
+    function bicara(teks) {
+        try {
+            speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(teks); u.lang = 'id-ID'; u.rate = 1.05;
+            speechSynthesis.speak(u);
+        } catch (e) {}
+    }
+
+    // ---- Pilihan meja & petugas tersimpan di HP ----
+    $('meja').value = ambil('packing.meja') || '';
+    $('petugas').value = ambil('packing.karyawan') || '';
+    $('meja').addEventListener('change', e => { simpan('packing.meja', e.target.value); muat(); });
+    $('petugas').addEventListener('change', e => simpan('packing.karyawan', e.target.value));
+    const meja = () => parseInt($('meja').value, 10) || null;
+
+    // ---- Kamera ----
+    let streamKamera = null, kunciLayar = null;
+    async function nyalakanKamera() {
+        try {
+            audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+            if (document.documentElement.requestFullscreen) {
+                await document.documentElement.requestFullscreen().catch(() => {});
+                if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+            }
+            streamKamera = await navigator.mediaDevices.getUserMedia({audio: false, video: {
+                facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080}, frameRate: {ideal: FPS}}});
+            const track = streamKamera.getVideoTracks()[0];
+            try { await track.applyConstraints({advanced: [{focusMode: 'continuous'}]}); } catch (e) {}
+            $('pratinjau').srcObject = streamKamera;
+            await $('pratinjau').play().catch(() => {});
+            $('btn-kamera').style.display = 'none';
+            await pegangLayar();
+            bicara('Kamera siap.');
+            perbaruiStatus();
+        } catch (e) {
+            tampilPesan('Kamera gagal dinyalakan: ' + e.message + '. Pastikan izin kamera diberikan.', 'gagal');
+            bunyi('gagal');
+        }
+    }
+    async function pegangLayar() {
+        try { if ('wakeLock' in navigator) kunciLayar = await navigator.wakeLock.request('screen'); } catch (e) {}
+    }
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pegangLayar(); muat(); } });
+    $('btn-kamera').addEventListener('click', nyalakanKamera);
+
+    // ---- Perekam: gambar kamera + stempel waktu digambar ke kanvas, kanvas yang direkam ----
+    let rekam = null;              // {id, recorder, seq, timer, mulai}
+    const sudahDirekam = new Set();
+    function pilihMime() {
+        const calon = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+        return calon.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+    }
+    function mulaiRekam(id) {
+        if (rekam && rekam.id === id) return;
+        if (rekam) hentikanRekam();
+        if (!streamKamera) { bicara('Kamera belum nyala. Video tidak direkam.'); return; }
+        const v = $('pratinjau');
+        const w = v.videoWidth || 1280, h = v.videoHeight || 720;
+        const kanvas = document.createElement('canvas'); kanvas.width = w; kanvas.height = h;
+        const ctx = kanvas.getContext('2d');
+        const ukuran = Math.round(Math.min(w, h) * 0.05);
+        const gambar = () => {
+            ctx.drawImage(v, 0, 0, w, h);
+            const t = teksJam();
+            ctx.font = 'bold ' + ukuran + 'px monospace';
+            const lebar = ctx.measureText(t).width;
+            ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, 0, lebar + ukuran, ukuran * 1.6);
+            ctx.fillStyle = '#fff'; ctx.fillText(t, ukuran / 2, ukuran * 1.15);
+        };
+        gambar();
+        const mime = pilihMime();
+        let recorder;
+        try {
+            recorder = new MediaRecorder(kanvas.captureStream(FPS), mime ? {mimeType: mime, videoBitsPerSecond: BITRATE} : {videoBitsPerSecond: BITRATE});
+        } catch (e) { tampilPesan('Perekam video tidak didukung HP ini: ' + e.message, 'gagal'); return; }
+        const r = {id, recorder, seq: 0, mime: recorder.mimeType || mime || 'video/webm', mulai: Date.now(), timer: setInterval(gambar, 1000 / FPS)};
+        recorder.ondataavailable = ev => { if (ev.data && ev.data.size) { antre.push({id: r.id, seq: r.seq++, blob: ev.data, mime: r.mime}); kirimAntrean(); } };
+        recorder.onstop = () => { clearInterval(r.timer); antre.push({id: r.id, tutup: true, total: () => r.seq}); kirimAntrean(); };
+        recorder.start(POTONG_MS);
+        sudahDirekam.add(id);
+        rekam = r;
+        perbaruiStatus();
+    }
+    function hentikanRekam() {
+        if (!rekam) return;
+        try { rekam.recorder.state !== 'inactive' && rekam.recorder.stop(); } catch (e) { clearInterval(rekam.timer); }
+        rekam = null;
+        perbaruiStatus();
+    }
+
+    // ---- Antrean unggah: berurutan, ditahan & dicoba ulang bila WiFi/NAS putus ----
+    const antre = [];
+    let mengirim = false, gagalBeruntun = 0;
+    function buangId(id) { for (let i = antre.length - 1; i >= 0; i--) if (antre[i].id === id) antre.splice(i, 1); }
+    async function kirimAntrean() {
+        if (mengirim) return;
+        mengirim = true;
+        while (antre.length) {
+            const it = antre[0];
+            tampilAntrean();
+            try {
+                let r;
+                if (it.tutup) {
+                    r = await fetch(URL_DASAR + it.id + '/video/tutup', {method: 'POST',
+                        headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF},
+                        body: JSON.stringify({total: it.total()})});
+                } else {
+                    r = await fetch(URL_DASAR + it.id + '/video?seq=' + it.seq + '&mime=' + encodeURIComponent(it.mime), {method: 'POST',
+                        headers: {'Content-Type': 'application/octet-stream', 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF}, body: it.blob});
+                }
+                if (r.status === 410 || r.status === 404) { buangId(it.id); gagalBeruntun = 0; continue; }
+                if (r.status === 409) {
+                    const j = await r.json().catch(() => ({}));
+                    if (!(j.diterima > it.seq)) { buangId(it.id); continue; }   // potongan awal hilang — video terputus
+                } else if (!r.ok) {
+                    throw new Error('HTTP ' + r.status);
+                }
+                antre.shift();
+                gagalBeruntun = 0;
+            } catch (e) {
+                gagalBeruntun++;
+                tampilAntrean();
+                await tidur(Math.min(30000, 2000 * gagalBeruntun));
+            }
+        }
+        mengirim = false;
+        tampilAntrean();
+    }
+    function tampilAntrean() {
+        const n = antre.filter(x => !x.tutup).length;
+        $('antrean').textContent = n ? ('⬆ ' + n + ' potongan menunggu' + (gagalBeruntun ? ' (koneksi/NAS bermasalah, dicoba ulang)' : '')) : '';
+    }
+    window.addEventListener('beforeunload', e => { if (antre.length || rekam) { e.preventDefault(); e.returnValue = ''; } });
+
+    // ---- Tampilan ----
+    let berjalan = null;
+    function tampilPesan(teks, jenis, tombol) {
+        const el = $('pesan');
+        if (!teks) { el.style.display = 'none'; return; }
+        el.className = jenis || 'info'; el.style.display = 'block';
+        el.innerHTML = '<div>' + esc(teks) + '</div>' + (tombol || '');
+    }
+    function perbaruiStatus() {
+        const s = $('status');
+        if (!streamKamera) { s.className = ''; s.innerHTML = 'Tekan “Nyalakan kamera”<small>Lalu pilih meja &amp; petugas</small>'; return; }
+        if (rekam) {
+            const d = Math.floor((Date.now() - rekam.mulai) / 1000);
+            s.className = 'rekam';
+            s.innerHTML = '● MEREKAM ' + Math.floor(d / 60) + ':' + String(d % 60).padStart(2, '0')
+                + '<small>' + esc(berjalan ? (berjalan.so + (berjalan.resi ? ' · ' + berjalan.resi : '')) : '') + ' — scan resi yang sama lagi bila selesai</small>';
+        } else {
+            s.className = 'siap';
+            s.innerHTML = 'SIAP — scan resi<small>' + esc(!meja() ? 'Pilih meja dulu' : (!$('petugas').value ? 'Pilih petugas dulu' : 'Meja ' + meja())) + '</small>';
+        }
+    }
+    function tampil(d) {
+        jamServer(d);
+        const b = d.berjalan;
+        berjalan = b;
+        $('kartu').style.display = b ? 'block' : 'none';
+        $('kosong').style.display = b ? 'none' : 'block';
+        $('btn-selesai').style.display = b ? '' : 'none';
+        $('btn-salah').style.display = b ? '' : 'none';
+        if (b) {
+            $('k-so').textContent = b.so || '-';
+            $('k-kirim').textContent = [b.pelanggan, b.kurir, b.resi ? 'Resi ' + b.resi : ''].filter(Boolean).join(' · ');
+            $('k-peringatan').innerHTML = (b.peringatan || []).map(p => '<div class="warn">⚠ ' + esc(p) + '</div>').join('');
+            $('k-barang').innerHTML = (b.barang || []).map(x => '<div class="brg">' + (x.gambar ? '<img src="' + esc(x.gambar) + '" alt="">' : '<img alt="">')
+                + '<div><div style="font-weight:700">' + esc(x.nama) + '</div><div class="abu">' + esc(x.sku || '') + '</div></div><div class="q">×' + esc(x.qty) + '</div></div>').join('')
+                || '<div class="abu">Tidak ada barang fisik.</div>';
+            $('k-catatan').textContent = b.catatan || '—';
+            $('k-instruksi').textContent = b.instruksi || '—';
+        }
+        // Sinkron dengan server (mis. paket dimulai/ditutup dari laptop di meja yang sama).
+        if (rekam && (!b || b.id !== rekam.id)) hentikanRekam();
+        if (b && !rekam && streamKamera && !sudahDirekam.has(b.id) && !b.video_potong) mulaiRekam(b.id);
+        perbaruiStatus();
+    }
+
+    async function kirim(url, data) {
+        const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF},
+            body: JSON.stringify(Object.assign({meja: meja()}, data))});
+        const j = await r.json().catch(() => ({}));
+        if (r.status === 419) throw new Error('Sesi habis — muat ulang halaman.');
+        if (!r.ok) throw new Error(j.message || ('Gagal (' + r.status + ')'));
+        return j;
+    }
+    async function muat() {
+        if (!meja()) return;
+        try {
+            const r = await fetch(URL_KEADAAN + '?meja=' + meja(), {headers: {'Accept': 'application/json'}});
+            if (r.ok) tampil(await r.json());
+        } catch (e) {}
+    }
+
+    // ---- Scan ----
+    let sibuk = false, tunda = null;   // tunda = konfirmasi "sudah pernah dipacking": scan ulang = tetap packing
+    async function scan(data) {
+        if (sibuk) return;
+        if (!meja()) { tampilPesan('Pilih meja dulu.', 'gagal'); bunyi('gagal'); bicara('Pilih meja dulu.'); return; }
+        const petugas = $('petugas').value;
+        if (!petugas) { tampilPesan('Pilih nama petugas dulu.', 'gagal'); bunyi('gagal'); bicara('Pilih nama petugas dulu.'); return; }
+        if (data.kode && tunda && tunda.kode === data.kode && Date.now() < tunda.sampai) data = {so_id: tunda.so_id, ulang: true};
+        tunda = null;
+        sibuk = true;
+        try {
+            const j = await kirim(URL_SCAN, Object.assign({karyawan_id: parseInt(petugas, 10)}, data));
+            let tombol = '';
+            if (j.tingkat === 'ok') {
+                tampilPesan(j.pesan, 'ok'); bunyi('ok');
+                const n = j.berjalan ? (j.berjalan.barang || []).length : 0;
+                bicara('Mulai. ' + (n ? n + ' jenis barang.' : ''));
+                if (j.berjalan) mulaiRekam(j.berjalan.id);
+            } else if (j.tingkat === 'selesai') {
+                hentikanRekam();
+                tampilPesan(j.pesan, 'ok'); bunyi('selesai'); bicara('Selesai.');
+            } else if (j.tingkat === 'konfirmasi') {
+                tunda = {kode: data.kode, so_id: j.so_id, sampai: Date.now() + 30000};
+                tombol = '<button type="button" data-ulang="' + j.so_id + '" class="hijau">Tetap packing</button><button type="button" data-tutup="1">Batal</button>';
+                tampilPesan(j.pesan, 'konfirmasi', tombol); bunyi('gagal');
+                bicara('Perhatian. ' + j.pesan + ' Scan sekali lagi untuk tetap packing.');
+            } else if (j.tingkat === 'blokir') {
+                tampilPesan(j.pesan, 'blokir'); bunyi('gagal'); setTimeout(() => bunyi('gagal'), 700);
+                bicara('Stop. Pesanan dibatalkan. Jangan dikirim.');
+            } else if (j.tingkat === 'kandidat') {
+                tombol = j.kandidat.map(k => '<button type="button" data-so="' + k.id + '">' + esc(k.order_number) + '</button>').join('');
+                tampilPesan(j.pesan, 'info', tombol); bunyi('gagal'); bicara('Pilih pesanannya di layar.');
+            } else {
+                tampilPesan(j.pesan, 'gagal'); bunyi('gagal'); bicara('Resi tidak dikenal.');
+            }
+            if (j.riwayat) tampil(j);
+        } catch (e) { tampilPesan(e.message, 'gagal'); bunyi('gagal'); bicara('Gagal. Periksa koneksi.'); }
+        sibuk = false;
+    }
+
+    // Scanner Bluetooth = keyboard: kumpulkan ketikan cepat sampai Enter (tanpa kolom teks
+    // supaya keyboard layar HP tidak muncul).
+    let buf = '', terakhir = 0;
+    document.addEventListener('keydown', e => {
+        if (e.target.closest && e.target.closest('input, select, textarea')) return;
+        const kini = Date.now();
+        if (kini - terakhir > 1000) buf = '';
+        terakhir = kini;
+        if (e.key === 'Enter') {
+            const kode = buf.trim(); buf = '';
+            if (kode.length >= 3) { e.preventDefault(); scan({kode}); }
+        } else if (e.key && e.key.length === 1) {
+            buf += e.key;
+        }
+    });
+
+    $('pesan').addEventListener('click', e => {
+        const t = e.target.closest('button'); if (!t) return;
+        if (t.dataset.ulang) scan({so_id: parseInt(t.dataset.ulang, 10), ulang: true});
+        else if (t.dataset.so) scan({so_id: parseInt(t.dataset.so, 10)});
+        else { tunda = null; tampilPesan(null); }
+    });
+    $('btn-selesai').addEventListener('click', async () => {
+        try { const j = await kirim(URL_SELESAI, {}); hentikanRekam(); tampilPesan(j.pesan, 'ok'); bunyi('selesai'); tampil(j); }
+        catch (e) { tampilPesan(e.message, 'gagal'); }
+    });
+    $('btn-salah').addEventListener('click', async () => {
+        if (!berjalan || !confirm('Batalkan catatan ' + berjalan.so + '? Videonya ikut dibuang.')) return;
+        try {
+            const id = berjalan.id;
+            if (rekam && rekam.id === id) hentikanRekam();
+            const j = await kirim(URL_DASAR + id + '/batal', {});
+            buangId(id);
+            tampilPesan(j.pesan, 'info'); tampil(j);
+        } catch (e) { tampilPesan(e.message, 'gagal'); }
+    });
+    $('btn-ketik').addEventListener('click', () => { const f = $('manual'); f.style.display = f.style.display === 'flex' ? 'none' : 'flex'; if (f.style.display === 'flex') $('kode-manual').focus(); });
+    $('manual').addEventListener('submit', e => {
+        e.preventDefault();
+        const kode = $('kode-manual').value.trim(); $('kode-manual').value = '';
+        $('kode-manual').blur(); $('manual').style.display = 'none';
+        if (kode) scan({kode});
+    });
+
+    setInterval(() => { if (rekam) perbaruiStatus(); }, 1000);
+    setInterval(muat, 5000);
+    muat();
+})();
+</script>
+</body>
+</html>

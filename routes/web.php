@@ -1275,6 +1275,11 @@ Route::prefix('erp/pos')->name('pos.')->group(function () {
     Route::post('/fulfillment/meja-packing/scan',     [\App\Modules\POS\Controllers\MejaPackingController::class, 'scan'])->name('fulfillment.meja-packing.scan');
     Route::post('/fulfillment/meja-packing/selesai',  [\App\Modules\POS\Controllers\MejaPackingController::class, 'selesai'])->name('fulfillment.meja-packing.selesai');
     Route::post('/fulfillment/meja-packing/{catatan}/batal', [\App\Modules\POS\Controllers\MejaPackingController::class, 'batal'])->whereNumber('catatan')->name('fulfillment.meja-packing.batal');
+    // Video Packing dari HP (2 Des 2026): layar kamera, potongan video berurutan, putar/unduh.
+    Route::get ('/fulfillment/meja-packing/kamera',   [\App\Modules\POS\Controllers\MejaPackingController::class, 'kamera'])->name('fulfillment.meja-packing.kamera');
+    Route::post('/fulfillment/meja-packing/{catatan}/video', [\App\Modules\POS\Controllers\MejaPackingController::class, 'videoPotong'])->whereNumber('catatan')->name('fulfillment.meja-packing.video.potong');
+    Route::post('/fulfillment/meja-packing/{catatan}/video/tutup', [\App\Modules\POS\Controllers\MejaPackingController::class, 'videoTutup'])->whereNumber('catatan')->name('fulfillment.meja-packing.video.tutup');
+    Route::get ('/fulfillment/meja-packing/{catatan}/video', [\App\Modules\POS\Controllers\MejaPackingController::class, 'video'])->whereNumber('catatan')->name('fulfillment.meja-packing.video');
 
     Route::get('/fulfillment/semua',          [\App\Modules\POS\Controllers\FulfillmentController::class, 'semua'])->name('fulfillment.semua');
     Route::get('/fulfillment/belum-bayar',    [\App\Modules\POS\Controllers\FulfillmentController::class, 'belumBayar'])->name('fulfillment.belum-bayar');

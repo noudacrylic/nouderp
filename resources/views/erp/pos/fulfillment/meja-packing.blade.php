@@ -5,7 +5,8 @@
     <div class="flex items-start justify-between gap-3 flex-wrap mb-3">
         <div>
             <h1 class="text-lg font-semibold">📦 Meja Packing</h1>
-            <p class="text-xs text-gray-500">Scan barcode resi (atau nomor pesanan) <b>sebelum</b> mulai packing. Scan paket berikutnya otomatis menutup paket sebelumnya; tekan <b>Selesai</b> bila paket terakhir sudah beres.</p>
+            <p class="text-xs text-gray-500">Scan barcode resi (atau nomor pesanan) <b>sebelum</b> mulai packing, lalu scan <b>resi yang sama sekali lagi</b> setelah resi ditempel = selesai. Scan paket lain juga menutup paket sebelumnya.
+                <a href="{{ route('pos.fulfillment.meja-packing.kamera') }}" class="text-indigo-600 font-semibold hover:underline">📱 Buka layar HP kamera (rekam video)</a></p>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
             <div class="flex rounded-lg border border-gray-300 overflow-hidden" id="mp-meja">
@@ -105,7 +106,7 @@
     function pesan(teks, tingkat, tombol) {
         const el = $('mp-pesan');
         if (!teks) { el.classList.add('hidden'); return; }
-        const warna = {ok: 'bg-emerald-50 text-emerald-800 border border-emerald-200', blokir: 'bg-red-600 text-white text-lg',
+        const warna = {selesai: 'bg-indigo-50 text-indigo-800 border border-indigo-200', ok: 'bg-emerald-50 text-emerald-800 border border-emerald-200', blokir: 'bg-red-600 text-white text-lg',
             konfirmasi: 'bg-amber-50 text-amber-900 border border-amber-300', tidak_dikenal: 'bg-red-50 text-red-800 border border-red-200',
             kandidat: 'bg-sky-50 text-sky-900 border border-sky-200', info: 'bg-gray-50 text-gray-700 border border-gray-200'}[tingkat] || '';
         el.className = 'mb-3 rounded-xl px-4 py-3 text-sm font-semibold ' + warna;
@@ -135,7 +136,8 @@
         $('mp-riwayat').innerHTML = (d.riwayat || []).map(r =>
             '<tr class="border-t border-gray-50' + (r.status === 'berjalan' ? ' bg-emerald-50' : '') + '">'
             + '<td class="px-4 py-1.5"><div class="font-semibold">' + esc(r.so) + (r.ulang ? ' <span class="text-[10px] text-amber-700">ulang</span>' : '') + '</div>'
-            + (r.resi ? '<div class="text-[11px] text-gray-400 font-mono">' + esc(r.resi) + '</div>' : '') + '</td>'
+            + (r.resi ? '<div class="text-[11px] text-gray-400 font-mono">' + esc(r.resi) + '</div>' : '')
+            + (r.video ? '<a href="' + esc(r.video) + '" target="_blank" rel="noopener" class="text-[11px] font-semibold text-indigo-600 hover:underline">▶ Video' + (r.video_status === 'terputus' ? ' (terputus)' : '') + '</a>' : '') + '</td>'
             + '<td>' + esc(r.petugas || '—') + '</td><td class="tabular-nums">' + esc(r.mulai) + (r.selesai ? '–' + esc(r.selesai) : '') + '</td>'
             + '<td class="text-right px-4 tabular-nums">' + (r.status === 'berjalan' ? '<span class="text-emerald-700 font-semibold">berjalan</span>' : esc(r.durasi)) + '</td></tr>').join('')
             || '<tr><td colspan="4" class="px-4 py-4 text-center text-gray-400">Belum ada.</td></tr>';
@@ -176,7 +178,7 @@
                 tombol = '<div class="mt-2 flex gap-2 flex-wrap">' + j.kandidat.map(k => '<button type="button" data-so="' + k.id + '" class="px-3 py-1.5 rounded bg-white border border-sky-400 font-mono">' + esc(k.order_number) + '</button>').join('') + '</div>';
             }
             pesan(j.pesan, j.tingkat, tombol);
-            bunyi(j.tingkat === 'ok');
+            bunyi(j.tingkat === 'ok' || j.tingkat === 'selesai');
             if (j.riwayat) tampil(j);
         } catch (e) { pesan(e.message, 'tidak_dikenal'); bunyi(false); }
         sibuk = false;
