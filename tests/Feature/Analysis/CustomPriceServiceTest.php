@@ -347,6 +347,15 @@ class CustomPriceServiceTest extends TestCase
         $this->assertEqualsWithDelta($kayu['total'], $peti['current']['hpp'] - $instan['current']['hpp'], 0.01);
     }
 
+    public function test_teks_siap_kirim_bahan_cukup_warna_dan_tebal(): void
+    {
+        $svc = app(CustomPriceService::class);
+        $this->assertSame('bening 3 mm', $svc->bahanSingkat('Akrilik Lembaran 122x244 3 mm Transparan / Bening'));
+        $this->assertSame('bening 5 mm', $svc->bahanSingkat('Akrilik Lembaran 92x183 5 mm Transparan Bening'));
+        $this->assertSame('putih susu 2 mm', $svc->bahanSingkat('Akrilik Lembaran 122x244 2 mm Putih Susu'));
+        $this->assertSame('Kayu', $svc->bahanSingkat('Kayu'));   // tanpa tebal: nama apa adanya
+    }
+
     public function test_pembulatan_berakhiran_900(): void
     {
         $svc = app(CustomPriceService::class);

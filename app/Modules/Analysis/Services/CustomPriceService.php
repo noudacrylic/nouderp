@@ -618,7 +618,7 @@ class CustomPriceService
 
         $rp    = fn (float $v) => 'Rp' . number_format($v, 0, ',', '.');
         $first = $rows[0]['result'];
-        $bahan = collect($first['panels'])->pluck('material_name')->unique()->implode(' + ');
+        $bahan = $this->teksBahan($category, $first['panels']);
         $judul = trim((string) ($raw['nama'] ?? '')) !== '' ? trim($raw['nama']) : $category->name . ' Akrilik';
         $lines = ["{$judul}, bahan {$bahan}:"];
         foreach ($rows as $row) {
@@ -847,10 +847,43 @@ class CustomPriceService
     private function customerText(CustomPriceCategory $category, array $geo, array $tier, ?string $nama): string
     {
         $rp    = fn (float $v) => 'Rp' . number_format($v, 0, ',', '.');
-        $bahan = collect($geo['panels'])->pluck('material_name')->unique()->implode(' + ');
+        $bahan = $this->teksBahan($category, $geo['panels']);
         $judul = trim((string) $nama) !== '' ? trim($nama) : $category->name . ' Akrilik';
 
         return "{$judul} {$geo['description']}, bahan {$bahan} = {$rp($tier['price'])} @ {$tier['qty']} pcs = {$rp($tier['total'])}";
+    }
+
+    /**
+     * Bahan untuk teks ke customer: cukup warna + tebal ("bening 3 mm"). Kalau bagian beda bahan,
+     * disebut per bagian: "body putih susu 3 mm, tutup bening 3 mm".
+     */
+    private function teksBahan(CustomPriceCategory $category, array $panels): string
+    {
+        $perRole = [];
+        foreach ($panels as $pn) {
+            $perRole[$pn['role']] ??= $this->bahanSingkat((string) ($pn['material_name'] ?? ''));
+        }
+
+        if (count(array_unique($perRole)) <= 1) {
+            return (string) (reset($perRole) ?: '—');
+        }
+
+        $label = ['utama' => $category->code === 'tutup_seserahan' ? 'tutup' : 'body'] + array_map('mb_strtolower', $this->recipe($category)->materialRoles());
+
+        return collect($perRole)->map(fn ($b, $role) => ($label[$role] ?? $role) . ' ' . $b)->implode(', ');
+    }
+
+    /** "Akrilik Lembaran 122x244 3 mm Transparan / Bening" → "bening 3 mm". */
+    public function bahanSingkat(string $nama): string
+    {
+        if (!preg_match('/(\d+(?:[.,]\d+)?)\s*mm\b\s*(.*)$/iu', $nama, $m)) {
+            return $nama;
+        }
+
+        $warna = trim(preg_replace('/\btransparan\b\s*\/?\s*(?=bening)/iu', '', $m[2]));
+        $warna = mb_strtolower(trim($warna, " /-"));
+
+        return trim($warna . ' ' . $m[1] . ' mm');
     }
 
     /** Tarif per slot-jam & overhead packing — angka yang sama dengan HPP Ready. */
