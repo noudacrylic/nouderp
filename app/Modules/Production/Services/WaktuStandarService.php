@@ -38,6 +38,22 @@ class WaktuStandarService
         return $sku !== null && preg_match('/^CS\d+$/i', trim($sku)) === 1;
     }
 
+    /**
+     * Awalan SKU yang tidak dinilai dengan waktu standar walau melewati divisi bernilai.
+     * AF (Frame Poster): hanya bagian sampingnya yang dikerjakan Assembling, jadi timer OP
+     * tidak mencerminkan isi OP (keputusan owner 1 Des 2026).
+     */
+    public const AWALAN_TANPA_PENILAIAN = ['AF'];
+
+    /** SKU yang tidak punya waktu standar & tidak dinilai: custom bebas CS atau awalan di atas. */
+    public static function skuTanpaPenilaian(?string $sku): bool
+    {
+        if (self::skuCustomBebas($sku)) return true;
+        $awalan = strtoupper((string) strtok(trim((string) $sku), '-'));
+
+        return $awalan !== '' && in_array($awalan, self::AWALAN_TANPA_PENILAIAN, true);
+    }
+
     /** Pelaksana yang belum genap sekian hari di divisi dianggap masih percobaan. */
     public const HARI_PERCOBAAN = 60;
 
@@ -81,7 +97,7 @@ class WaktuStandarService
             if ($pelaksana !== null && (!$ids || array_diff($ids, $pelaksana))) return null;
 
             $o   = $outs->first();
-            if (self::skuCustomBebas($o->product?->sku)) return null;
+            if (self::skuTanpaPenilaian($o->product?->sku)) return null;
             $qty = (float) ($o->qty_produced > 0 ? $o->qty_produced : $o->qty_planned);
             $menit = $s->elapsed_working_seconds / 60;
             if ($qty <= 0 || $menit <= 0) return null;

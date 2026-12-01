@@ -114,6 +114,27 @@ class PenilaianKinerjaTest extends TestCase
         $this->assertCount(0, $r['tanpa_standar']);
     }
 
+    public function test_produk_af_tidak_dinilai_walau_punya_standar(): void
+    {
+        $af = Product::create(['sku' => 'AF-A3-LBR', 'name' => 'Frame Poster A3', 'sale_type' => 'ready',
+            'base_unit' => 'pcs', 'base_price' => 1, 'is_active' => true, 'is_sellable' => true]);
+        app(WaktuStandarService::class)->simpan(2, [$af->id => ['menit' => 1.33]], Carbon::parse('2026-10-01'), null);
+
+        $this->op([$af->id => 56], 61, '2026-10-15 09:00');                      // AF → dilewati
+        $this->op([$this->a->id => 50], 80, '2026-10-16 09:00');                  // 80/100 → 2 poin
+
+        $r = app(PenilaianKinerjaService::class)->bulan(2, Carbon::parse('2026-10-01'));
+        $this->assertSame(['OP-PK-' . ($this->nomorOpTerakhir())], $r['op']->pluck('op')->all());
+        $this->assertSame(1, $r['pelaksana']->firstWhere('nama', 'Novan')['n']);
+        $this->assertTrue(WaktuStandarService::skuTanpaPenilaian('af-a4-p'));
+        $this->assertFalse(WaktuStandarService::skuTanpaPenilaian('AM-01'));
+    }
+
+    private function nomorOpTerakhir(): int
+    {
+        return (int) str_replace('OP-PK-', '', ProductionOrder::latest('id')->value('order_number'));
+    }
+
     public function test_simulasi_memakai_median_untuk_sku_tanpa_standar(): void
     {
         // Riwayat SKU-C 4 mnt/pcs cukup sampel → dipakai saat simulasi.

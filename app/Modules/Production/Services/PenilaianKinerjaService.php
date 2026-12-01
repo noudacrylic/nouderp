@@ -233,7 +233,8 @@ class PenilaianKinerjaService
     public function hitungJatah(ProductionOrder $order, Collection $standar): array
     {
         $outs = $order->outputs->where('output_type', 'main');
-        if ($outs->contains(fn ($o) => WaktuStandarService::skuCustomBebas($o->product?->sku))) {
+        // Custom bebas CS & produk AF (Assembling cuma bagian samping) → OP tak bertarget/tak dinilai.
+        if ($outs->contains(fn ($o) => WaktuStandarService::skuTanpaPenilaian($o->product?->sku))) {
             $outs = collect();
         }
 
