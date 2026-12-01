@@ -60,13 +60,14 @@ class MulaiChatPopupTest extends TestCase
      */
     public function test_popup_mulai_chat_ikut_dirender_di_inbox(): void
     {
-        $this->templateMeta();
-
+        // Sejak 12 Okt 2026 (729e656f) popup mengirim pesan diketik bebas lewat nomor utama,
+        // bukan memilih template Meta — yang diperiksa formnya, bukan daftar template.
         $this->actingAs($this->admin())
             ->get(route('crm.inbox.index'))
             ->assertOk()
             ->assertSee('mulaiChatCrm(', false)
-            ->assertSee('pembuka_chat');
+            ->assertSee('action="' . route('crm.template.mulai') . '"', false)
+            ->assertSee('nomor utama', false);
     }
 
     /**
