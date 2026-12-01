@@ -16,12 +16,13 @@ use Illuminate\Console\Command;
  */
 class PosPindaiSiapDiambil extends Command
 {
-    protected $signature = 'pos:pindai-siap-diambil';
+    protected $signature = 'pos:pindai-siap-diambil
+                            {--selesai-produksi : Hanya pesanan yang semua OP-nya sudah selesai (jalur terjadwal)}';
     protected $description = 'Tandai pesanan Ambil di Toko yang barangnya sudah siap & kabari pembelinya';
 
     public function handle(PickupReadyService $siap): int
     {
-        $hasil = $siap->pindaiOtomatis();
+        $hasil = $this->option('selesai-produksi') ? $siap->pindaiSelesaiProduksi() : $siap->pindaiOtomatis();
 
         if ($hasil['ditandai'] === 0) {
             $this->info('Tidak ada pesanan ambil-di-toko baru yang siap diambil.');

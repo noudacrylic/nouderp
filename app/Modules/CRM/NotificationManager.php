@@ -6,6 +6,7 @@ use App\Modules\CRM\Contracts\NotificationProvider;
 use App\Modules\CRM\Providers\FakeNotificationProvider;
 use App\Modules\CRM\Providers\NotifikasiResmiProvider;
 use App\Modules\CRM\Providers\WahaProvider;
+use App\Modules\CRM\Support\PeranWaha;
 
 /**
  * Resolver jalur NOTIFIKASI — kembaran ChatManager, untuk peran yang berbeda.
@@ -41,6 +42,19 @@ class NotificationManager
         }
 
         return app(NotifikasiResmiProvider::class);
+    }
+
+    /**
+     * Jalur untuk SATU template: lewat nomor UTAMA bila templatenya diizinkan
+     * (PeranWaha::TEMPLATE_LEWAT_UTAMA) dan jalur aktif memang WAHA; selain itu sama dengan provider().
+     */
+    public function untukTemplate(string $template): NotificationProvider
+    {
+        if ($this->pakaiWaha() && PeranWaha::lewatUtama($template)) {
+            return $this->chat->isDryRun() ? $this->fake() : new WahaProvider(null, PeranWaha::UTAMA);
+        }
+
+        return $this->provider();
     }
 
     /** Jalur cadangan berbayar: dipakai Tahap 3 saat antrean WAHA tertahan terlalu lama. */

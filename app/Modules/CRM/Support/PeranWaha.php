@@ -28,6 +28,19 @@ final class PeranWaha
 
     public const SEMUA = [self::UTAMA, self::NOTIFIKASI];
 
+    /**
+     * Template notifikasi yang SENGAJA berangkat dari nomor UTAMA (keputusan owner 1 Des 2026):
+     * "Siap Diambil" — supaya kabarnya terlihat di chat nomor toko dan bisa dipantau langsung.
+     * Volumenya kecil (pesanan ambil-toko) dan penerimanya pelanggan yang memang chat dengan
+     * nomor itu. Template lain TETAP dilarang lewat nomor utama (lihat WahaProvider::kirimNotifikasi).
+     */
+    public const TEMPLATE_LEWAT_UTAMA = ['pesanan_siap_diambil'];
+
+    public static function lewatUtama(?string $template): bool
+    {
+        return $template !== null && in_array($template, self::TEMPLATE_LEWAT_UTAMA, true);
+    }
+
     public static function sah(?string $peran): bool
     {
         return $peran !== null && in_array($peran, self::SEMUA, true);

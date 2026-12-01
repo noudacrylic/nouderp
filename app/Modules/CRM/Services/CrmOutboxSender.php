@@ -91,7 +91,7 @@ class CrmOutboxSender
          */
         $jalur = TemplateResmi::wajibResmi((string) $baris->template_name)
             ? $this->notifikasi->resmi()
-            : $this->notifikasi->provider();
+            : $this->notifikasi->untukTemplate((string) $baris->template_name);
 
         $hasil = $jalur->kirimNotifikasi([
             'to'        => $baris->recipient,

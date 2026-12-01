@@ -309,6 +309,51 @@ class WahaNotifikasiTest extends TestCase
 
     /* ---------------------------------------------------------------- outbox */
 
+    /**
+     * Keputusan owner 1 Des 2026: "Siap Diambil" berangkat dari nomor UTAMA (bisa dipantau di
+     * chat toko). Notifikasi lain tetap dari nomor notifikasi — pengecualiannya sempit.
+     */
+    public function test_siap_diambil_lewat_nomor_utama_notifikasi_lain_tetap_nomor_notifikasi(): void
+    {
+        config(['crm.notifikasi.driver' => 'waha']);
+        CrmSetting::for('waha')->update(['config' => ['sesi' => [
+            'utama' => ['session' => 'utama'], 'notifikasi' => ['session' => 'notifikasi'],
+        ]]]);
+        Http::fake([
+            '*/api/sessions/*' => Http::response(['status' => 'WORKING']),
+            '*/api/sendText'   => Http::response(['id' => 'true_628_X']),
+        ]);
+
+        $siap = CrmOutboxMessage::antrekan('uji:siap', [
+            'event'         => CrmOutboxMessage::EVENT_SIAP_AMBIL,
+            'recipient'     => '628998844666',
+            'template_name' => 'pesanan_siap_diambil',
+            'template_body' => ['Budi', 'SO-1', 'AMB-1', 'Senin–Sabtu 08.00–16.00', '', 'Jl. Uji', 'https://g.co/x'],
+            'status'        => CrmOutboxMessage::STATUS_MENUNGGU,
+        ]);
+        $bayar = CrmOutboxMessage::antrekan('uji:bayar', [
+            'event'         => CrmOutboxMessage::EVENT_PEMBAYARAN,
+            'recipient'     => '628998844666',
+            'template_name' => 'pembayaran_diterima',
+            'template_body' => ['Budi', '150.000', 'SO-1', 'Lunas'],
+            'status'        => CrmOutboxMessage::STATUS_MENUNGGU,
+        ]);
+
+        $this->assertSame(['terkirim' => 2, 'gagal' => 0, 'tertahan' => 0], app(CrmOutboxSender::class)->kirimYangJatuhTempo());
+
+        $sesiKirim = collect(Http::recorded())
+            ->filter(fn ($r) => str_contains($r[0]->url(), '/api/sendText'))
+            ->mapWithKeys(fn ($r) => [str_contains($r[0]['text'], 'AMB-1') ? 'siap' : 'bayar' => $r[0]['session']]);
+        $this->assertSame('utama', $sesiKirim['siap']);
+        $this->assertSame('notifikasi', $sesiKirim['bayar']);
+
+        // Template lain lewat nomor utama tetap ditolak di adapter.
+        $tolak = (new WahaProvider(null, \App\Modules\CRM\Support\PeranWaha::UTAMA))->kirimNotifikasi([
+            'to' => '628998844666', 'template' => 'pembayaran_diterima', 'body' => ['Budi', '1', 'SO-1', 'Lunas'],
+        ]);
+        $this->assertFalse($tolak['success']);
+    }
+
     public function test_baris_tertahan_tetap_di_antrean_dan_dijadwal_ulang(): void
     {
         config(['crm.dry_run' => true, 'crm.notifikasi.driver' => 'waha', 'crm.notifikasi.tahan_jeda_menit' => 10]);

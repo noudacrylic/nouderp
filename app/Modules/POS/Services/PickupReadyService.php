@@ -3,6 +3,7 @@
 namespace App\Modules\POS\Services;
 
 use App\Modules\CRM\Models\CrmOutboxMessage;
+use App\Modules\Production\Models\ProductionOrder;
 use App\Modules\Sales\Models\SalesOrder;
 
 /**
@@ -14,7 +15,7 @@ use App\Modules\Sales\Models\SalesOrder;
  * otomatis, dan jalur apa pun di masa depan mustahil berbeda perilaku.
  *
  * Dipakai dari dua tempat: tombol di kartu Pemrosesan Pesanan, dan command
- * `pos:pindai-siap-diambil` yang jalan tiap 15 menit.
+ * `pos:pindai-siap-diambil` (terjadwal dengan --selesai-produksi; lihat pindaiSelesaiProduksi).
  */
 class PickupReadyService
 {
@@ -77,6 +78,49 @@ class PickupReadyService
      */
     public function pindaiOtomatis(): array
     {
+        return $this->tandaiKandidat(fn (SalesOrder $so) => true);
+    }
+
+    /**
+     * Jalur otomatis yang DIJADWALKAN (sejak 1 Des 2026): hanya pesanan ambil-di-toko yang
+     * barangnya DIPRODUKSI dan semua OP-nya sudah selesai. Selesainya produksi adalah bukti
+     * fisik bahwa barangnya ada — beda dengan pesanan stok siap, yang dulu membuat pemindaian
+     * penuh (pindaiOtomatis) dimatikan 22 Okt karena mengabari pembeli sebelum barangnya
+     * disiapkan. Pesanan tanpa OP tetap lewat tombol "Tandai Siap Diambil".
+     *
+     * @return array{ditandai:int, nomor:string[]}
+     */
+    public function pindaiSelesaiProduksi(): array
+    {
+        return $this->tandaiKandidat(fn (SalesOrder $so) => $this->produksiTuntas($so));
+    }
+
+    /**
+     * Pesanan punya OP dan semuanya selesai. OP batal diabaikan; OP yang digabung ke OP lain
+     * baru dihitung selesai kalau OP tujuannya juga selesai (statusnya sendiri sudah
+     * `finalized` sejak digabung, padahal barangnya dibuat di OP tujuan).
+     */
+    public function produksiTuntas(SalesOrder $so): bool
+    {
+        $ops = $so->productionOrders()->where('status', '!=', 'cancelled')->get(['id', 'status', 'merged_into_id']);
+        if ($ops->isEmpty()) {
+            return false;
+        }
+
+        $tujuan = ProductionOrder::whereIn('id', $ops->pluck('merged_into_id')->filter())->pluck('status', 'id');
+
+        return $ops->every(fn ($op) => $op->status === 'finalized'
+            && (! $op->merged_into_id || ($tujuan[$op->merged_into_id] ?? null) === 'finalized'));
+    }
+
+    /**
+     * Kandidat = pesanan ambil-di-toko di bucket "siap" yang belum ditandai.
+     *
+     * @param  callable(SalesOrder): bool  $syarat
+     * @return array{ditandai:int, nomor:string[]}
+     */
+    private function tandaiKandidat(callable $syarat): array
+    {
         $ids = collect(self::BUCKET_SIAP)
             ->flatMap(fn (string $bucket) => $this->kesiapan->bucket($bucket)
                 ->where('is_pickup', true)
@@ -90,7 +134,7 @@ class PickupReadyService
         $nomor = [];
 
         foreach (SalesOrder::whereIn('id', $ids)->whereNull('ready_at')->get() as $so) {
-            if ($this->tandaiSiap($so)) {
+            if ($syarat($so) && $this->tandaiSiap($so)) {
                 $nomor[] = $so->order_number;
             }
         }

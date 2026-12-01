@@ -207,6 +207,10 @@ Schedule::command('crm:saran-ai')->everyMinute()->name('crm-saran-ai')->withoutO
 // sebelum ada yang menyiapkan barangnya. Kini hanya tombol "Tandai Siap Diambil" di
 // Pemrosesan Pesanan; command `pos:pindai-siap-diambil` tetap ada untuk dijalankan manual.
 // Schedule::command('pos:pindai-siap-diambil')->everyFifteenMinutes()->name('pos-pindai-siap-diambil')->withoutOverlapping(60);
+// 1 Des 2026 (keputusan owner, sementara): pesanan ambil-toko yang semua OP-nya SELESAI ditandai
+// siap otomatis → pembeli dikabari. Selesai produksi = barangnya terbukti ada, beda dengan stok siap
+// yang membuat pemindaian penuh di atas dimatikan. Pesanan tanpa OP tetap lewat tombol.
+Schedule::command('pos:pindai-siap-diambil --selesai-produksi')->everyFiveMinutes()->name('pos-siap-diambil-selesai-produksi')->withoutOverlapping(30);
 // Kabari pembeli pesanan kirim yang barangnya siap tapi belum lunas (tanpa tautan bayar).
 Schedule::command('pos:pindai-pelunasan')->everyFifteenMinutes()->name('pos-pindai-pelunasan')->withoutOverlapping(60);
 

@@ -95,7 +95,9 @@ class WahaProvider implements NotificationProvider
          * tidak akan pulih sendiri, dan barisnya harus terlihat di antrean
          * lengkap dengan alasannya.
          */
-        if ($this->peran !== PeranWaha::NOTIFIKASI) {
+        // Satu-satunya pengecualian: template di PeranWaha::TEMPLATE_LEWAT_UTAMA (keputusan owner).
+        $bolehUtama = $this->peran === PeranWaha::UTAMA && PeranWaha::lewatUtama($payload['template'] ?? null);
+        if ($this->peran !== PeranWaha::NOTIFIKASI && ! $bolehUtama) {
             return $this->gagal('Sesi "' . $this->sesi() . '" berperan ' . $this->peran
                 . ' — notifikasi hanya boleh berangkat dari nomor notifikasi.');
         }
