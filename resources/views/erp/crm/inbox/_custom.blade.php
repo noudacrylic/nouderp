@@ -71,6 +71,8 @@
     </template>
 </div>
 
+{{-- Isian dimuat lewat fetch (skrip di dalamnya tidak jalan), jadi pemilih bahan dipasang di sini. --}}
+@include('erp.analisa.harga-custom._pilih-bahan-js')
 <script>
     function hargaCustomCrm() {
         return {

@@ -26,26 +26,12 @@
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div data-isian>
             <div class="flex items-center justify-between gap-2 mb-1"><label class="{{ $label }} !mb-0">Bahan body</label>@include('erp.analisa.harga-custom._bawaan', ['field' => 'bahan.utama'])</div>
-            <select name="bahan[utama]" required class="{{ $input }}">
-                <option value="">— pilih bahan lembaran —</option>
-                @foreach($materials as $m)
-                    <option value="{{ $m['product_id'] }}" @selected((string) ($bahan['utama'] ?? '') === (string) $m['product_id'])>
-                        {{ $m['name'] }} · {{ $rpcm($m) }}
-                    </option>
-                @endforeach
-            </select>
+            @include('erp.analisa.harga-custom._pilih-bahan', ['name' => 'bahan[utama]', 'selected' => $bahan['utama'] ?? ''])
             <p class="text-[11px] text-slate-400 mt-1">Bawah, samping, depan-belakang, sliding.</p>
         </div>
         <div data-isian>
             <div class="flex items-center justify-between gap-2 mb-1"><label class="{{ $label }} !mb-0">Bahan tutup</label>@include('erp.analisa.harga-custom._bawaan', ['field' => 'bahan.tutup'])</div>
-            <select name="bahan[tutup]" class="{{ $input }}">
-                <option value="">sama dengan body</option>
-                @foreach($materials as $m)
-                    <option value="{{ $m['product_id'] }}" @selected((string) ($bahan['tutup'] ?? '') === (string) $m['product_id'])>
-                        {{ $m['name'] }} · {{ $rpcm($m) }}
-                    </option>
-                @endforeach
-            </select>
+            @include('erp.analisa.harga-custom._pilih-bahan', ['name' => 'bahan[tutup]', 'selected' => $bahan['tutup'] ?? '', 'kosong' => 'sama dengan body'])
             <p class="text-[11px] text-slate-400 mt-1">Mis. body putih, bagian ini bening.</p>
         </div>
     </div>

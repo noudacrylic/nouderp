@@ -61,25 +61,11 @@
         </div>
         <div data-isian>
             <div class="flex items-center justify-between gap-2 mb-1"><label class="{{ $label }} !mb-0">Bahan tutup</label>@include('erp.analisa.harga-custom._bawaan', ['field' => 'bahan.utama'])</div>
-            <select name="bahan[utama]" required class="{{ $input }}">
-                <option value="">— pilih bahan lembaran —</option>
-                @foreach($materials as $m)
-                    <option value="{{ $m['product_id'] }}" @selected((string) ($bahan['utama'] ?? '') === (string) $m['product_id'])>
-                        {{ $m['name'] }} · {{ $rpcm($m) }}
-                    </option>
-                @endforeach
-            </select>
+            @include('erp.analisa.harga-custom._pilih-bahan', ['name' => 'bahan[utama]', 'selected' => $bahan['utama'] ?? ''])
         </div>
         <div data-isian x-show="alas === '1'" class="md:col-start-2">
             <div class="flex items-center justify-between gap-2 mb-1"><label class="{{ $label }} !mb-0">Bahan alas</label>@include('erp.analisa.harga-custom._bawaan', ['field' => 'bahan.alas'])</div>
-            <select name="bahan[alas]" class="{{ $input }}">
-                <option value="">sama dengan tutup</option>
-                @foreach($materials as $m)
-                    <option value="{{ $m['product_id'] }}" @selected((string) ($bahan['alas'] ?? '') === (string) $m['product_id'])>
-                        {{ $m['name'] }} · {{ $rpcm($m) }}
-                    </option>
-                @endforeach
-            </select>
+            @include('erp.analisa.harga-custom._pilih-bahan', ['name' => 'bahan[alas]', 'selected' => $bahan['alas'] ?? '', 'kosong' => 'sama dengan tutup'])
             <p class="text-[11px] text-slate-400 mt-1">Mis. tutup 2 mm, alas 3 mm.</p>
         </div>
     </div>

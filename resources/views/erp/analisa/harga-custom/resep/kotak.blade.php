@@ -34,14 +34,7 @@
     {{-- Bahan --}}
     <div data-isian>
         <div class="flex items-center justify-between gap-2 mb-1"><label class="{{ $label }} !mb-0">Bahan utama</label>@include('erp.analisa.harga-custom._bawaan', ['field' => 'bahan.utama'])</div>
-        <select name="bahan[utama]" required class="{{ $input }}">
-            <option value="">— pilih bahan lembaran —</option>
-            @foreach($materials as $m)
-                <option value="{{ $m['product_id'] }}" @selected((string) ($bahan['utama'] ?? '') === (string) $m['product_id'])>
-                    {{ $m['name'] }} · {{ $rpcm($m) }}
-                </option>
-            @endforeach
-        </select>
+        @include('erp.analisa.harga-custom._pilih-bahan', ['name' => 'bahan[utama]', 'selected' => $bahan['utama'] ?? ''])
         @if($materials->isEmpty())
             <p class="text-[11px] text-red-600 mt-1">
                 Belum ada bahan lembaran. Isi dulu di Pengaturan Produksi &rsaquo; Bahan Baku (produk + ukuran lembar).
@@ -55,12 +48,7 @@
             @foreach($recipe->materialRoles() as $role => $lbl)
                 <div>
                     <label class="{{ $label }}">{{ $lbl }}</label>
-                    <select name="bahan[{{ $role }}]" class="{{ $input }}" x-bind:disabled="!beda">
-                        <option value="">sama dengan utama</option>
-                        @foreach($materials as $m)
-                            <option value="{{ $m['product_id'] }}" @selected((string) ($bahan[$role] ?? '') === (string) $m['product_id'])>{{ $m['name'] }}</option>
-                        @endforeach
-                    </select>
+                    @include('erp.analisa.harga-custom._pilih-bahan', ['name' => 'bahan[' . $role . ']', 'selected' => $bahan[$role] ?? '', 'kosong' => 'sama dengan utama', 'nonaktif' => '!beda'])
                 </div>
             @endforeach
         </div>

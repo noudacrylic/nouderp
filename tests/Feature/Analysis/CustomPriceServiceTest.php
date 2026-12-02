@@ -603,7 +603,8 @@ class CustomPriceServiceTest extends TestCase
         // Dibuka lagi tanpa isian: bahan & varian langsung terpilih.
         $html = $this->actingAs($user)->get(route('analisa.harga-custom.index', ['kategori' => 'tempat_obat']))
             ->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/value="' . $this->bahan . '"\s+selected/', $html);
+        // Pemilih bahan berpencarian: nilai terpilih jadi argumen ke-2 pilihBahan(opsi, nilai, kosong).
+        $this->assertMatchesRegularExpression("/pilihBahan\(.*?, '" . $this->bahan . "', null\)/s", $html);
         $this->assertMatchesRegularExpression('/value="0"\s+selected/', $html);
 
         // Simpan Pengaturan kategori tidak menghapus bawaan isian.

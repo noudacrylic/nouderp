@@ -520,7 +520,7 @@
             return {
                 field, saved, cur: '', busy: false,
                 pasang() {
-                    const s = this.$el.closest('[data-isian]')?.querySelector('select');
+                    const s = this.$el.closest('[data-isian]')?.querySelector('select, input[data-bahan]');
                     if (!s) return;
                     this.cur = s.value;
                     s.addEventListener('change', () => { this.cur = s.value; });
