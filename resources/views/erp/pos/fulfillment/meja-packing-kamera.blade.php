@@ -56,6 +56,12 @@
         @foreach($petugas as $p)<option value="{{ $p['id'] }}">{{ $p['nama'] }}</option>@endforeach
     </select>
     <button type="button" id="btn-kamera" class="biru">▶ Nyalakan kamera</button>
+    <select id="pilih-kamera" style="display:none;max-width:42vw" title="HP dengan beberapa kamera belakang: pilih lensa utama"></select>
+    <span id="fokus-wrap" style="display:none" class="abu">Fokus
+        <button type="button" id="fokus-auto" class="kecil">Auto</button>
+        <input type="range" id="fokus" style="width:110px;vertical-align:middle">
+    </span>
+    <span class="abu" id="info-kamera"></span>
     <span class="abu" id="nas">{{ $nas ? '' : '⚠ NAS belum tersambung — video ditahan di HP' }}</span>
     <a href="{{ route('pos.fulfillment.meja-packing') }}" class="abu" style="margin-left:auto">Layar laptop</a>
 </div>
@@ -150,21 +156,35 @@
     const meja = () => parseInt($('meja').value, 10) || null;
 
     // ---- Kamera ----
-    let streamKamera = null, kunciLayar = null;
+    // HP dengan beberapa kamera belakang (mis. Xperia: utama, ultra-wide, tele) — browser bisa memilih
+    // lensa tanpa autofokus. Lensa dipilih sendiri & diingat; fokus bisa auto atau digeser manual.
+    let streamKamera = null, kunciLayar = null, trackKamera = null;
     async function nyalakanKamera() {
+        if (rekam) { tampilPesan('Kamera tidak bisa diganti saat merekam. Selesaikan paket dulu.', 'gagal'); return; }
         try {
             audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-            if (document.documentElement.requestFullscreen) {
+            if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
                 await document.documentElement.requestFullscreen().catch(() => {});
                 if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
             }
-            streamKamera = await navigator.mediaDevices.getUserMedia({audio: false, video: {
-                facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080}, frameRate: {ideal: FPS}}});
-            const track = streamKamera.getVideoTracks()[0];
-            try { await track.applyConstraints({advanced: [{focusMode: 'continuous'}]}); } catch (e) {}
+            if (streamKamera) streamKamera.getTracks().forEach(t => t.stop());
+            const id = ambil('packing.kamera.id');
+            const dasar = {width: {ideal: 1920}, height: {ideal: 1080}, frameRate: {ideal: FPS}};
+            try {
+                streamKamera = await navigator.mediaDevices.getUserMedia({audio: false,
+                    video: Object.assign(id ? {deviceId: {exact: id}} : {facingMode: {ideal: 'environment'}}, dasar)});
+            } catch (e) {
+                if (!id) throw e;
+                simpan('packing.kamera.id', '');   // kamera tersimpan tak ada lagi → pakai bawaan
+                streamKamera = await navigator.mediaDevices.getUserMedia({audio: false, video: Object.assign({facingMode: {ideal: 'environment'}}, dasar)});
+            }
+            trackKamera = streamKamera.getVideoTracks()[0];
             $('pratinjau').srcObject = streamKamera;
             await $('pratinjau').play().catch(() => {});
             $('btn-kamera').style.display = 'none';
+            await daftarKamera();
+            await aturFokus();
+            infoKamera();
             await pegangLayar();
             bicara('Kamera siap.');
             perbaruiStatus();
@@ -173,6 +193,53 @@
             bunyi('gagal');
         }
     }
+    async function daftarKamera() {
+        const sel = $('pilih-kamera');
+        const semua = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+        if (semua.length < 2) { sel.style.display = 'none'; return; }
+        const aktif = trackKamera.getSettings().deviceId;
+        const belakang = d => /back|rear|belakang|environment/i.test(d.label);
+        semua.sort((a, b) => belakang(b) - belakang(a));
+        sel.innerHTML = semua.map((d, i) => '<option value="' + esc(d.deviceId) + '"' + (d.deviceId === aktif ? ' selected' : '') + '>'
+            + esc('Kamera ' + (i + 1) + (d.label ? ' — ' + d.label : '')) + '</option>').join('');
+        sel.style.display = '';
+    }
+    $('pilih-kamera').addEventListener('change', e => { simpan('packing.kamera.id', e.target.value); nyalakanKamera(); });
+
+    async function aturFokus() {
+        const caps = trackKamera.getCapabilities ? trackKamera.getCapabilities() : {};
+        const mode = caps.focusMode || [];
+        const geser = $('fokus');
+        const manualTersimpan = ambil('packing.kamera.fokus');
+        if (caps.focusDistance && mode.includes('manual')) {
+            geser.min = caps.focusDistance.min; geser.max = caps.focusDistance.max; geser.step = caps.focusDistance.step || 0.01;
+            $('fokus-wrap').style.display = '';
+        } else {
+            $('fokus-wrap').style.display = 'none';
+        }
+        if (manualTersimpan !== null && manualTersimpan !== '' && $('fokus-wrap').style.display === '') {
+            geser.value = manualTersimpan;
+            await trackKamera.applyConstraints({advanced: [{focusMode: 'manual', focusDistance: parseFloat(manualTersimpan)}]}).catch(() => {});
+        } else if (mode.includes('continuous')) {
+            await trackKamera.applyConstraints({advanced: [{focusMode: 'continuous'}]}).catch(() => {});
+        }
+    }
+    $('fokus').addEventListener('input', async e => {
+        simpan('packing.kamera.fokus', e.target.value);
+        if (trackKamera) await trackKamera.applyConstraints({advanced: [{focusMode: 'manual', focusDistance: parseFloat(e.target.value)}]}).catch(() => {});
+        infoKamera();
+    });
+    $('fokus-auto').addEventListener('click', async () => {
+        simpan('packing.kamera.fokus', '');
+        if (trackKamera) await trackKamera.applyConstraints({advanced: [{focusMode: 'continuous'}]}).catch(() => {});
+        infoKamera();
+    });
+    function infoKamera() {
+        if (!trackKamera) return;
+        const st = trackKamera.getSettings();
+        $('info-kamera').textContent = (st.width || '?') + '×' + (st.height || '?') + (st.focusMode ? ' · fokus ' + st.focusMode : '');
+    }
+
     async function pegangLayar() {
         try { if ('wakeLock' in navigator) kunciLayar = await navigator.wakeLock.request('screen'); } catch (e) {}
     }
