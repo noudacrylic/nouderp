@@ -254,7 +254,8 @@
     let rekam = null;              // {id, recorder, seq, timer, mulai}
     const sudahDirekam = new Set();
     function pilihMime() {
-        const calon = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+        // H.264 dulu (dikodekan chip HP, ringan); VP9 dikodekan prosesor → HP lama tersendat (uji 2 Des: hanya ±7 fps).
+        const calon = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=h264', 'video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm'];
         return calon.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
     }
     function mulaiRekam(id) {
