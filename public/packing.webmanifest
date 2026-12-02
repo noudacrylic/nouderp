@@ -1,0 +1,27 @@
+{
+    "name": "Kamera Packing",
+    "short_name": "Kamera Packing",
+    "description": "Noud Acrylic — rekam video packing dari scan resi pertama sampai scan kedua.",
+    "id": "/erp/pos/fulfillment/meja-packing/kamera",
+    "start_url": "/erp/pos/fulfillment/meja-packing/kamera",
+    "scope": "/erp/pos/fulfillment/meja-packing/",
+    "display": "fullscreen",
+    "orientation": "landscape",
+    "background_color": "#111827",
+    "theme_color": "#111827",
+    "lang": "id",
+    "icons": [
+        {
+            "src": "/icons/packing-icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/icons/packing-icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        }
+    ]
+}

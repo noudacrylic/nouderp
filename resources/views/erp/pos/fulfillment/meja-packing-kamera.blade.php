@@ -7,6 +7,9 @@
 <meta name="theme-color" content="#111827">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Kamera Packing</title>
+<link rel="manifest" href="{{ asset('packing.webmanifest') }}">
+<link rel="icon" type="image/png" sizes="192x192" href="{{ asset('icons/packing-icon-192.png') }}">
+<link rel="apple-touch-icon" sizes="180x180" href="{{ asset('icons/packing-icon-180.png') }}">
 <style>
     *{box-sizing:border-box}
     html,body{margin:0;height:100%;background:#111827;color:#f9fafb;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
@@ -483,6 +486,9 @@
     setInterval(() => { if (rekam) perbaruiStatus(); }, 1000);
     setInterval(muat, 5000);
     muat();
+
+    // PWA "Kamera Packing": SW ERP yang sudah ada (tanpa cache) supaya bisa dipasang di layar utama.
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/erp/sw.js', {scope: '/erp/'}).catch(() => {});
 })();
 </script>
 </body>
