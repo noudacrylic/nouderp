@@ -136,6 +136,12 @@ return [
          | tingkat 'dibaca' pada pesan yang KITA kirim.
          */
         'tandai_dibaca' => (bool) env('CRM_WAHA_TANDAI_DIBACA', false),
+
+        /*
+         | Alarm "nomor utama tuli": status WORKING tapi sekian menit JAM KERJA
+         | tanpa pesan masuk → Telegram. 0 = mati. Lihat WahaHealthService::periksaTuli().
+         */
+        'tuli_menit' => (int) env('CRM_WAHA_TULI_MENIT', 150),
     ],
 
     /*

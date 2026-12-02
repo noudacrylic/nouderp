@@ -4,10 +4,13 @@ namespace App\Modules\CRM\Services;
 
 use App\Models\CrmSetting;
 use App\Modules\CRM\ChatManager;
+use App\Modules\CRM\Models\CrmConversation;
+use App\Modules\CRM\Models\CrmMessage;
 use App\Modules\CRM\NotificationManager;
 use App\Modules\CRM\Providers\WahaProvider;
 use App\Modules\CRM\Support\PeranWaha;
 use App\Modules\Notifications\Services\TelegramNotifier;
+use App\Modules\SDM\Models\NationalHoliday;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 
@@ -128,6 +131,10 @@ class WahaHealthService
                 $this->tandaiSudahDikabari($waha, $peran, null);
             }
 
+            if ($peran === PeranWaha::UTAMA) {
+                $this->periksaTuli($waha, $adapter);
+            }
+
             return ['siap' => true, 'status' => $status['status'], 'dilewati' => false];
         }
 
@@ -216,6 +223,103 @@ class WahaHealthService
                 . '. QR hanya hidup sekitar semenit — kalau kedaluwarsa, tunggu peringatan berikutnya.'
             );
         }
+    }
+
+    /**
+     * Sesi "tuli": WORKING tapi tak menerima pesan apa pun.
+     *
+     * Kejadian nyata (12 Nov, 1 Des, 2 Des 2026): WhatsApp memutus sambungan tiap
+     * ±50 menit, WAHA menyambung lagi dan melapor WORKING — tapi pesan masuk
+     * berhenti mengalir. Pemeriksaan status saja TIDAK PERNAH menangkapnya; satu-
+     * satunya gejala adalah sepi. Jadi yang diukur di sini: berapa menit JAM KERJA
+     * sejak pesan masuk terakhir direkam. Jam tutup/Minggu/tanggal merah tidak
+     * dihitung, karena sepi di sana wajar.
+     *
+     * Ambang bawaan 150 menit: 30 hari data (Nov 2026) jeda sepi wajar di jam kerja
+     * paling lama ±175 menit dan itu langka; lebih ketat dari ini = alarm palsu tiap
+     * pekan. Karena tetap bisa keliru, kalimatnya MEMINTA MENCOCOKKAN dengan HP,
+     * bukan menyatakan rusak.
+     *
+     * Peringatan SEKALI per episode sepi (bukan tiap jam), dan kabar "mengalir lagi"
+     * begitu ada pesan masuk sesudahnya.
+     */
+    private function periksaTuli(CrmSetting $waha, WahaProvider $adapter): void
+    {
+        $ambang = (int) config('crm.waha.tuli_menit', 150);
+        if ($ambang <= 0) {
+            return;
+        }
+
+        $terakhir = $this->pesanMasukTerakhir();
+        if ($terakhir === null) {
+            return; // belum pernah merekam apa pun — tak ada pembanding
+        }
+
+        $dikabari = $waha->sesi(PeranWaha::UTAMA)['tuli_dikabari_at'] ?? null;
+
+        if ($dikabari) {
+            if ($terakhir->gt(Carbon::parse($dikabari))) {
+                $this->kabari('✅ Pesan masuk nomor utama (<b>' . $adapter->sesi() . '</b>) mengalir lagi ke ERP.');
+                $waha->simpanSesi(PeranWaha::UTAMA, ['tuli_dikabari_at' => null]);
+            }
+
+            return;
+        }
+
+        $menit = self::menitJamKerja($terakhir, now());
+        if ($menit < $ambang) {
+            return;
+        }
+
+        $this->kabari('⚠️ <b>Nomor utama mungkin tuli.</b>' . "\n"
+            . 'Sesi <b>' . $adapter->sesi() . '</b> berstatus WORKING, tapi sudah ' . $menit
+            . ' menit jam kerja tidak ada pesan masuk ke ERP (terakhir ' . $terakhir->format('d M H:i') . ").\n"
+            . 'Cocokkan dengan HP CS: kalau di HP ada chat baru yang tidak muncul di ERP, '
+            . 'keluarkan perangkat tertaut di HP lalu Tautkan ulang dari ERP, kemudian tekan "Tarik pesan tertinggal": '
+            . route('settings.waha.edit'));
+
+        $waha->simpanSesi(PeranWaha::UTAMA, ['tuli_dikabari_at' => now()->toIso8601String()]);
+    }
+
+    /** Waktu rekam pesan masuk terakhir di thread cermin WAHA. */
+    private function pesanMasukTerakhir(): ?Carbon
+    {
+        $waktu = CrmMessage::query()
+            ->where('direction', CrmMessage::MASUK)
+            ->whereIn('conversation_id', CrmConversation::query()
+                ->select('id')
+                ->where('channel', CrmConversation::KANAL_CERMIN))
+            ->orderByDesc('id')
+            ->value('created_at');
+
+        return $waktu ? Carbon::parse($waktu) : null;
+    }
+
+    /**
+     * Menit di antara dua waktu yang jatuh di jam kerja admin — aturan yang sama
+     * dengan AgenPrompt::diLuarJamKerja() (Minggu & tanggal merah libur, jam
+     * buka–tutup dari config). Dihitung per HARI (satu query libur per hari), maks 14 hari.
+     */
+    public static function menitJamKerja(Carbon $dari, Carbon $sampai): int
+    {
+        $buka  = (int) config('crm.store_open_hour', 8);
+        $tutup = (int) config('crm.store_close_hour', 16);
+        $menit = 0;
+
+        for ($hari = $dari->copy()->startOfDay(), $i = 0; $hari->lte($sampai) && $i < 14; $hari->addDay(), $i++) {
+            if ($hari->isSunday() || NationalHoliday::isLibur($hari->toDateString())) {
+                continue;
+            }
+
+            $awal  = $hari->copy()->setTime($buka, 0)->max($dari);
+            $akhir = $hari->copy()->setTime($tutup, 0)->min($sampai);
+
+            if ($akhir->gt($awal)) {
+                $menit += (int) $awal->diffInMinutes($akhir);
+            }
+        }
+
+        return $menit;
     }
 
     private function kabari(string $pesan): void
