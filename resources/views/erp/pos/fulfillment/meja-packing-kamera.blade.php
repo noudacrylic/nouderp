@@ -18,12 +18,15 @@
     .merah{background:#dc2626;border-color:#dc2626}
     .biru{background:#4f46e5;border-color:#4f46e5}
     .kecil{font-size:12px;padding:4px 8px}
-    .utama{flex:1;display:flex;min-height:0}
-    .kiri{position:relative;flex:1.4;background:#000;min-height:0}
-    .kanan{flex:1;overflow:auto;padding:8px 10px;min-width:0}
-    @media (orientation:portrait){.utama{flex-direction:column}.kiri{flex:none;height:45vh}}
+    /* Kamera memenuhi layar; info pesanan = lapisan transparan yang bisa disembunyikan. */
+    .utama{flex:1;position:relative;min-height:0;background:#000}
+    .kiri{position:absolute;inset:0}
+    .kanan{position:absolute;right:0;top:0;bottom:0;width:min(42%,420px);overflow:auto;padding:8px 10px;background:rgba(17,24,39,.72)}
+    @media (orientation:portrait){.kanan{top:auto;left:0;width:auto;max-height:45%}#status{max-width:none!important}}
+    .kanan.tutup{display:none}
     video{width:100%;height:100%;object-fit:contain;background:#000}
-    #status{position:absolute;left:8px;right:8px;top:8px;padding:10px 12px;border-radius:10px;font-weight:800;font-size:20px;background:rgba(17,24,39,.8)}
+    #btn-info{position:absolute;left:8px;bottom:8px;z-index:2;background:rgba(0,0,0,.6)}
+    #status{position:absolute;left:8px;right:8px;top:8px;max-width:56%;padding:10px 12px;border-radius:10px;font-weight:800;font-size:20px;background:rgba(17,24,39,.8)}
     #status.rekam{background:rgba(220,38,38,.9)}
     #status.siap{background:rgba(5,150,105,.85)}
     #status small{display:block;font-size:13px;font-weight:600;opacity:.9}
@@ -63,6 +66,7 @@
         <div id="status">Tekan “Nyalakan kamera”<small>Lalu pilih meja &amp; petugas</small></div>
         <div id="antrean"></div>
     </div>
+    <button type="button" id="btn-info" class="kecil">📋 Info pesanan</button>
     <div class="kanan">
         <div id="pesan"></div>
         <div id="kartu" style="display:none">
@@ -129,6 +133,14 @@
             speechSynthesis.speak(u);
         } catch (e) {}
     }
+
+    // ---- Panel info: tampil/sembunyi, diingat di HP ----
+    const panel = document.querySelector('.kanan');
+    if (ambil('packing.kamera.info') === '0') panel.classList.add('tutup');
+    $('btn-info').addEventListener('click', () => {
+        panel.classList.toggle('tutup');
+        simpan('packing.kamera.info', panel.classList.contains('tutup') ? '0' : '1');
+    });
 
     // ---- Pilihan meja & petugas tersimpan di HP ----
     $('meja').value = ambil('packing.meja') || '';
