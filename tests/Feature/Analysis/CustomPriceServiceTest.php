@@ -789,4 +789,29 @@ class CustomPriceServiceTest extends TestCase
             }
         });
     }
+
+    public function test_frame_poster_dua_lembar_pen_dari_sku_tanpa_rakit(): void
+    {
+        $user = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        DB::table('products')->insert(['sku' => 'PEN-16x30', 'name' => 'Pen Iklan 16x30 stainless', 'last_cost' => 2_000, 'created_at' => now(), 'updated_at' => now()]);
+        $fp = CustomPriceCategory::where('code', 'frame_poster')->firstOrFail();
+        $fp->update(['cnc_department_id' => $this->cnc, 'assembly_department_id' => $this->asm]);
+        $svc = app(CustomPriceService::class);
+
+        $geo = $svc->geometry($fp->fresh(), ['p' => '60', 'l' => '90', 'pen' => '6', 'bahan' => ['utama' => $this->bahan]]);
+        $this->assertTrue($geo['ok'], implode(' ', $geo['errors'] ?? []));
+        $this->assertEqualsWithDelta(2 * 60 * 90, $geo['area_total'], 0.001);
+        $this->assertEqualsWithDelta(0, $geo['asm_base_sec'], 0.001);
+        $this->assertEqualsWithDelta(6 * 2_000, $geo['accessory_cost'], 0.001);
+        $this->assertSame('60 x 90 cm, 6 pen', $geo['description']);
+
+        // Jumlah pen kosong → 4 (sama dengan ready).
+        $empat = $svc->geometry($fp->fresh(), ['p' => '30', 'l' => '42', 'bahan' => ['utama' => $this->bahan]]);
+        $this->assertEqualsWithDelta(4 * 2_000, $empat['accessory_cost'], 0.001);
+
+        $this->actingAs($user)->get(route('analisa.harga-custom.index', ['kategori' => 'frame_poster', 'p' => '60', 'l' => '90', 'pen' => '6', 'bahan' => ['utama' => $this->bahan]]))
+            ->assertOk()->assertSee('Jumlah pen')->assertSee('60 x 90 cm, 6 pen');
+        $this->actingAs($user)->getJson(route('crm.inbox.harga-custom.hitung', ['kategori' => 'frame_poster', 'p' => '60', 'l' => '90', 'pen' => '6', 'bahan' => ['utama' => $this->bahan]]))
+            ->assertOk()->assertJson(['ok' => true]);
+    }
 }

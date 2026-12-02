@@ -3,6 +3,7 @@
 namespace App\Modules\Analysis\Services;
 
 use App\Modules\Analysis\CustomPrice\Recipe;
+use App\Modules\Analysis\CustomPrice\Recipes\FramePosterRecipe;
 use App\Modules\Analysis\CustomPrice\Recipes\KotakRecipe;
 use App\Modules\Analysis\CustomPrice\Recipes\MaharRecipe;
 use App\Modules\Analysis\CustomPrice\Recipes\TempatObatRecipe;
@@ -119,7 +120,7 @@ class CustomPriceService
     public function recipes(): array
     {
         $out = [];
-        foreach ([new MaharRecipe(), new TempatObatRecipe(), new TutupSeserahanRecipe(), new KotakRecipe()] as $r) {
+        foreach ([new MaharRecipe(), new TempatObatRecipe(), new TutupSeserahanRecipe(), new FramePosterRecipe(), new KotakRecipe()] as $r) {
             $out[$r->code()] = $r;
         }
 
@@ -355,7 +356,18 @@ class CustomPriceService
             ];
         }
 
-        // Aksesoris dari produk ERP mengikuti harga beli terakhirnya.
+        // Aksesoris dari produk ERP mengikuti harga beli terakhirnya. Resep boleh menyebut SKU saja.
+        $skus = array_filter(array_column($built['accessories'], 'sku'));
+        $skuIds = $skus ? DB::table('products')->whereIn('sku', $skus)->pluck('id', 'sku') : collect();
+        foreach ($built['accessories'] as &$a) {
+            if (empty($a['product_id']) && !empty($a['sku'])) {
+                $a['product_id'] = $skuIds[$a['sku']] ?? null;
+                if (!$a['product_id']) {
+                    $warnings['sku:' . $a['sku']] = "Produk {$a['sku']} tidak ditemukan — harga {$a['name']} terhitung Rp0.";
+                }
+            }
+        }
+        unset($a);
         $prices = $this->productPrices(array_column($built['accessories'], 'product_id'));
         $productNames = DB::table('products')->whereIn('id', array_filter(array_column($built['accessories'], 'product_id')))->pluck('name', 'id');
         $accessories = [];
