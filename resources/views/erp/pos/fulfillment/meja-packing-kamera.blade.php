@@ -86,11 +86,12 @@
             <div style="margin-top:6px"><span class="abu">💬 </span><span id="k-catatan"></span></div>
             <div><span class="abu">📝 </span><span id="k-instruksi"></span></div>
         </div>
-        <div id="kosong" class="abu" style="padding:12px 0">Scan resi untuk mulai merekam. Scan resi yang sama sekali lagi setelah resi ditempel = selesai.</div>
+        <div id="kosong" class="abu" style="padding:12px 0">Dekatkan resi ke kamera (atau scan) untuk mulai merekam. Jauhkan, lalu setelah resi ditempel dekatkan lagi = selesai.</div>
         <div class="tombol">
             <button type="button" id="btn-selesai" class="hijau" style="display:none">✓ Selesai</button>
             <button type="button" id="btn-salah" class="kecil" style="display:none">✕ Salah scan</button>
             <button type="button" id="btn-ketik" class="kecil">⌨ Ketik manual</button>
+            <button type="button" id="btn-baca" class="kecil">📷 Baca resi</button>
         </div>
         <form id="manual"><input id="kode-manual" placeholder="Resi / nomor pesanan" autocomplete="off"><button class="biru">Kirim</button></form>
     </div>
@@ -401,7 +402,7 @@
 
     // ---- Scan ----
     let sibuk = false, tunda = null;   // tunda = konfirmasi "sudah pernah dipacking": scan ulang = tetap packing
-    async function scan(data) {
+    async function scan(data, dariKamera) {
         if (sibuk) return;
         if (!meja()) { tampilPesan('Pilih meja dulu.', 'gagal'); bunyi('gagal'); bicara('Pilih meja dulu.'); return; }
         const petugas = $('petugas').value;
@@ -431,6 +432,10 @@
             } else if (j.tingkat === 'kandidat') {
                 tombol = j.kandidat.map(k => '<button type="button" data-so="' + k.id + '">' + esc(k.order_number) + '</button>').join('');
                 tampilPesan(j.pesan, 'info', tombol); bunyi('gagal'); bicara('Pilih pesanannya di layar.');
+            } else if (dariKamera) {
+                // Label kurir punya beberapa barcode lain (QR, kode sortir) — dari kamera cukup dicatat & diabaikan.
+                kodeAsing.add(data.kode);
+                tampilPesan(j.pesan, 'info');
             } else {
                 tampilPesan(j.pesan, 'gagal'); bunyi('gagal'); bicara('Resi tidak dikenal.');
             }
@@ -454,6 +459,77 @@
             buf += e.key;
         }
     });
+
+    // ---- Baca resi lewat kamera HP (BarcodeDetector bawaan Chrome Android) ----
+    // Resi didekatkan ke kamera = sama dengan scan. Supaya tidak terbaca berulang selama resi masih
+    // di depan kamera: semua barcode yang terlihat bersama (resi, no. pesanan, QR di label yang sama)
+    // jadi satu kelompok; kelompok itu baru bisa memicu lagi setelah hilang dari kamera ≥ 3 detik.
+    // Jadi: dekatkan resi → mulai; jauhkan; selesai packing → dekatkan lagi → selesai.
+    const kodeAsing = new Set();
+    let pembaca = null, kelompok = null, kandidatKode = null, membaca = false;
+    const HILANG_MS = 3000, JEDA_MIN_MS = 5000;
+    function bacaKameraNyala() { return ambil('packing.kamera.baca') !== '0'; }
+    function tampilTombolBaca() {
+        const b = $('btn-baca');
+        if (!pembaca) { b.textContent = '📷 Baca resi: tidak didukung'; b.disabled = true; return; }
+        b.textContent = bacaKameraNyala() ? '📷 Baca resi: NYALA' : '📷 Baca resi: mati';
+        b.className = 'kecil' + (bacaKameraNyala() ? ' hijau' : '');
+    }
+    async function siapkanPembaca() {
+        if (!('BarcodeDetector' in window)) { tampilTombolBaca(); return; }
+        try {
+            const ada = await BarcodeDetector.getSupportedFormats();
+            const mau = ['code_128', 'code_39', 'code_93', 'codabar', 'ean_13', 'qr_code', 'data_matrix', 'pdf417'].filter(f => ada.includes(f));
+            if (mau.length) pembaca = new BarcodeDetector({formats: mau});
+        } catch (e) {}
+        tampilTombolBaca();
+    }
+    function pilihKode(daftar) {
+        // Utamakan barcode garis (resi) yang paling panjang; QR hanya bila tak ada yang lain.
+        const garis = daftar.filter(d => d.format !== 'qr_code');
+        const urut = (garis.length ? garis : daftar).slice().sort((a, b) => b.rawValue.length - a.rawValue.length);
+        return urut.length ? urut[0].rawValue : null;
+    }
+    async function bacaSekali() {
+        const v = $('pratinjau');
+        if (!pembaca || !streamKamera || !bacaKameraNyala() || sibuk || v.readyState < 2) return;
+        let hasil;
+        try { hasil = await pembaca.detect(v); } catch (e) { return; }
+        const kini = Date.now();
+        const kode = hasil.map(h => ({format: h.format, rawValue: String(h.rawValue || '').trim()})).filter(h => h.rawValue.length >= 6);
+        if (!kode.length) { kandidatKode = null; return; }
+        const nilai = kode.map(k => k.rawValue);
+        // Kelompok yang terakhir memicu masih terlihat (atau baru saja) → perbarui, jangan memicu.
+        if (kelompok && kini - kelompok.terlihat < HILANG_MS && nilai.some(n => kelompok.kode.has(n))) {
+            nilai.forEach(n => kelompok.kode.add(n));
+            kelompok.terlihat = kini;
+            return;
+        }
+        const segar = kode.filter(k => !kodeAsing.has(k.rawValue));
+        const pilih = pilihKode(segar);
+        if (!pilih) return;
+        // Kelompok lama muncul lagi setelah hilang: boleh memicu (scan kedua) asal jeda minimal lewat.
+        if (kelompok && kelompok.kode.has(pilih) && kini - kelompok.dipicu < JEDA_MIN_MS) return;
+        // Harus terbaca sama di 2 bingkai berturut-turut supaya tidak salah baca.
+        if (kandidatKode !== pilih) { kandidatKode = pilih; return; }
+        kandidatKode = null;
+        kelompok = {kode: new Set(nilai), terlihat: kini, dipicu: kini};
+        await scan({kode: pilih}, true);
+    }
+    async function putaranBaca() {
+        if (!membaca) {
+            membaca = true;
+            try { await bacaSekali(); } catch (e) {}
+            membaca = false;
+        }
+        setTimeout(putaranBaca, rekam ? 400 : 250);
+    }
+    $('btn-baca').addEventListener('click', () => {
+        if (!pembaca) return;
+        simpan('packing.kamera.baca', bacaKameraNyala() ? '0' : '1');
+        tampilTombolBaca();
+    });
+    siapkanPembaca().then(putaranBaca);
 
     $('pesan').addEventListener('click', e => {
         const t = e.target.closest('button'); if (!t) return;
