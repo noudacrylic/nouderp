@@ -116,6 +116,12 @@ class CustomPriceController extends Controller
      */
     public function panelCrm(Request $request)
     {
+        // Potongan HTML untuk tab Custom, bukan halaman. Kalau terbuka langsung (tautan lama /
+        // "kembali" yang tersimpan sebelum fetch-nya bertanda AJAX), antar ke Inbox CRM.
+        if (!$request->ajax()) {
+            return redirect()->route('crm.inbox.index');
+        }
+
         $category = $this->category($request);
         [$raw]    = $this->hitung($request, $category);
 

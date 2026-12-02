@@ -87,7 +87,7 @@
                 this.galat = [];
                 try {
                     const q = this.kategori ? ('?kategori=' + encodeURIComponent(this.kategori)) : '';
-                    const r = await fetch(@js(route('crm.inbox.harga-custom.form')) + q, { headers: { Accept: 'text/html' } });
+                    const r = await fetch(@js(route('crm.inbox.harga-custom.form')) + q, { headers: { Accept: 'text/html', 'X-Requested-With': 'XMLHttpRequest' } });
                     this.html = r.ok ? await r.text() : '<p class="text-xs text-red-600">Gagal memuat isian harga custom.</p>';
                 } finally {
                     this.memuat = false;
@@ -99,7 +99,7 @@
                 this.galat = [];
                 try {
                     const q = new URLSearchParams(new FormData(form)).toString();
-                    const r = await fetch(@js(route('crm.inbox.harga-custom.hitung')) + '?' + q, { headers: { Accept: 'application/json' } });
+                    const r = await fetch(@js(route('crm.inbox.harga-custom.hitung')) + '?' + q, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
                     const j = await r.json();
                     if (j.ok) {
                         this.hasil = j;

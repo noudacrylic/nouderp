@@ -333,18 +333,27 @@ class CustomPriceServiceTest extends TestCase
 
     public function test_packing_kayu_rumus_sheet_pemilik(): void
     {
-        $svc  = app(CustomPriceService::class);
-        $kayu = $svc->packingKayu(['p' => 40, 'l' => 30, 't' => 6], $svc->params($this->mahar()));
+        $svc    = app(CustomPriceService::class);
+        $params = $svc->params($this->mahar());
 
-        // Peti 32 × 44 × 8: atas-bawah 2816 cm², samping 1216 cm² (sama dengan sheet: Rp29.206)
+        // Satu peti per pcs (maks isi 1, rumus sheet): peti 32 × 44 × 8,
+        // atas-bawah 2816 cm², samping 1216 cm² (sama dengan sheet: Rp29.206)
+        $kayu = $svc->packingKayu(['p' => 40, 'l' => 30, 't' => 6], ['kayu_isi_per_peti' => 1] + $params);
         $this->assertEqualsWithDelta(2816, $kayu['luas_ab'], 0.001);
         $this->assertEqualsWithDelta(1216, $kayu['luas_samping'], 0.001);
         $this->assertEqualsWithDelta(2816 * 4.464 + 1216 * 5.456 + 10_000, $kayu['total'], 0.01);
 
+        // Mahar kini satu peti per pesanan, tiap ukuran + 6 cm (pemilik, 2 Des 2026).
+        $this->assertSame(0.0, (float) $params['kayu_isi_per_peti']);
+        $this->assertSame(6.0, (float) $params['kayu_tambah_isi']);
+        $dua = $svc->packingKayu(['p' => 40, 'l' => 30, 't' => 6], $params, 2);
+        $this->assertSame(1, $dua['jumlah_peti']);
+        $this->assertEqualsWithDelta($dua['peti_total'] / 2, $dua['total'], 0.01);
+
         $input = ['p' => '40', 'l' => '30', 't' => '6', 'bahan' => ['utama' => $this->bahan]];
-        $instan = $svc->calculate($this->mahar(), $input, 1, 0, 'instant');
-        $peti   = $svc->calculate($this->mahar(), $input, 1, 0, 'kayu');
-        $this->assertEqualsWithDelta($kayu['total'], $peti['current']['hpp'] - $instan['current']['hpp'], 0.01);
+        $instan = $svc->calculate($this->mahar(), $input, 2, 0, 'instant');
+        $peti   = $svc->calculate($this->mahar(), $input, 2, 0, 'kayu');
+        $this->assertEqualsWithDelta($dua['total'], $peti['current']['hpp'] - $instan['current']['hpp'], 0.01);
     }
 
     public function test_teks_siap_kirim_bahan_cukup_warna_dan_tebal(): void
@@ -364,7 +373,11 @@ class CustomPriceServiceTest extends TestCase
         $to->update(['cnc_department_id' => $this->cnc, 'assembly_department_id' => $this->asm]);
 
         // Isian ringkas: field resep + jumlah, tanpa tombol "Jadikan bawaan".
+        // Dibuka langsung sebagai halaman (bukan fetch) → diantar ke Inbox, bukan potongan HTML polos.
         $this->actingAs($user)->get(route('crm.inbox.harga-custom.form', ['kategori' => 'tempat_obat']))
+            ->assertRedirect(route('crm.inbox.index'));
+
+        $this->actingAs($user)->get(route('crm.inbox.harga-custom.form', ['kategori' => 'tempat_obat']), ['X-Requested-With' => 'XMLHttpRequest'])
             ->assertOk()
             ->assertSee('Varian')
             ->assertSee('name="qty"', false)
