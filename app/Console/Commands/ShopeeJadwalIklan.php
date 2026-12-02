@@ -11,7 +11,7 @@ use App\Modules\Marketplace\Shopee\Services\ShopeeIklanService;
 use Illuminate\Console\Command;
 
 /**
- * Jadwal & rotasi kelompok iklan Shopee untuk jam ini (dijalankan tiap 15 menit). Bila ada
+ * Jadwal & rotasi kelompok iklan Shopee untuk jam ini (dijalankan tiap 5 menit). Bila ada
  * kelompok Otomatis, belanja per jam hari ini ditarik dulu supaya iklan yang modal ERP-nya
  * habis cepat dijeda (data Shopee sendiri tertinggal ±1 jam).
  */
