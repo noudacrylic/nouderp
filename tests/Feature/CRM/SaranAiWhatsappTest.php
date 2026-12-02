@@ -160,6 +160,56 @@ class SaranAiWhatsappTest extends TestCase
         $this->assertSame(CrmConversation::LABEL_DISTRIBUTOR, $c->refresh()->queue_state, 'Tidak dioper/diubah labelnya.');
     }
 
+    public function test_mode_penuh_jam_kerja_chat_milik_manusia_tidak_dibalas_ai(): void
+    {
+        $this->travelTo(now()->next('Monday')->setTime(10, 0));
+        CrmAgent::where('kode', CrmAgent::CS_WHATSAPP)->update(['kirim_otomatis' => CrmAgent::KIRIM_PENUH]);
+        $c = $this->chat('kak tempat KTP ada?');
+        $c->forceFill(['owner_user_id' => User::factory()->create()->id])->save();
+        $this->claude->antrekan($this->usul('D1', 'boleh kirim gambar contohnya kak?'));
+
+        $this->artisan('crm:saran-ai')->assertSuccessful();
+
+        $this->assertSame(0, CrmMessage::where('source', CrmMessage::SOURCE_AI)->count(), 'Jam kerja: admin dianggap online.');
+        $this->assertSame(CrmSaranAi::BARU, CrmSaranAi::first()->status, 'Saran tetap tampil untuk admin.');
+    }
+
+    public function test_mode_penuh_jam_kerja_chat_milik_ai_tetap_dijawab(): void
+    {
+        $this->travelTo(now()->next('Monday')->setTime(10, 0));
+        CrmAgent::where('kode', CrmAgent::CS_WHATSAPP)->update(['kirim_otomatis' => CrmAgent::KIRIM_PENUH]);
+        $this->chat('kak tempat KTP ada?');
+        $this->claude->antrekan($this->usul('D1', 'boleh kirim gambar contohnya kak?'));
+
+        $this->artisan('crm:saran-ai')->assertSuccessful();
+
+        $this->assertSame(['boleh kirim gambar contohnya kak?'], CrmMessage::where('source', CrmMessage::SOURCE_AI)->pluck('content')->all());
+    }
+
+    public function test_luar_jam_chat_milik_manusia_hanya_kabar_offline_sekali_semalam(): void
+    {
+        $this->travelTo(now()->next('Monday')->setTime(20, 0));
+        CrmAgent::where('kode', CrmAgent::CS_WHATSAPP)->update(['kirim_otomatis' => CrmAgent::KIRIM_OTOMATIS]);
+        $c = $this->chat('kak stok mahar 40x30 ada?');
+        $c->forceFill(['owner_user_id' => User::factory()->create()->id])->save();
+        $this->claude->antrekan($this->usul('B1', 'ready kak, masih 5 pcs'));
+
+        $this->artisan('crm:saran-ai')->assertSuccessful();
+
+        $ai = CrmMessage::where('source', CrmMessage::SOURCE_AI)->pluck('content')->all();
+        $this->assertCount(1, $ai);
+        $this->assertStringContainsString('sedang offline', $ai[0], 'Bukan jawaban AI, hanya kabar admin off.');
+
+        $this->travel(5)->minutes();
+        $this->pesan($c, CrmMessage::MASUK, 'kak?', now()->subMinute());
+        $c->forceFill(['last_message_at' => now()->subMinute()])->save();
+        $this->claude->antrekan($this->usul('B1', 'ready kak'));
+        $this->artisan('crm:saran-ai')->assertSuccessful();
+
+        $this->assertSame(1, CrmMessage::where('source', CrmMessage::SOURCE_AI)->count(), 'Kabar cukup sekali semalam.');
+        $this->assertNotNull($c->refresh()->menunggu_admin_at);
+    }
+
     public function test_wa_mode_otomatis_luar_jam_chat_dipegang_diberi_info_admin_aktif(): void
     {
         $this->travelTo(now()->next('Monday')->setTime(22, 0));

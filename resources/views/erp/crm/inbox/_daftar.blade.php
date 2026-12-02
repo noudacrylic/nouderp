@@ -141,6 +141,8 @@
                         class="border rounded px-1 py-1 text-xs w-full {{ $agenLain ? 'border-emerald-600 text-emerald-700 font-medium' : 'border-gray-300' }}">
                     <option value="" @selected(! $agenLain)>Agen lain…</option>
                     <option value="semua" @selected($semuaOrang)>Semua chat{{ $belumDibacaSemua > 0 ? ' · ' . $belumDibacaSemua . ' belum dibaca' : '' }}</option>
+                    {{-- Chat yang belum dioper ke manusia = dipegang AI (keputusan owner 2 Des 2026). --}}
+                    <option value="belum">🤖 AI (belum dioper ke manusia)</option>
                     @foreach(($pemilikSaringOpsi ?? $pemilikOpsi) as $u)
                         @continue($u->id === $akuId)
                         <option value="{{ $u->id }}" @selected($pemilikKini === (string) $u->id)>{{ $u->name }}{{ ($belumPerPemilik[(string) $u->id] ?? 0) > 0 ? ' · ' . $belumPerPemilik[(string) $u->id] . ' belum dibaca' : '' }}</option>

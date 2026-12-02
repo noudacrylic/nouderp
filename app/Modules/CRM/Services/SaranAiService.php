@@ -189,6 +189,9 @@ class SaranAiService
                 : null,
         ]);
 
+        // Dicatat SEBELUM dioper: chat yang baru saja dioper AI masih boleh menerima kalimat oper-nya.
+        $milikManusia = (bool) $c->owner_user_id;
+
         try {
             $this->arahkanKePeran($c, $lempar);
         } catch (\Throwable $e) {
@@ -196,7 +199,7 @@ class SaranAiService
         }
 
         try {
-            $this->kirimOtomatis($c->refresh(), $pesan, $saran, $agen);
+            $this->kirimOtomatis($c->refresh(), $pesan, $saran, $agen, $milikManusia);
         } catch (\Throwable $e) {
             report($e);
         }
@@ -216,7 +219,7 @@ class SaranAiService
      * Dijaga ulang tepat sebelum kirim: pembeli belum menulis lagi, belum ada yang membalas,
      * pesannya masih segar, dan tidak ada manusia yang sedang memegang obrolan ini.
      */
-    private function kirimOtomatis(CrmConversation $c, CrmMessage $pesan, CrmSaranAi $saran, CrmAgent $agen): void
+    private function kirimOtomatis(CrmConversation $c, CrmMessage $pesan, CrmSaranAi $saran, CrmAgent $agen, bool $milikManusia = false): void
     {
         $mode     = $agen->kirim_otomatis ?: CrmAgent::KIRIM_MATI;
         $luarJam  = AgenPrompt::diLuarJamKerja();
@@ -228,6 +231,16 @@ class SaranAiService
         // "Tidak perlu dibalas" (WA Z2 / Shopee I2: kurir, notifikasi, OTP, spam) tak pernah dikirim —
         // walau dilempar ke admin. Bayangan 23 Nov: info "admin offline" hampir terkirim ke bot J&T.
         if (in_array($saran->butir, ['Z2', 'I2'], true)) {
+            return;
+        }
+
+        // Chat milik manusia (keputusan owner 2 Des 2026): di jam kerja semua admin dianggap online →
+        // AI tidak membalas sama sekali. Di luar jam: manusia yang membalas dianggap online 1 jam;
+        // lewat dari itu cukup kabar "admin sedang offline, dilanjut besok" — sekali semalam.
+        // Profiling custom hanya untuk chat yang masih milik AI (belum dioper ke manusia).
+        if ($milikManusia) {
+            $this->kabarAdminOffline($c, $pesan, $saran, $mode, $luarJam);
+
             return;
         }
 
@@ -315,6 +328,52 @@ class SaranAiService
         if ($saran->lempar_ke) {
             $this->tandaiMenungguAdmin($c);
         }
+    }
+
+    /** Chat milik manusia di luar jam: satu kabar admin offline per malam, selebihnya diam. */
+    private function kabarAdminOffline(CrmConversation $c, CrmMessage $pesan, CrmSaranAi $saran, string $mode, bool $luarJam): void
+    {
+        if (!$luarJam
+            || $pesan->sent_at?->lt(now()->subMinutes(self::BATAS_OTOMATIS_MENIT))
+            || $this->pesanTerakhir($c)?->id !== $pesan->id
+            || $this->sudahDibalas($c, $pesan)
+            || $this->dipegangManusia($c, true)) {
+            return;
+        }
+        $sudahDikabari = AgenPrompt::kabarJamSudahDisampaikan($c->id)
+            || CrmSaranAi::where('conversation_id', $c->id)
+                ->whereIn('otomatis', [CrmSaranAi::OTO_BAYANGAN, CrmSaranAi::OTO_TERKIRIM])
+                ->where('created_at', '>=', AgenPrompt::awalLuarJam())
+                ->where('teks_terkirim', 'like', '%sedang offline%')
+                ->exists();
+        if ($sudahDikabari) {
+            $this->tandaiMenungguAdmin($c);
+
+            return;
+        }
+        if ($mode === CrmAgent::KIRIM_BAYANGAN) {
+            $saran->update(['otomatis' => CrmSaranAi::OTO_BAYANGAN, 'teks_terkirim' => self::teksInfoAdminAktif()]);
+
+            return;
+        }
+
+        $teks  = self::teksInfoAdminAktif();
+        $hasil = app(CrmReplyService::class)->balas($c, $teks);
+        if (!$hasil['success']) {
+            Log::warning('[CRM] kabar admin offline gagal', ['conversation' => $c->id, 'error' => $hasil['error'] ?? null]);
+            $saran->update(['otomatis' => CrmSaranAi::OTO_GAGAL, 'catatan' => mb_substr('Kirim otomatis gagal: ' . ($hasil['error'] ?? '?'), 0, 255)]);
+
+            return;
+        }
+        $hasil['message']?->update(['source' => CrmMessage::SOURCE_AI]);
+        $saran->update([
+            'status'        => CrmSaranAi::DIPAKAI,
+            'otomatis'      => CrmSaranAi::OTO_TERKIRIM,
+            'teks_terkirim' => $teks,
+            'diubah'        => true,
+            'diputus_at'    => now(),
+        ]);
+        $this->tandaiMenungguAdmin($c);
     }
 
     private function tandaiMenungguAdmin(CrmConversation $c): void

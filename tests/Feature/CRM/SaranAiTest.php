@@ -272,16 +272,15 @@ class SaranAiTest extends TestCase
         $this->artisan('crm:saran-ai')->assertSuccessful();
         $this->assertNotNull($c->fresh()->menunggu_admin_at);
 
-        // Pembeli berterima kasih, AI menjawab penutup — lemparan tetap menunggu admin.
+        // Pembeli menulis lagi — chat milik manusia: kabar offline sudah sekali, AI diam (2 Des 2026).
         $this->travelTo(now()->addMinutes(18));
         $this->pesan($c, CrmMessage::MASUK, 'Baik ka terima kasih', now()->subMinute());
         $c->forceFill(['last_inbound_at' => now()->subMinute()])->save();
         $this->claude->antrekan($this->usul('I1', 'sama-sama kak 🙏'));
         $this->artisan('crm:saran-ai')->assertSuccessful();
-        $this->assertCount(2, $this->pesanAi());
+        $this->assertCount(1, $this->pesanAi());
         $c->refresh();
-        $this->assertSame(0, (int) $c->unread_count);
-        $this->assertNotNull($c->menunggu_admin_at, 'Ucapan penutup AI tidak menuntaskan lemparan.');
+        $this->assertNotNull($c->menunggu_admin_at, 'Tetap menunggu admin.');
         $this->assertSame(1, \App\Modules\CRM\Support\BelumDibaca::untuk($admin), 'Tetap terhitung di lencana pemegang.');
 
         // Admin membalas dari ERP → tanda hilang.
@@ -406,10 +405,10 @@ class SaranAiTest extends TestCase
         $c->forceFill(['last_inbound_at' => now()->subMinutes(2)])->save();
         $this->claude->antrekan($this->usul('A6', 'di Semarang kak'));
         $this->artisan('crm:saran-ai')->assertSuccessful();
-        $this->assertSame('di Semarang kak', $this->pesanAi()->last()->content, 'Yang bisa dijawab tetap dijawab AI.');
+        $this->assertCount(1, $this->pesanAi(), 'Chat milik manusia: AI tidak menjawab, cukup kabar sekali (2 Des 2026).');
     }
 
-    public function test_luar_jam_custom_pertanyaan_brief_tetap_dikirim_dengan_kabar_jam_sekali(): void
+    public function test_luar_jam_custom_chat_milik_manusia_hanya_kabar_offline(): void
     {
         $this->travelTo(Carbon::parse('2026-11-10 20:00'));
         $this->modeKirim(CrmAgent::KIRIM_OTOMATIS);
@@ -421,15 +420,14 @@ class SaranAiTest extends TestCase
 
         $kirim = $this->pesanAi()->pluck('content')->all();
         $this->assertCount(1, $kirim);
-        $this->assertStringStartsWith('bisa dicek kak, boleh kirim gambar contohnya?', $kirim[0]);
-        $this->assertStringContainsString('admin produksi aktif lagi', $kirim[0], 'Kabar jam ditambahkan.');
+        $this->assertStringContainsString('sedang offline', $kirim[0], 'Profiling custom hanya untuk chat milik AI.');
 
         $this->travelTo(now()->addMinutes(10));
         $this->pesan($c, CrmMessage::MASUK, '30x15 cm, 3mm', now()->subMinutes(2));
         $c->forceFill(['last_inbound_at' => now()->subMinutes(2)])->save();
         $this->claude->antrekan($this->usul('D1', 'jumlahnya berapa kak?', 'owner'));
         $this->artisan('crm:saran-ai')->assertSuccessful();
-        $this->assertSame('jumlahnya berapa kak?', $this->pesanAi()->last()->content, 'Kabar jam tidak diulang.');
+        $this->assertCount(1, $this->pesanAi(), 'Kabar tidak diulang, AI tidak bertanya.');
     }
 
     public function test_jam_kerja_lemparan_ke_chat_dipegang_tidak_jadi_saran(): void
