@@ -210,7 +210,12 @@
             + esc('Kamera ' + (i + 1) + (d.label ? ' — ' + d.label : '')) + '</option>').join('');
         sel.style.display = '';
     }
-    $('pilih-kamera').addEventListener('change', e => { simpan('packing.kamera.id', e.target.value); nyalakanKamera(); });
+    // Ganti lensa = fokus kembali Auto: jarak fokus manual tiap lensa berbeda (3 Des: nilai lama bikin semua lensa blur).
+    $('pilih-kamera').addEventListener('change', e => { simpan('packing.kamera.id', e.target.value); simpan('packing.kamera.fokus', ''); nyalakanKamera(); });
+    function modeAuto() {
+        const mode = (trackKamera && trackKamera.getCapabilities && trackKamera.getCapabilities().focusMode) || [];
+        return mode.includes('continuous') ? 'continuous' : (mode.includes('single-shot') ? 'single-shot' : null);
+    }
 
     async function aturFokus() {
         const caps = trackKamera.getCapabilities ? trackKamera.getCapabilities() : {};
@@ -226,8 +231,8 @@
         if (manualTersimpan !== null && manualTersimpan !== '' && $('fokus-wrap').style.display === '') {
             geser.value = manualTersimpan;
             await trackKamera.applyConstraints({advanced: [{focusMode: 'manual', focusDistance: parseFloat(manualTersimpan)}]}).catch(() => {});
-        } else if (mode.includes('continuous')) {
-            await trackKamera.applyConstraints({advanced: [{focusMode: 'continuous'}]}).catch(() => {});
+        } else if (modeAuto()) {
+            await trackKamera.applyConstraints({advanced: [{focusMode: modeAuto()}]}).catch(() => {});
         }
     }
     $('fokus').addEventListener('input', async e => {
@@ -237,13 +242,14 @@
     });
     $('fokus-auto').addEventListener('click', async () => {
         simpan('packing.kamera.fokus', '');
-        if (trackKamera) await trackKamera.applyConstraints({advanced: [{focusMode: 'continuous'}]}).catch(() => {});
+        if (trackKamera && modeAuto()) await trackKamera.applyConstraints({advanced: [{focusMode: modeAuto()}]}).catch(() => {});
         infoKamera();
     });
     function infoKamera() {
         if (!trackKamera) return;
         const st = trackKamera.getSettings();
-        $('info-kamera').textContent = (st.width || '?') + '×' + (st.height || '?') + (st.focusMode ? ' · fokus ' + st.focusMode : '');
+        const lensa = String(trackKamera.label || '').replace(/^camera2\s*/i, 'kamera ').replace(/,?\s*facing\s*/i, ' ').trim();
+        $('info-kamera').textContent = (lensa ? lensa + ' · ' : '') + (st.width || '?') + '×' + (st.height || '?') + (st.focusMode ? ' · fokus ' + st.focusMode : '');
     }
 
     async function pegangLayar() {
