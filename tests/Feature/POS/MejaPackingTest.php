@@ -130,6 +130,17 @@ class MejaPackingTest extends TestCase
         $this->assertSame(['selesai', 'scan_kedua', 180], [$c->status, $c->cara_selesai, $c->detik()]);
     }
 
+    /** Uji HP 2 Des: kamera membaca resi saat mulai, lalu barcode nomor pesanan saat selesai → dulu jadi 2 catatan. */
+    public function test_scan_nomor_pesanan_menutup_paket_yang_dimulai_dengan_resi(): void
+    {
+        $this->so('SO-N', resi: 'JXN');
+        $this->scan(['kode' => 'JXN'])->assertJsonPath('tingkat', 'ok');
+        $this->scan(['kode' => 'SO-N'])->assertOk()->assertJsonPath('tingkat', 'selesai');
+
+        $c = PackingCatatan::sole();
+        $this->assertSame(['selesai', 'scan_kedua', 'JXN'], [$c->status, $c->cara_selesai, $c->resi]);
+    }
+
     private function potong(int $id, int $seq, string $isi)
     {
         return $this->actingAs($this->user)->call('POST', route('pos.fulfillment.meja-packing.video.potong', $id) . "?seq={$seq}&mime=video/mp4",

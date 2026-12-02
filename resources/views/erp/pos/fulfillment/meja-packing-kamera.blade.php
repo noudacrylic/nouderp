@@ -104,7 +104,9 @@
     const URL_SELESAI = @json(route('pos.fulfillment.meja-packing.selesai'));
     const URL_DASAR   = @json(url('/erp/pos/fulfillment/meja-packing')) + '/';
     const CSRF = document.querySelector('meta[name="csrf-token"]').content;
-    const FPS = 20, BITRATE = 2500000, POTONG_MS = 4000;
+    // Video direkam 720p/15 fps: HP lama tak kuat 1080p lewat kanvas (uji 2 Des: 4–7 fps). Kamera tetap
+    // dibuka 1080p supaya barcode resi kecil masih terbaca.
+    const FPS = 15, BITRATE = 2000000, POTONG_MS = 4000, SISI_REKAM = 1280;
     const $ = id => document.getElementById(id);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
     const simpan = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
@@ -263,11 +265,15 @@
         if (rekam) hentikanRekam();
         if (!streamKamera) { bicara('Kamera belum nyala. Video tidak direkam.'); return; }
         const v = $('pratinjau');
-        const w = v.videoWidth || 1280, h = v.videoHeight || 720;
+        const sw = v.videoWidth || 1280, sh = v.videoHeight || 720;
+        const skala = Math.min(1, SISI_REKAM / Math.max(sw, sh));
+        const w = Math.round(sw * skala / 2) * 2, h = Math.round(sh * skala / 2) * 2;
         const kanvas = document.createElement('canvas'); kanvas.width = w; kanvas.height = h;
         const ctx = kanvas.getContext('2d');
         const ukuran = Math.round(Math.min(w, h) * 0.05);
+        let bingkai = 0;
         const gambar = () => {
+            bingkai++;
             ctx.drawImage(v, 0, 0, w, h);
             const t = teksJam();
             ctx.font = 'bold ' + ukuran + 'px monospace';
@@ -281,7 +287,7 @@
         try {
             recorder = new MediaRecorder(kanvas.captureStream(FPS), mime ? {mimeType: mime, videoBitsPerSecond: BITRATE} : {videoBitsPerSecond: BITRATE});
         } catch (e) { tampilPesan('Perekam video tidak didukung HP ini: ' + e.message, 'gagal'); return; }
-        const r = {id, recorder, seq: 0, mime: recorder.mimeType || mime || 'video/webm', mulai: Date.now(), timer: setInterval(gambar, 1000 / FPS)};
+        const r = {id, recorder, seq: 0, mime: recorder.mimeType || mime || 'video/webm', mulai: Date.now(), timer: setInterval(gambar, 1000 / FPS), bingkai: () => bingkai};
         recorder.ondataavailable = ev => { if (ev.data && ev.data.size) { antre.push({id: r.id, seq: r.seq++, blob: ev.data, mime: r.mime}); kirimAntrean(); } };
         recorder.onstop = () => { clearInterval(r.timer); antre.push({id: r.id, tutup: true, total: () => r.seq}); kirimAntrean(); };
         recorder.start(POTONG_MS);
@@ -354,7 +360,10 @@
         if (rekam) {
             const d = Math.floor((Date.now() - rekam.mulai) / 1000);
             s.className = 'rekam';
+            const fps = d > 0 ? Math.round(rekam.bingkai() / d) : 0;
+            const kodek = (rekam.mime.match(/codecs=([\w.]+)/) || [, rekam.mime.split('/')[1]])[1];
             s.innerHTML = '● MEREKAM ' + Math.floor(d / 60) + ':' + String(d % 60).padStart(2, '0')
+                + ' <span style="font-size:12px;font-weight:400">' + esc(kodek) + ' · ' + fps + ' fps</span>'
                 + '<small>' + esc(berjalan ? (berjalan.so + (berjalan.resi ? ' · ' + berjalan.resi : '')) : '') + ' — scan resi yang sama lagi bila selesai</small>';
         } else {
             s.className = 'siap';
@@ -523,7 +532,7 @@
             try { await bacaSekali(); } catch (e) {}
             membaca = false;
         }
-        setTimeout(putaranBaca, rekam ? 400 : 250);
+        setTimeout(putaranBaca, rekam ? 800 : 250);   // saat merekam cukup jarang (hanya menunggu scan selesai)
     }
     $('btn-baca').addEventListener('click', () => {
         if (!pembaca) return;

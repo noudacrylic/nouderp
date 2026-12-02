@@ -94,7 +94,11 @@ class MejaPackingService
 
         $berjalan = PackingCatatan::where('meja', $meja)->where('status', 'berjalan')->latest('id')->first();
         // Scan kedua resi yang sama = paket selesai (resi sudah ditempel, video ditutup).
-        if ($berjalan && $berjalan->sales_order_id === $so->id && $berjalan->resi === $temu['resi']) {
+        // Label kurir memuat barcode resi DAN nomor pesanan: kamera HP bisa membaca yang mana saja, jadi
+        // nomor pesanan (resi null) atau catatan tanpa resi juga menutup. Hanya RESI LAIN dari pesanan
+        // yang sama (paket ke-2 dst.) yang dianggap paket baru.
+        $resiSama = $berjalan && ($berjalan->resi === $temu['resi'] || $temu['resi'] === null || $berjalan->resi === null);
+        if ($berjalan && !$soId && $berjalan->sales_order_id === $so->id && $resiSama) {
             $berjalan->update(['status' => 'selesai', 'selesai_at' => now(), 'cara_selesai' => 'scan_kedua']);
 
             return ['tingkat' => 'selesai', 'pesan' => 'Selesai ' . $so->order_number . ' (' . self::teksDurasi($berjalan->detik()) . ').',
