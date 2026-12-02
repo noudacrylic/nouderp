@@ -1830,6 +1830,9 @@ Route::prefix('erp/analisa')->name('analisa.')->group(function () {
 
 // ── PWA Karyawan (`/me/*`) — aplikasi mobile karyawan ────────────────
 // Tidak lewat EnsureMenuAccess (hanya cek path erp/*). Auth + karyawan via middleware 'karyawan'.
+// Alamat pendek layar HP kamera packing (erp.noudakrilik.com/packing). Login & izin tetap dicek di tujuan.
+Route::redirect('/packing', '/erp/pos/fulfillment/meja-packing/kamera')->name('packing.pendek');
+
 /*
  | PWA CRM (`/cs`) — aplikasi chat CS di HP.
  |
