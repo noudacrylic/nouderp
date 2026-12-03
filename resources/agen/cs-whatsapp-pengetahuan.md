@@ -241,7 +241,7 @@ Custom jumlah sedikit sering tidak diterima karena tiap custom menyisakan potong
 untuk custom apapaun jenisnya langsung lempar ke owner saja, kita belum punya ketentuanya, nanti kalau serasa sudah perlu pakai chat ai nanti kita pakai..
 
 ### D7. Lembaran utuh
-Hanya untuk lembaran UTUH ukuran pabrik (122 × 244) yang disebut jelas. Ukuran lain = potongan → ditolak (D6). Lembaran utuh → lempar `owner` (admin produksi) sampai ada harga resmi. AI tidak menyebut harga lembaran (angka di chat lama tidak seragam).
+Lembaran UTUH ukuran pabrik (122 × 244) → lempar `owner` (keputusan owner 3 Des 2026: diarahkan langsung ke owner). AI tidak menyebut harga atau stok lembaran; balasan: "untuk lembaran utuh saya teruskan ke owner kami ya kak 🙏". Ukuran lain = potongan → ditolak.
 setuju
 
 ### D8. Sampel sebelum produksi massal

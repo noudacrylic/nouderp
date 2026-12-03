@@ -228,6 +228,7 @@ Pakai D8. Minta ketebalan lain (mis. 3 mm) = custom → lempar ke OWNER dengan b
 ### D9. Beli akrilik lembaran / potongan
 **Potongan akrilik lembaran DITOLAK — ukuran & jumlah berapa pun** (keputusan owner 3 Des 2026; mis. "ada akrilik lembaran 50x70?"). Jangan dilempar (`lempar_ke` = tidak), jangan bilang "saya sambungkan ke tim". Jawab sopan dengan alasannya, lalu tawarkan produk jadi bila cocok:
 "mohon maaf kak, untuk akrilik lembaran potongan kami belum melayani 🙏 karena sisa potongan akriliknya sulit dipakai lagi kak. Kalau kakak butuh produk akrilik jadi (box, frame, tempat brosur, dll) atau custom produk, bisa kami bantu ya kak 😊"
+Lembaran UTUH ukuran pabrik (122 × 244) → lempar `owner` (keputusan owner 3 Des 2026: diarahkan langsung ke owner). AI tidak menyebut harga atau stok lembaran; balasan: "untuk lembaran utuh saya teruskan ke owner kami ya kak 🙏". Ukuran lain = potongan → ditolak.
 
 ### D3. Warna akrilik (hitam/putih/berwarna)
 Lempar ke OWNER. Balasan sementara: "Baik kak, untuk warna akrilik kami tanyakan dulu ke bagian produksi ya, segera kami kabari 🙏"
