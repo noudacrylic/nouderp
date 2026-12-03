@@ -821,4 +821,38 @@ class CustomPriceServiceTest extends TestCase
         $this->actingAs($user)->getJson(route('crm.inbox.harga-custom.hitung', ['kategori' => 'frame_poster', 'p' => '60', 'l' => '90', 'pen' => '6', 'bahan' => ['utama' => $this->bahan]]))
             ->assertOk()->assertJson(['ok' => true]);
     }
+
+    public function test_nama_meja_bentangan_dan_waktu_tekuk(): void
+    {
+        $user = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        $nm = CustomPriceCategory::where('code', 'nama_meja')->firstOrFail();
+        $nm->update(['cnc_department_id' => $this->cnc, 'assembly_department_id' => $this->asm]);
+        $svc = app(CustomPriceService::class);
+
+        // 1 sisi (L): bentangan 4,7 + 7 + 4,7 (kaki ⅔T), 2 tekukan sepanjang 25 cm.
+        $l = $svc->geometry($nm->fresh(), ['p' => '25', 't' => '7', 'sisi' => '1', 'bahan' => ['utama' => $this->bahan]]);
+        $this->assertTrue($l['ok'], implode(' ', $l['errors'] ?? []));
+        $this->assertEqualsWithDelta(25 * (7 + 2 * 7 * 0.667), $l['area_total'], 0.001);
+        $this->assertEqualsWithDelta(2 * 13.5 + 50 * 1.35, $l['asm_base_sec'], 0.001);
+        $this->assertSame('7 x 25 cm 1 sisi', $l['description']);
+
+        // 2 sisi (V): bentangan 3,5 + 7 + 7 + 3,5 = 21 cm, 3 tekukan. Tinggi kosong = 7.
+        $v = $svc->geometry($nm->fresh(), ['p' => '25', 'sisi' => '2', 'bahan' => ['utama' => $this->bahan]]);
+        $this->assertEqualsWithDelta(25 * 21, $v['area_total'], 0.001);
+        $this->assertEqualsWithDelta(3 * 13.5 + 75 * 1.35, $v['asm_base_sec'], 0.001);
+
+        // Faktor tebal: 2 mm = 1, 3 mm = 2,9 (Dudukan Tab Alan), 2,5 mm bertahap, 5 mm diteruskan.
+        $this->assertEqualsWithDelta(1.0, $svc->faktorTebalTekuk(2, 2.9), 0.001);
+        $this->assertEqualsWithDelta(1.95, $svc->faktorTebalTekuk(2.5, 2.9), 0.001);
+        $this->assertEqualsWithDelta(2.9, $svc->faktorTebalTekuk(3, 2.9), 0.001);
+        $this->assertEqualsWithDelta(6.7, $svc->faktorTebalTekuk(5, 2.9), 0.001);
+        $this->assertEqualsWithDelta(1.0, $svc->faktorTebalTekuk(null, 2.9), 0.001);
+
+        // SKU ready beda huruf besar (NM-7X25-M2) tetap ketemu untuk cek silang.
+        DB::table('products')->insert(['sku' => 'NM-7X25-M2', 'name' => 'Nama Meja Akrilik 7x25 cm 2 sisi', 'base_price' => 18_499, 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertSame('NM-7X25-M2', $svc->readyComparison(['NM-7x25-M2'], 10_000)['sku']);
+
+        $this->actingAs($user)->get(route('analisa.harga-custom.index', ['kategori' => 'nama_meja', 'p' => '25', 'sisi' => '2', 'bahan' => ['utama' => $this->bahan]]))
+            ->assertOk()->assertSee('Waktu tekuk')->assertSee('3 tekukan')->assertSee('7 x 25 cm 2 sisi');
+    }
 }

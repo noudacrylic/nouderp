@@ -281,9 +281,13 @@
                                 <td class="px-5 py-2 w-36 align-top whitespace-nowrap text-right">{{ $rp($r['cnc_cost']) }}</td>
                             </tr>
                             <tr>
-                                <td class="px-5 py-2">Waktu rakit
+                                <td class="px-5 py-2">{{ ($r['tekuk']['jumlah'] ?? 0) > 0 && $r['komponen'] == 0 ? 'Waktu tekuk' : 'Waktu rakit' }}
                                     <div class="text-[11px] text-slate-400">
-                                        {{ $menit($r['asm_sec']) }} &middot; {{ $angka($r['komponen'], 0) }} komponen &middot; lem {{ $angka($r['lem_cm'], 0) }} cm
+                                        {{ $menit($r['asm_sec']) }}
+                                        @if($r['komponen'] > 0 || $r['lem_cm'] > 0 || ($r['tekuk']['jumlah'] ?? 0) == 0)&middot; {{ $angka($r['komponen'], 0) }} komponen &middot; lem {{ $angka($r['lem_cm'], 0) }} cm @endif
+                                        @if(($r['tekuk']['jumlah'] ?? 0) > 0)&middot; {{ $angka($r['tekuk']['jumlah'], 0) }} tekukan &middot; garis tekuk {{ $angka($r['tekuk']['cm'], 0) }} cm
+                                            @if(($r['tekuk']['faktor'] ?? 1) != 1)&middot; &times;{{ $angka($r['tekuk']['faktor'], 1) }} bahan {{ $angka($r['tekuk']['tebal'], 1) }} mm @endif
+                                        @endif
                                         @if($r['accessory_count'] > 0)&middot; {{ $angka($r['accessory_count'], 0) }} aksesoris @endif
                                         @if($r['factors']['assembly']['effective'] != 1)&middot; faktor {{ $angka($r['factors']['assembly']['effective'], 2) }} ({{ $r['factors']['assembly']['source'] }})@endif
                                     </div>

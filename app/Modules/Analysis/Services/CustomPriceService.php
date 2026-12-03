@@ -6,6 +6,7 @@ use App\Modules\Analysis\CustomPrice\Recipe;
 use App\Modules\Analysis\CustomPrice\Recipes\FramePosterRecipe;
 use App\Modules\Analysis\CustomPrice\Recipes\KotakRecipe;
 use App\Modules\Analysis\CustomPrice\Recipes\MaharRecipe;
+use App\Modules\Analysis\CustomPrice\Recipes\NamaMejaRecipe;
 use App\Modules\Analysis\CustomPrice\Recipes\TempatObatRecipe;
 use App\Modules\Analysis\CustomPrice\Recipes\TutupSeserahanRecipe;
 use App\Modules\Analysis\Models\CustomPriceCategory;
@@ -32,6 +33,11 @@ use Illuminate\Support\Facades\DB;
  *   detik CNC   = Σ keliling panel ÷ kecepatan potong bahannya (2 mm = 25 mm/dtk)
  *               + persiapan & ambil komponen per lembar × (luas panel ÷ luas lembar)
  *   detik rakit = 15 dtk × komponen dilem + 2,2 dtk × cm lem + 60 dtk × aksesoris
+ *               + (13,5 dtk × tekukan + 1,35 dtk × cm garis tekuk) × faktor tebal
+ *   Tekuk dari Waktu Standar Nama Meja 2 mm (4 Des 2026). Faktor tebal: ≤2 mm = 1, 3 mm = 2,9
+ *   (6 OP Dudukan Tab Alan 3 mm, 3 tekukan × 19 cm: nyata ±5,6 mnt vs rumus 2 mm ±2,0 mnt) —
+ *   3 mm lebih lama dipanaskan, lebih berat ditekuk, lebih lama ditunggu dingin. Di antara
+ *   2–3 mm bertahap lurus; di atas 3 mm diteruskan lurus (tebakan, diberi peringatan).
  * Angka ini "perkiraan sementara": sejak 25 Nov ERP membaca kapan mesin benar-benar memotong,
  * jadi kecepatan & persiapan nanti bisa diukur langsung. Faktor sampel (halaman Faktor Waktu)
  * tetap bisa menggeser tingkatnya; tanpa sampel faktornya 1.
@@ -49,6 +55,10 @@ class CustomPriceService
         'rakit_detik_per_komponen'  => ['label' => 'Rakit: memposisikan per komponen',                 'default' => 15,  'unit' => 'detik/komponen'],
         'rakit_detik_per_cm_lem'    => ['label' => 'Rakit: per cm sambungan lem',                      'default' => 2.2, 'unit' => 'detik/cm'],
         'rakit_detik_per_aksesoris' => ['label' => 'Rakit: per aksesoris',                             'default' => 60,  'unit' => 'detik/pcs'],
+        // Tekuk (4 Des 2026): dicocokkan ke Waktu Standar Assembling 6 SKU Nama Meja, meleset ±10%.
+        'tekuk_detik_per_tekukan'   => ['label' => 'Tekuk: per tekukan (pasang, tekuk, tahan)',         'default' => 13.5, 'unit' => 'detik/tekukan'],
+        'tekuk_detik_per_cm'        => ['label' => 'Tekuk: per cm garis tekuk (pemanasan)',             'default' => 1.35, 'unit' => 'detik/cm'],
+        'tekuk_faktor_3mm'          => ['label' => 'Tekuk: pengali bahan 3 mm (2 mm = 1)',             'default' => 2.9,  'unit' => '×'],
     ];
 
     /**
@@ -120,7 +130,7 @@ class CustomPriceService
     public function recipes(): array
     {
         $out = [];
-        foreach ([new MaharRecipe(), new TempatObatRecipe(), new TutupSeserahanRecipe(), new FramePosterRecipe(), new KotakRecipe()] as $r) {
+        foreach ([new MaharRecipe(), new TempatObatRecipe(), new TutupSeserahanRecipe(), new FramePosterRecipe(), new NamaMejaRecipe(), new KotakRecipe()] as $r) {
             $out[$r->code()] = $r;
         }
 
@@ -393,6 +403,20 @@ class CustomPriceService
         $asmBase = $komponen * $params['rakit_detik_per_komponen']
             + $built['lem_cm'] * $params['rakit_detik_per_cm_lem']
             + $built['accessory_count'] * $params['rakit_detik_per_aksesoris'];
+        $tekuk = $built['tekuk'] ?? ['jumlah' => 0.0, 'cm' => 0.0];
+        $tekuk['faktor'] = 1.0;
+        if ($tekuk['jumlah'] > 0) {
+            $tebalTekuk = $materials[$bahan['utama']]['tebal_mm'] ?? null;
+            $tekuk['tebal'] = $tebalTekuk;
+            $tekuk['faktor'] = $this->faktorTebalTekuk($tebalTekuk, (float) $params['tekuk_faktor_3mm']);
+            if ($tebalTekuk === null) {
+                $warnings['tekuk_tebal'] = 'Tebal bahan tidak diketahui — waktu tekuk dihitung sebagai 2 mm.';
+            } elseif ($tebalTekuk > 3) {
+                $warnings['tekuk_tebal'] = 'Waktu tekuk bahan ' . rtrim(rtrim(number_format($tebalTekuk, 1, ',', ''), '0'), ',') . ' mm masih tebakan (data nyata baru sampai 3 mm).';
+            }
+            $tekuk['detik'] = ($tekuk['jumlah'] * $params['tekuk_detik_per_tekukan'] + $tekuk['cm'] * $params['tekuk_detik_per_cm']) * $tekuk['faktor'];
+            $asmBase += $tekuk['detik'];
+        }
 
         $o = $built['outer'];
 
@@ -418,6 +442,7 @@ class CustomPriceService
             'cnc_siap_sec'    => $cncSiap,
             'cnc_base_sec'    => $cncBase,
             'asm_base_sec'    => $asmBase,
+            'tekuk'           => $tekuk,
             'outer'           => $o,
             'ready_skus'      => $recipe->readySkus($input),
             'weight_kg'       => $weightG / 1000,
@@ -832,13 +857,24 @@ class CustomPriceService
     }
 
     /** HPP & harga produk ready yang SKU-nya cocok, untuk cek silang. Null kalau tak ada. */
+    /** Pengali waktu tekuk menurut tebal: ≤2 mm = 1, 3 mm = $faktor3, bertahap lurus (diteruskan di atas 3 mm). */
+    public function faktorTebalTekuk(?float $tebal, float $faktor3): float
+    {
+        if ($tebal === null || $tebal <= 2) {
+            return 1.0;
+        }
+
+        return 1 + ($tebal - 2) * ($faktor3 - 1);
+    }
+
     public function readyComparison(array $skus, float $calcHpp): ?array
     {
         if (!$skus) {
             return null;
         }
-        $found   = DB::table('products')->whereIn('sku', $skus)->get(['id', 'sku', 'name', 'base_price'])->keyBy('sku');
-        $product = collect($skus)->map(fn ($s) => $found->get($s))->filter()->first();
+        $found   = DB::table('products')->whereIn('sku', $skus)->get(['id', 'sku', 'name', 'base_price'])->keyBy(fn ($p) => mb_strtolower($p->sku));
+        // SKU ready tidak seragam huruf besarnya (NM-7X20 vs NM-7x30).
+        $product = collect($skus)->map(fn ($s) => $found->get(mb_strtolower($s)))->filter()->first();
         if (!$product) {
             return null;
         }

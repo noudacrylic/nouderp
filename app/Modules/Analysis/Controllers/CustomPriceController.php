@@ -372,7 +372,7 @@ class CustomPriceController extends Controller
     {
         $category = $this->category($request);
         $request->validate([
-            'field' => ['required', 'string', 'regex:/^(bahan\.[a-z_]+|kantong|alas)$/'],
+            'field' => ['required', 'string', 'regex:/^(bahan\.[a-z_]+|kantong|alas|sisi)$/'],
             'value' => 'nullable|string|max:50',
         ]);
 
