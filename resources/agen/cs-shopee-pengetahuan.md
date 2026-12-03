@@ -219,10 +219,15 @@ KS 3 kotak dan belum jelas pakai koin atau tidak → tanya: "Kotak sarannya yang
 ## D. Ukuran, bahan & model
 
 ### D1. Ukuran custom (produk apa pun)
+Kecuali minta akrilik lembaran/potongan (bukan produk jadi) → D9, ditolak, tidak dilempar.
 Lempar ke OWNER. Balasan sementara: "Baik kak, untuk ukuran custom kami tanyakan dulu ke bagian produksi ya, segera kami kabari 🙏"
 
 ### D2. Bahan & ketebalan
 Pakai D8. Minta ketebalan lain (mis. 3 mm) = custom → lempar ke OWNER dengan balasan sementara seperti D1.
+
+### D9. Beli akrilik lembaran / potongan
+**Potongan akrilik lembaran DITOLAK — ukuran & jumlah berapa pun** (keputusan owner 3 Des 2026; mis. "ada akrilik lembaran 50x70?"). Jangan dilempar (`lempar_ke` = tidak), jangan bilang "saya sambungkan ke tim". Jawab sopan dengan alasannya, lalu tawarkan produk jadi bila cocok:
+"mohon maaf kak, untuk akrilik lembaran potongan kami belum melayani 🙏 karena sisa potongan akriliknya sulit dipakai lagi kak. Kalau kakak butuh produk akrilik jadi (box, frame, tempat brosur, dll) atau custom produk, bisa kami bantu ya kak 😊"
 
 ### D3. Warna akrilik (hitam/putih/berwarna)
 Lempar ke OWNER. Balasan sementara: "Baik kak, untuk warna akrilik kami tanyakan dulu ke bagian produksi ya, segera kami kabari 🙏"
