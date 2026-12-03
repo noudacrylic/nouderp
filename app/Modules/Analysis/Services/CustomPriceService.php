@@ -880,7 +880,7 @@ class CustomPriceService
             return (string) (reset($perRole) ?: '—');
         }
 
-        $label = ['utama' => $category->code === 'tutup_seserahan' ? 'tutup' : 'body'] + array_map('mb_strtolower', $this->recipe($category)->materialRoles());
+        $label = ['utama' => match ($category->code) { 'tutup_seserahan' => 'tutup', 'frame_poster' => 'lapis 1', default => 'body' }] + array_map('mb_strtolower', $this->recipe($category)->materialRoles());
 
         return collect($perRole)->map(fn ($b, $role) => ($label[$role] ?? $role) . ' ' . $b)->implode(', ');
     }

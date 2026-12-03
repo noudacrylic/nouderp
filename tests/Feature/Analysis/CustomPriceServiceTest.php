@@ -809,6 +809,13 @@ class CustomPriceServiceTest extends TestCase
         $empat = $svc->geometry($fp->fresh(), ['p' => '30', 'l' => '42', 'bahan' => ['utama' => $this->bahan]]);
         $this->assertEqualsWithDelta(4 * 2_000, $empat['accessory_cost'], 0.001);
 
+        // Lapis beda bahan (2+3 mm): lapis 2 dihitung dengan bahannya sendiri.
+        $tiga = DB::table('products')->insertGetId(['sku' => 'L-4x8-3-T', 'name' => 'Akrilik Lembaran 3 mm Bening', 'last_cost' => 600_000, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('production_raw_materials')->insert(['product_id' => $tiga, 'panjang' => 244, 'lebar' => 122, 'created_at' => now(), 'updated_at' => now()]);
+        $campur = $svc->geometry($fp->fresh(), ['p' => '60', 'l' => '90', 'pen' => '6', 'bahan' => ['utama' => $this->bahan, 'kedua' => $tiga]]);
+        $this->assertSame([$this->bahan, $tiga], array_column($campur['panels'], 'material_id'));
+        $this->assertGreaterThan($geo['material_cost'], $campur['material_cost']);
+
         $this->actingAs($user)->get(route('analisa.harga-custom.index', ['kategori' => 'frame_poster', 'p' => '60', 'l' => '90', 'pen' => '6', 'bahan' => ['utama' => $this->bahan]]))
             ->assertOk()->assertSee('Jumlah pen')->assertSee('60 x 90 cm, 6 pen');
         $this->actingAs($user)->getJson(route('crm.inbox.harga-custom.hitung', ['kategori' => 'frame_poster', 'p' => '60', 'l' => '90', 'pen' => '6', 'bahan' => ['utama' => $this->bahan]]))

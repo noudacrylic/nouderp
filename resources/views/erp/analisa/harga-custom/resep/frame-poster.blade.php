@@ -1,6 +1,6 @@
 {{--
     Field input resep Frame Poster. Dipakai layar Hitung, panel Custom CRM, dan form sampel Faktor Waktu.
-    Dua lembar (depan + belakang) satu bahan; jumlah pen diisi per pesanan (frame besar sering 6).
+    Dua lembar (lapis 1 depan + lapis 2 belakang), boleh beda bahan (mis. 2+3 mm); jumlah pen diisi per pesanan (frame besar sering 6).
 
     Butuh: $raw (array input sebelumnya), $materials.
 --}}
@@ -28,9 +28,14 @@
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div data-isian>
-            <div class="flex items-center justify-between gap-2 mb-1"><label class="{{ $label }} !mb-0">Bahan</label>@include('erp.analisa.harga-custom._bawaan', ['field' => 'bahan.utama'])</div>
+            <div class="flex items-center justify-between gap-2 mb-1"><label class="{{ $label }} !mb-0">Bahan lapis 1 (depan)</label>@include('erp.analisa.harga-custom._bawaan', ['field' => 'bahan.utama'])</div>
             @include('erp.analisa.harga-custom._pilih-bahan', ['name' => 'bahan[utama]', 'selected' => $bahan['utama'] ?? ''])
-            <p class="text-[11px] text-slate-400 mt-1">Depan & belakang satu bahan. Ready: 2 mm bening.</p>
+            <p class="text-[11px] text-slate-400 mt-1">Ready: 2 mm bening.</p>
+        </div>
+        <div data-isian>
+            <div class="flex items-center justify-between gap-2 mb-1"><label class="{{ $label }} !mb-0">Bahan lapis 2 (belakang)</label>@include('erp.analisa.harga-custom._bawaan', ['field' => 'bahan.kedua'])</div>
+            @include('erp.analisa.harga-custom._pilih-bahan', ['name' => 'bahan[kedua]', 'selected' => $bahan['kedua'] ?? '', 'kosong' => 'sama dengan lapis 1'])
+            <p class="text-[11px] text-slate-400 mt-1">Mis. 2+3 mm: lapis 1 = 2 mm, lapis 2 = 3 mm.</p>
         </div>
     </div>
     @if($materials->isEmpty())

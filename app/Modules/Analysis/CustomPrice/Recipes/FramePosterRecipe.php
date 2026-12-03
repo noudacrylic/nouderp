@@ -8,7 +8,8 @@ use App\Modules\Analysis\CustomPrice\Recipe;
  * Akrilik Frame Poster (AF-A3 / AF-A4) ukuran custom.
  *
  * Susunan sama dengan produk ready (bundle AF-A3 = 2 × AF-A3-LBR + 4 × PEN-16x30):
- *   Depan P×L ×1 · Belakang P×L ×1 — poster dijepit di antara dua lembar.
+ *   Lapis 1 (depan) P×L ×1 · Lapis 2 (belakang) P×L ×1 — poster dijepit di antara dua lembar.
+ * Kedua lapis boleh beda bahan, mis. 2+3 mm (pemilik, 4 Des 2026); kosong = sama dengan lapis 1.
  * Proses hanya CNC (pemilik, 2 Des 2026): tidak ada lem, tidak ada rakit; pen ikut dikirim.
  * Frame besar sering minta 6 pen, jadi jumlah pen diisi per pesanan (bawaan 4).
  * Pen = produk ERP PEN-16x30, harganya mengikuti harga beli terakhir.
@@ -41,7 +42,7 @@ class FramePosterRecipe implements Recipe
 
     public function materialRoles(): array
     {
-        return [];
+        return ['kedua' => 'Lapis 2'];
     }
 
     public function normalize(array $raw): array
@@ -76,8 +77,8 @@ class FramePosterRecipe implements Recipe
 
         return [
             'panels'          => [
-                ['bagian' => 'Depan',    'role' => 'utama', 'p' => $P, 'l' => $L, 'qty' => 1.0],
-                ['bagian' => 'Belakang', 'role' => 'utama', 'p' => $P, 'l' => $L, 'qty' => 1.0],
+                ['bagian' => 'Lapis 1 (depan)',    'role' => 'utama', 'p' => $P, 'l' => $L, 'qty' => 1.0],
+                ['bagian' => 'Lapis 2 (belakang)', 'role' => 'kedua', 'p' => $P, 'l' => $L, 'qty' => 1.0],
             ],
             'accessories'     => $acc,
             'lem_cm'          => 0.0,
