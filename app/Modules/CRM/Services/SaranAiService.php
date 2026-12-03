@@ -224,7 +224,7 @@ class SaranAiService
         $mode     = $agen->kirim_otomatis ?: CrmAgent::KIRIM_MATI;
         $luarJam  = AgenPrompt::diLuarJamKerja();
         if ($mode === CrmAgent::KIRIM_MATI || $saran->status !== CrmSaranAi::BARU
-            || (!$luarJam && $mode !== CrmAgent::KIRIM_PENUH)) {
+            || (!$luarJam && $mode !== CrmAgent::KIRIM_PENUH && !$this->diserahkan($c))) {
             return;
         }
 
@@ -244,9 +244,12 @@ class SaranAiService
             return;
         }
 
+        // Diserahkan manusia ke AI: pesan yang menumpuk sebelum penyerahan tetap dijawab, dan
+        // balasan manusia sebelum penyerahan tidak membuat AI mundur.
+        $segarSejak = $this->diserahkan($c) ? $pesan->sent_at?->max($c->ai_diserahkan_at) : $pesan->sent_at;
         $teks = $this->teksOtomatis($saran, $luarJam);
         if ($teks === null
-            || $pesan->sent_at?->lt(now()->subMinutes(self::BATAS_OTOMATIS_MENIT))
+            || $segarSejak?->lt(now()->subMinutes(self::BATAS_OTOMATIS_MENIT))
             || $this->pesanTerakhir($c)?->id !== $pesan->id
             || $this->sudahDibalas($c, $pesan)
             || $this->dipegangManusia($c, $luarJam)) {
@@ -509,6 +512,9 @@ class SaranAiService
         $sejak = $luarJam
             ? now()->subMinutes(self::MENIT_MANUSIA_MEMEGANG_LUAR_JAM)->max(AgenPrompt::awalLuarJam())
             : now()->subHours(self::JAM_MANUSIA_MEMEGANG);
+        if ($this->diserahkan($c)) {
+            $sejak = $sejak->max($c->ai_diserahkan_at);
+        }
 
         return CrmMessage::where('conversation_id', $c->id)
             ->where('direction', CrmMessage::KELUAR)
@@ -544,6 +550,34 @@ class SaranAiService
         $q->where(fn ($w) => $w->whereNull('source')->orWhere('source', '!=', CrmMessage::SOURCE_SHOPEE_OTOMATIS))
             ->where(fn ($w) => $w->whereNull('source')->orWhere('source', '!=', CrmMessage::SOURCE_WHATSAPP_APP)
                 ->orWhereNull('content')->orWhere('content', 'not like', '%' . self::SAMBUTAN_WA . '%'));
+    }
+
+    /** Chat tanpa pemilik yang sengaja diserahkan manusia ke AI. */
+    private function diserahkan(CrmConversation $c): bool
+    {
+        return !$c->owner_user_id && $c->ai_diserahkan_at !== null;
+    }
+
+    /**
+     * Manusia menyerahkan chat ke AI (keputusan owner 3 Des 2026). Pesan pembeli yang belum
+     * dibalas dibuatkan saran ulang oleh penjadwal (±1 menit) — saran lamanya dilepas dari
+     * pesan itu, karena satu pesan hanya boleh punya satu saran.
+     */
+    public function serahkan(CrmConversation $c): void
+    {
+        $pesan = $this->pesanTerakhir($c);
+        if (!$pesan || $this->sudahDibalas($c, $pesan)) {
+            return;
+        }
+        $lama = CrmSaranAi::where('untuk_message_id', $pesan->id)->first();
+        if (!$lama || $lama->otomatis === CrmSaranAi::OTO_TERKIRIM) {
+            return;
+        }
+        $lama->update([
+            'untuk_message_id' => null,
+            'status'           => $lama->status === CrmSaranAi::BARU ? CrmSaranAi::KEDALUWARSA : $lama->status,
+            'catatan'          => 'Chat diserahkan ke AI; saran dibuat ulang.',
+        ]);
     }
 
     /** AI sudah meneruskan chat ini ke admin dalam 2 jam terakhir. */

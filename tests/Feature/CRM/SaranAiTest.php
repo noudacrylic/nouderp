@@ -341,6 +341,55 @@ class SaranAiTest extends TestCase
         $this->assertSame([CrmSaranAi::BARU, null], [CrmSaranAi::firstOrFail()->status, CrmSaranAi::firstOrFail()->otomatis]);
     }
 
+    /**
+     * Serahkan ke AI (keputusan owner 3 Des 2026): admin mengoper chat ke AI di jam kerja, kanal
+     * bermode Otomatis. Pesan yang menumpuk dijawab walau balasan admin baru 20 menit lalu dan
+     * pesannya sudah lewat 1 jam; begitu dioper lagi ke orang, AI kembali diam.
+     */
+    public function test_chat_diserahkan_ke_ai_dibalas_di_jam_kerja_sampai_dioper_lagi(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-10 10:00')); // Selasa jam kerja
+        $this->modeKirim(CrmAgent::KIRIM_OTOMATIS);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        $c = CrmConversation::findOrCreateFor('777', CrmConversation::KANAL_SHOPEE, '101');
+        $this->pesan($c, CrmMessage::KELUAR, 'iya kak ukurannya sama', now()->subMinutes(90), CrmMessage::SOURCE_SELLER_CENTRE);
+        $this->pesan($c, CrmMessage::MASUK, 'kalau packing double bubble wrap bisa kak?', now()->subMinutes(80));
+        $c->forceFill(['owner_user_id' => $admin->id, 'last_inbound_at' => now()->subMinutes(80),
+            'last_outbound_at' => now()->subMinutes(90)])->save();
+        $this->claude->antrekan($this->usul('F1', 'bisa kak'));
+        $this->artisan('crm:saran-ai')->assertSuccessful();
+        $this->assertCount(0, $this->pesanAi(), 'Chat milik admin di jam kerja: AI diam.');
+
+        $this->travelTo(now()->addMinutes(5));
+        $this->actingAs($admin)->post(route('crm.inbox.oper', $c->id), ['owner_user_id' => ''])->assertRedirect();
+        $c->refresh();
+        $this->assertNull($c->owner_user_id);
+        $this->assertNotNull($c->ai_diserahkan_at);
+        $this->assertNull(CrmSaranAi::firstOrFail()->untuk_message_id, 'Saran lama dilepas supaya dibuat ulang.');
+
+        $this->claude->antrekan($this->usul('F1', 'bisa kak, sudah kami catat double bubble wrap ya 🙏'));
+        $this->artisan('crm:saran-ai')->assertSuccessful();
+        $this->assertSame(['bisa kak, sudah kami catat double bubble wrap ya 🙏'], $this->pesanAi()->pluck('content')->all());
+
+        // Pesan berikutnya di jam kerja tetap dijawab AI.
+        $this->travelTo(now()->addMinutes(10));
+        $this->pesan($c, CrmMessage::MASUK, 'makasih kak', now()->subMinute());
+        $c->forceFill(['last_inbound_at' => now()->subMinute(), 'last_outbound_at' => now()->subMinutes(9)])->save();
+        $this->claude->antrekan($this->usul('I1', 'sama-sama kak 🙏'));
+        $this->artisan('crm:saran-ai')->assertSuccessful();
+        $this->assertCount(2, $this->pesanAi());
+
+        // Dioper lagi ke admin → penyerahan gugur, AI diam lagi.
+        $this->actingAs($admin)->post(route('crm.inbox.oper', $c->id), ['owner_user_id' => $admin->id]);
+        $this->assertNull($c->fresh()->ai_diserahkan_at);
+        $this->travelTo(now()->addMinutes(10));
+        $this->pesan($c, CrmMessage::MASUK, 'kak satu lagi', now()->subMinute());
+        $c->forceFill(['last_inbound_at' => now()->subMinute()])->save();
+        $this->claude->antrekan($this->usul('A7', 'iya kak?'));
+        $this->artisan('crm:saran-ai')->assertSuccessful();
+        $this->assertCount(2, $this->pesanAi());
+    }
+
     public function test_luar_jam_balasan_sore_tidak_menghalangi_ai(): void
     {
         $this->travelTo(Carbon::parse('2026-11-10 16:20')); // Selasa, toko tutup 16.00

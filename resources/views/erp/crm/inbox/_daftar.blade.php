@@ -642,7 +642,7 @@
                             <input type="hidden" name="owner_user_id" value="">
                             <button class="w-full text-left px-3 py-1.5 hover:bg-gray-50 flex items-center gap-2 text-gray-500">
                                 <span class="w-3 text-emerald-600" x-text="! chat.pemilik ? '✓' : ''"></span>
-                                <span>🤖 Milik AI (belum dioper)</span>
+                                <span>🤖 Serahkan ke AI</span>
                             </button>
                         </form>
                         @foreach($pemilikOpsi as $u)

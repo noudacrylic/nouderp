@@ -115,6 +115,7 @@ class CrmConversation extends Model
         'last_message_at'   => 'datetime',
         'unread_count'      => 'integer',
         'menunggu_admin_at' => 'datetime',
+        'ai_diserahkan_at'  => 'datetime',
         'closed_at'         => 'datetime',
         'is_distributor'    => 'boolean',
         'selalu_tutup'      => 'boolean',
@@ -131,6 +132,13 @@ class CrmConversation extends Model
      */
     protected static function booted(): void
     {
+        // Diserahkan ke AI hanya berlaku selama chat tanpa pemilik: begitu dipegang manusia, gugur.
+        static::saving(function (self $p) {
+            if ($p->owner_user_id && $p->ai_diserahkan_at) {
+                $p->ai_diserahkan_at = null;
+            }
+        });
+
         static::saved(function (self $p) {
             if (! $p->owner_user_id || ! $p->queue_state) {
                 return;

@@ -339,7 +339,7 @@
                     <input type="hidden" name="owner_user_id" value="">
                     <button class="w-full text-left px-4 py-2.5 hover:bg-gray-50 flex items-center gap-2 text-gray-500">
                         <span class="w-4 text-emerald-600">{{ ! $terpilih->owner_user_id ? '✓' : '' }}</span>
-                        🤖 Milik AI (belum dioper)
+                        🤖 Serahkan ke AI
                     </button>
                 </form>
                 @foreach($agenMenu as $u)

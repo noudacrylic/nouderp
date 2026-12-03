@@ -3020,6 +3020,11 @@ class CrmInboxController extends Controller
 
         $ubah = ['owner_user_id' => $pemilikBaru];
 
+        // Oper ke AI = diserahkan (keputusan owner 3 Des 2026): AI yang membalas, jam berapa pun.
+        if (! $pemilikBaru) {
+            $ubah['ai_diserahkan_at'] = now();
+        }
+
         /*
          * Label ikut berpindah (CRM Tahap 2): label terakhir chat ini di
          * tangan penerima, atau label dasarnya. Hanya saat pemilik BERUBAH —
@@ -3036,7 +3041,11 @@ class CrmInboxController extends Controller
 
         $conversation->forceFill($ubah)->save();
 
-        $pesan = $pemilikBaru ? 'Percakapan dioper.' : 'Kepemilikan dilepas.';
+        if (! $pemilikBaru) {
+            app(\App\Modules\CRM\Services\SaranAiService::class)->serahkan($conversation);
+        }
+
+        $pesan = $pemilikBaru ? 'Percakapan dioper.' : 'Chat diserahkan ke AI — pesan yang belum dibalas dijawab AI dalam ±1 menit.';
 
         if ($berpindah) {
             $pesan .= ' Label: ' . CrmLabel::nama($conversation->queue_state) . '.';
