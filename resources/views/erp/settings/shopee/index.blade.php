@@ -184,7 +184,7 @@
                     @csrf @method('PUT')
                     <label class="block text-xs font-semibold text-gray-700">Pemilik awal chat Shopee
                         <select name="chat_owner_user_id" class="mt-1 block border rounded px-2 py-1.5 text-sm bg-white">
-                            <option value="">— Belum dioper —</option>
+                            <option value="">🤖 Milik AI (belum dioper)</option>
                             @foreach ($agenChat as $u)
                                 <option value="{{ $u->id }}" @selected($setting->chat_owner_user_id === $u->id)>{{ $u->name }}</option>
                             @endforeach

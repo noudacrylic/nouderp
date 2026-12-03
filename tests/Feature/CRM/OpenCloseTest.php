@@ -66,6 +66,7 @@ class OpenCloseTest extends TestCase
 
     public function test_close_kurang_30_hari_kembali_ke_pemilik_dan_label(): void
     {
+        $this->travelTo(now()->next('Monday')->setTime(10, 0));   // jam kerja
         $munif = $this->user();
         $p = $this->chat(attrs: [
             'status' => CrmConversation::STATUS_ARSIP, 'owner_user_id' => $munif->id, 'queue_state' => 'cetak', 'closed_at' => now()->subDays(10),
@@ -78,6 +79,21 @@ class OpenCloseTest extends TestCase
         $this->assertSame($munif->id, $p->owner_user_id);
         $this->assertSame('cetak', $p->queue_state);
         $this->assertNull($p->closed_at);
+    }
+
+    public function test_close_kurang_30_hari_di_luar_jam_kerja_dipegang_ai_dulu(): void
+    {
+        $this->travelTo(now()->next('Monday')->setTime(21, 0));
+        $p = $this->chat(attrs: [
+            'status' => CrmConversation::STATUS_ARSIP, 'owner_user_id' => $this->user()->id, 'queue_state' => 'cetak', 'closed_at' => now()->subDays(10),
+        ]);
+
+        $this->pesanMasuk();
+        $p->refresh();
+
+        $this->assertTrue($p->terbuka());
+        $this->assertNull($p->owner_user_id, 'Admin lama sedang off: AI yang memegang dulu.');
+        $this->assertSame('cetak', $p->queue_state, 'Label tetap.');
     }
 
     public function test_close_30_hari_lebih_jadi_pesanan_baru_di_belum_dioper(): void
@@ -221,7 +237,7 @@ class OpenCloseTest extends TestCase
         $this->actingAs($this->user())
             ->get(route('crm.inbox.show', $p->id))
             ->assertOk()
-            ->assertSee('Chat ini belum dioper.')
+            ->assertSee('Chat ini milik AI (belum dioper).')
             ->assertSee('Ambil chat ini')
             ->assertDontSee('placeholder="Tulis balasan…"', false);
     }

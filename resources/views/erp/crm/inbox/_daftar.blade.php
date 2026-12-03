@@ -101,8 +101,8 @@
         @endphp
         <a href="{{ $tautanSaring(['pemilik' => 'belum']) }}"
            class="flex-1 min-w-0 flex items-center justify-center gap-1 {{ $belumTab ? $tabAktif : $tabDiam }}"
-           title="Chat Open yang belum dipegang siapa pun{{ $belumDibacaTanpaPemilik > 0 ? ' — ' . $belumDibacaTanpaPemilik . ' belum dibaca' : '' }}">
-            <span class="truncate">Belum dioper</span>
+           title="Chat Open yang dipegang AI (belum dioper ke manusia){{ $belumDibacaTanpaPemilik > 0 ? ' — ' . $belumDibacaTanpaPemilik . ' belum dibaca' : '' }}">
+            <span class="truncate">🤖 Milik AI</span>
             <span data-lencana-belum-dioper
                   class="shrink-0 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full
                          text-[10px] font-bold leading-none
@@ -141,8 +141,7 @@
                         class="border rounded px-1 py-1 text-xs w-full {{ $agenLain ? 'border-emerald-600 text-emerald-700 font-medium' : 'border-gray-300' }}">
                     <option value="" @selected(! $agenLain)>Agen lain…</option>
                     <option value="semua" @selected($semuaOrang)>Semua chat{{ $belumDibacaSemua > 0 ? ' · ' . $belumDibacaSemua . ' belum dibaca' : '' }}</option>
-                    {{-- Chat yang belum dioper ke manusia = dipegang AI (keputusan owner 2 Des 2026). --}}
-                    <option value="belum">🤖 AI (belum dioper ke manusia)</option>
+                    {{-- Chat milik AI punya tab sendiri ("🤖 Milik AI", 3 Des 2026). --}}
                     @foreach(($pemilikSaringOpsi ?? $pemilikOpsi) as $u)
                         @continue($u->id === $akuId)
                         <option value="{{ $u->id }}" @selected($pemilikKini === (string) $u->id)>{{ $u->name }}{{ ($belumPerPemilik[(string) $u->id] ?? 0) > 0 ? ' · ' . $belumPerPemilik[(string) $u->id] . ' belum dibaca' : '' }}</option>
@@ -476,7 +475,7 @@
                                 class="pointer-events-auto px-1.5 py-0.5 rounded text-[10px] hover:ring-1 hover:ring-gray-400
                                        {{ $p->owner ? 'bg-gray-100 text-gray-600' : 'border border-dashed border-gray-300 text-gray-400' }}"
                                 title="Oper chat ke agen lain">
-                            {{ $p->owner->name ?? 'oper…' }}
+                            {{ $p->owner->name ?? '🤖 AI · oper…' }}
                         </button>
                         {{-- Lencana jendela hanya sah untuk jalur BERBAYAR (Cloud
                              API). Di thread nomor utama lewat WAHA tak ada jendela
@@ -643,7 +642,7 @@
                             <input type="hidden" name="owner_user_id" value="">
                             <button class="w-full text-left px-3 py-1.5 hover:bg-gray-50 flex items-center gap-2 text-gray-500">
                                 <span class="w-3 text-emerald-600" x-text="! chat.pemilik ? '✓' : ''"></span>
-                                <span>— belum dioper —</span>
+                                <span>🤖 Milik AI (belum dioper)</span>
                             </button>
                         </form>
                         @foreach($pemilikOpsi as $u)

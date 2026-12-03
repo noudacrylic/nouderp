@@ -339,7 +339,7 @@
                     <input type="hidden" name="owner_user_id" value="">
                     <button class="w-full text-left px-4 py-2.5 hover:bg-gray-50 flex items-center gap-2 text-gray-500">
                         <span class="w-4 text-emerald-600">{{ ! $terpilih->owner_user_id ? '✓' : '' }}</span>
-                        — belum dioper —
+                        🤖 Milik AI (belum dioper)
                     </button>
                 </form>
                 @foreach($agenMenu as $u)
@@ -478,7 +478,7 @@
                         ->reject(fn ($u) => $u->id === auth()->id());
                 @endphp
                 <div class="rounded border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-900">
-                    <div><b>Chat ini belum dioper.</b> Oper dulu sebelum membalas — supaya setiap chat punya penanggung jawab.</div>
+                    <div><b>Chat ini milik AI (belum dioper).</b> Oper dulu sebelum membalas — supaya setiap chat punya penanggung jawab.</div>
                     <div class="mt-2 flex flex-wrap items-center gap-2">
                         <form method="POST" action="{{ route('crm.inbox.oper', $terpilih->id) }}">
                             @csrf

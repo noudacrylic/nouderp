@@ -550,7 +550,7 @@ class InboxTriaseTest extends TestCase
             // Yang dijaga keberadaan PINTASANNYA, bukan bunyi kalimatnya —
             // kolom kiri sempit, jadi teksnya memang diringkas.
             ->assertSee('pemilik=belum', false)
-            ->assertSee('Belum dioper');
+            ->assertSee('Milik AI');
     }
 
     /** Tautan langsung ke thread milik orang lain tetap boleh dibuka. */
