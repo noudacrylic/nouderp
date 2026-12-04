@@ -301,8 +301,21 @@
         rekam = r;
         perbaruiStatus();
     }
+    // Aba-aba ditunda (4 Des, uji A07): saat scan, kamera langsung merekam tapi suara "Mulai" baru
+    // berbunyi setelah JEDA_MULAI_MS → petugas masih menahan resi di depan kamera, awal video jelas.
+    // Saat selesai, kamera tetap merekam EKOR_MS lagi (paket + resi tertempel) baru "Selesai".
+    const JEDA_MULAI_MS = 2500, EKOR_MS = 3000;
+    function tutupNanti(lalu) {
+        if (!rekam) { lalu(); return; }
+        const r = rekam;
+        if (r.ekor) return;
+        r.ekor = true;
+        r.timerEkor = setTimeout(() => { if (rekam === r) hentikanRekam(); lalu(); }, EKOR_MS);
+        perbaruiStatus();
+    }
     function hentikanRekam() {
         if (!rekam) return;
+        clearTimeout(rekam.timerEkor);
         try { rekam.recorder.state !== 'inactive' && rekam.recorder.stop(); } catch (e) { clearInterval(rekam.timer); }
         rekam = null;
         perbaruiStatus();
@@ -363,14 +376,18 @@
     function perbaruiStatus() {
         const s = $('status');
         if (!streamKamera) { s.className = ''; s.innerHTML = 'Tekan “Nyalakan kamera”<small>Lalu pilih meja &amp; petugas</small>'; return; }
-        if (rekam) {
+        if (rekam && rekam.ekor) {
+            s.className = 'rekam';
+            s.innerHTML = '■ MENUTUP VIDEO…<small>Tahan paket di depan kamera sampai terdengar “Selesai”</small>';
+        } else if (rekam) {
             const d = Math.floor((Date.now() - rekam.mulai) / 1000);
             s.className = 'rekam';
             const fps = d > 0 ? Math.round(rekam.bingkai() / d) : 0;
             const kodek = (rekam.mime.match(/codecs=([\w.]+)/) || [, rekam.mime.split('/')[1]])[1];
             s.innerHTML = '● MEREKAM ' + Math.floor(d / 60) + ':' + String(d % 60).padStart(2, '0')
                 + ' <span style="font-size:12px;font-weight:400">' + esc(kodek) + ' · ' + fps + ' fps</span>'
-                + '<small>' + esc(berjalan ? (berjalan.so + (berjalan.resi ? ' · ' + berjalan.resi : '')) : '') + ' — scan resi yang sama lagi bila selesai</small>';
+                + '<small>' + (Date.now() - rekam.mulai < JEDA_MULAI_MS ? 'Tahan resi di depan kamera…'
+                    : esc(berjalan ? (berjalan.so + (berjalan.resi ? ' · ' + berjalan.resi : '')) : '') + ' — scan resi yang sama lagi bila selesai') + '</small>';
         } else {
             s.className = 'siap';
             s.innerHTML = 'SIAP — scan resi<small>' + esc(!meja() ? 'Pilih meja dulu' : (!$('petugas').value ? 'Pilih petugas dulu' : 'Meja ' + meja())) + '</small>';
@@ -395,7 +412,7 @@
             $('k-instruksi').textContent = b.instruksi || '—';
         }
         // Sinkron dengan server (mis. paket dimulai/ditutup dari laptop di meja yang sama).
-        if (rekam && (!b || b.id !== rekam.id)) hentikanRekam();
+        if (rekam && !rekam.ekor && (!b || b.id !== rekam.id)) hentikanRekam();
         if (b && !rekam && streamKamera && !sudahDirekam.has(b.id) && !b.video_potong) mulaiRekam(b.id);
         perbaruiStatus();
     }
@@ -430,13 +447,13 @@
             const j = await kirim(URL_SCAN, Object.assign({karyawan_id: parseInt(petugas, 10)}, data));
             let tombol = '';
             if (j.tingkat === 'ok') {
-                tampilPesan(j.pesan, 'ok'); bunyi('ok');
-                const n = j.berjalan ? (j.berjalan.barang || []).length : 0;
-                bicara('Mulai. ' + (n ? n + ' jenis barang.' : ''));
                 if (j.berjalan) mulaiRekam(j.berjalan.id);
+                tampilPesan(j.pesan, 'ok');
+                const n = j.berjalan ? (j.berjalan.barang || []).length : 0;
+                setTimeout(() => { bunyi('ok'); bicara('Mulai. ' + (n ? n + ' jenis barang.' : '')); }, rekam ? JEDA_MULAI_MS : 0);
             } else if (j.tingkat === 'selesai') {
-                hentikanRekam();
-                tampilPesan(j.pesan, 'ok'); bunyi('selesai'); bicara('Selesai.');
+                tampilPesan(j.pesan, 'ok');
+                tutupNanti(() => { bunyi('selesai'); bicara('Selesai.'); });
             } else if (j.tingkat === 'konfirmasi') {
                 tunda = {kode: data.kode, so_id: j.so_id, sampai: Date.now() + 30000};
                 tombol = '<button type="button" data-ulang="' + j.so_id + '" class="hijau">Tetap packing</button><button type="button" data-tutup="1">Batal</button>';
@@ -554,7 +571,7 @@
         else { tunda = null; tampilPesan(null); }
     });
     $('btn-selesai').addEventListener('click', async () => {
-        try { const j = await kirim(URL_SELESAI, {}); hentikanRekam(); tampilPesan(j.pesan, 'ok'); bunyi('selesai'); tampil(j); }
+        try { const j = await kirim(URL_SELESAI, {}); tampilPesan(j.pesan, 'ok'); tutupNanti(() => { bunyi('selesai'); bicara('Selesai.'); }); tampil(j); }
         catch (e) { tampilPesan(e.message, 'gagal'); }
     });
     $('btn-salah').addEventListener('click', async () => {
