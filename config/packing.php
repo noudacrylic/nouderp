@@ -15,4 +15,7 @@ return [
     // Masa simpan video (hari sejak dipacking). Lewat itu dibuang tiap malam, KECUALI pesanannya
     // punya retur (bukti banding/klaim) — itu disimpan terus.
     'simpan_hari' => (int) env('PACKING_VIDEO_SIMPAN_HARI', 60),
+
+    // Alarm Telegram NAS putus (packing:pantau-nas tiap 5 menit, jam kerja): diulang tiap N menit.
+    'alarm_ulang_menit' => (int) env('PACKING_ALARM_ULANG_MENIT', 120),
 ];

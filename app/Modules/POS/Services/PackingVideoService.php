@@ -2,7 +2,13 @@
 
 namespace App\Modules\POS\Services;
 
+use App\Modules\Notifications\Services\TelegramNotifier;
 use App\Modules\POS\Models\PackingCatatan;
+use App\Modules\SDM\Models\NationalHoliday;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
@@ -125,6 +131,60 @@ class PackingVideoService
             });
 
         return $n;
+    }
+
+    public const KUNCI_PUTUS = 'packing.nas.putus_sejak';
+
+    /**
+     * Alarm Telegram "NAS packing putus" (3 Des 2026: server reboot saat NAS belum siap → mount
+     * gagal permanen, video baru tak bisa masuk dan tak ada yang tahu). Dijalankan tiap 5 menit.
+     * Putus di jam kerja → kabar sekali, diulang tiap `alarm_ulang_menit`; pulih → kabar sekali.
+     * Di luar jam kerja tidak berbunyi (tak ada yang packing), tapi kabar pulih tetap dikirim.
+     *
+     * @return string 'aman' | 'putus' | 'dikabari' | 'pulih'
+     */
+    public function pantau(?CarbonInterface $kini = null): string
+    {
+        $kini ??= now();
+        if (!config('galeri.wajib_mount')) return 'aman';   // dev/lokal: folder biasa, tak perlu dipantau
+
+        $sejak = Cache::get(self::KUNCI_PUTUS);
+        if ($this->tersambung()) {
+            if (!$sejak) return 'aman';
+            Cache::forget(self::KUNCI_PUTUS);
+            Cache::forget(self::KUNCI_PUTUS . '.dikabari');
+            $this->kabari('✅ <b>NAS video packing tersambung lagi.</b> Video dari HP kamera kembali masuk ke NAS.');
+
+            return 'pulih';
+        }
+
+        if (!$sejak) Cache::forever(self::KUNCI_PUTUS, $kini->toIso8601String());
+        if (!$this->jamKerja($kini)) return 'putus';
+
+        $terakhir = Cache::get(self::KUNCI_PUTUS . '.dikabari');
+        $ulang = max(15, (int) config('packing.alarm_ulang_menit', 120));
+        if ($terakhir && Carbon::parse($terakhir)->diffInMinutes($kini) < $ulang) return 'putus';
+
+        Cache::forever(self::KUNCI_PUTUS . '.dikabari', $kini->toIso8601String());
+        $this->kabari('🚨 <b>NAS video packing PUTUS</b> sejak ' . Carbon::parse($sejak ?? $kini)->translatedFormat('j M H:i')
+            . ".\nVideo dari HP kamera tertahan di HP dan tidak masuk NAS. Cek NAS 192.168.1.30 nyala, lalu di server:\n"
+            . '<code>sudo systemctl restart mnt-nas-packing.automount</code>');
+
+        return 'dikabari';
+    }
+
+    private function jamKerja(CarbonInterface $t): bool
+    {
+        if ($t->isSunday() || NationalHoliday::isLibur($t->toDateString())) return false;
+
+        return $t->hour >= (int) config('crm.store_open_hour', 8) && $t->hour < (int) config('crm.store_close_hour', 16);
+    }
+
+    private function kabari(string $pesan): void
+    {
+        if (app(TelegramNotifier::class)->notifyApprovers($pesan) === 0) {
+            Log::warning('[Packing] alarm NAS tidak terkirim ke Telegram', ['pesan' => strip_tags($pesan)]);
+        }
     }
 
     private function mimeBersih(?string $mime): string

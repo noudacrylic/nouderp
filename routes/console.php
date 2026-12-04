@@ -34,6 +34,12 @@ Artisan::command('packing:sapu-video', function () {
 })->purpose('Buang video packing yang lewat masa simpan');
 Schedule::command('packing:sapu-video')->dailyAt('03:45')->name('packing-sapu-video')->withoutOverlapping();
 
+// Alarm Telegram bila mount NAS video packing putus (jam kerja; sekali per episode + ulang tiap 2 jam).
+Artisan::command('packing:pantau-nas', function () {
+    $this->info(app(\App\Modules\POS\Services\PackingVideoService::class)->pantau());
+})->purpose('Kabari owner via Telegram bila NAS video packing tidak tersambung');
+Schedule::command('packing:pantau-nas')->everyFiveMinutes()->name('packing-pantau-nas')->withoutOverlapping(10);
+
 // Bank kata kunci SEO. Riset AI (±1–3 menit/jenis) tak boleh di request web: tombol di halaman
 // hanya menandai riset_diminta_at, penjadwal tiap menit mengerjakan satu jenis.
 Artisan::command('seo:riset-kata-kunci {jenis? : id atau nama jenis} {--antrean : kerjakan satu jenis yang diminta dari halaman}', function () {

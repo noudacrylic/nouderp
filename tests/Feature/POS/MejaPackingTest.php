@@ -181,6 +181,29 @@ class MejaPackingTest extends TestCase
         \Illuminate\Support\Facades\File::deleteDirectory($root);
     }
 
+    /** 3 Des: server reboot, mount NAS packing gagal permanen tanpa ada yang tahu. */
+    public function test_alarm_telegram_nas_packing_putus_dan_pulih(): void
+    {
+        config(['galeri.wajib_mount' => true, 'crm.store_open_hour' => 8, 'crm.store_close_hour' => 16]);
+        $pesan = [];
+        $this->mock(\App\Modules\Notifications\Services\TelegramNotifier::class)
+            ->shouldReceive('notifyApprovers')->andReturnUsing(function ($t) use (&$pesan) { $pesan[] = $t; return 1; });
+        $svc = \Mockery::mock(\App\Modules\POS\Services\PackingVideoService::class)->makePartial();
+        $svc->shouldReceive('tersambung')->andReturn(false, false, false, false, true, true);
+
+        $this->assertSame('putus', $svc->pantau(Carbon::parse('2026-12-06 10:00')));      // Minggu: diam
+        $this->assertSame('dikabari', $svc->pantau(Carbon::parse('2026-12-07 09:00')));
+        $this->assertSame('putus', $svc->pantau(Carbon::parse('2026-12-07 09:05')));      // tidak diulang tiap 5 menit
+        $this->assertSame('dikabari', $svc->pantau(Carbon::parse('2026-12-07 11:01')));   // pengingat setelah 2 jam
+        $this->assertSame('pulih', $svc->pantau(Carbon::parse('2026-12-07 11:06')));
+        $this->assertSame('aman', $svc->pantau(Carbon::parse('2026-12-07 11:11')));
+
+        $this->assertCount(3, $pesan);
+        $this->assertStringContainsString('PUTUS', $pesan[0]);
+        $this->assertStringContainsString('6 Des', $pesan[0]);   // sejak pertama terdeteksi, bukan sejak dikabari
+        $this->assertStringContainsString('tersambung lagi', $pesan[2]);
+    }
+
     public function test_video_lewat_masa_simpan_dibuang_kecuali_pesanan_beretur(): void
     {
         $root = sys_get_temp_dir() . '/packing-sapu-' . uniqid();
