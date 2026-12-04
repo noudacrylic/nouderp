@@ -207,7 +207,8 @@ class AgenTools
             . (($link = $this->linkShopee($p['sku'])) ? ' | link Shopee ' . $link : ''), $hasil);
 
         return ['content' => ($this->cocokSebagian ? self::CATATAN_SEBAGIAN . "\n" : '')
-            . "Hasil cek stok, urut dari yang paling cocok dengan kata pembeli (sebutkan apa adanya; SKU hanya untukmu, jangan disebut ke pembeli):\n" . implode("\n", $baris)];
+            . "Hasil cek stok, urut dari yang paling cocok dengan kata pembeli (sebutkan apa adanya; SKU hanya untukmu, jangan disebut ke pembeli):\n" . implode("\n", $baris)
+            . $this->barisUkuranAda()];
     }
 
     /**
@@ -217,9 +218,38 @@ class AgenTools
      */
     private function cariBarangShopee(string $kata): array
     {
+        $hasil = $this->cariBarangShopeeSekali($kata);
+
+        // Kata tanya ikut terbawa ("mahar sliding ukuran besar", 3 Des 2026: hasil kosong → AI
+        // mengira tak ada ukuran lain): ulangi tanpa kata umum yang bukan nama barang.
+        if (! $hasil) {
+            $ringkas = implode(' ', array_filter(preg_split('/\s+/u', trim($kata)),
+                fn ($w) => ! in_array(mb_strtolower($w), self::KATA_UMUM, true)));
+            if ($ringkas !== '' && $ringkas !== trim($kata)) {
+                $hasil = $this->cariBarangShopeeSekali($ringkas);
+            }
+        }
+
+        return $hasil;
+    }
+
+    /** Kata yang bukan nama barang — dibuang bila pencarian utuh tak menemukan apa pun. */
+    private const KATA_UMUM = ['ukuran', 'size', 'besar', 'kecil', 'lebih', 'lain', 'lainnya', 'yang', 'ada',
+        'gak', 'ga', 'nggak', 'tidak', 'kak', 'ka', 'apa', 'berapa', 'ready', 'stok', 'harga', 'varian', 'model',
+        'am', 'ks', 'bc', 'th', 'tb', 'af', 'kn', 'ts', 'rp'];
+
+    /** Ukuran berbeda (dari SKU) di hasil cari terakhir — "ada ukuran lain?" dijawab dari sini. */
+    private array $ukuranAda = [];
+
+    private function cariBarangShopeeSekali(string $kata): array
+    {
         $this->cocokSebagian = false;
+        $this->ukuranAda = [];
         $hasil = $this->pencarian->untukAgen($kata, self::BATAS_CARI_SHOPEE);
         if ($hasil) {
+            // Daftar terpotong 40 baris: ukurannya dihitung dari pencarian yang tak dibatasi ketat.
+            $this->catatUkuran(count($hasil) >= self::BATAS_CARI_SHOPEE ? $this->pencarian->untukAgen($kata, 400) : $hasil);
+
             return $this->urutkanMenurutKata($hasil, $kata);
         }
 
@@ -229,6 +259,7 @@ class AgenTools
                 $perSku[$p['sku'] ?: $p['nama']] = $p;
             }
         }
+        $this->catatUkuran(array_values($perSku));
         $hasil = array_slice($this->urutkanMenurutKata(array_values($perSku), $kata), 0, self::BATAS_CARI_SHOPEE);
 
         // Ukuran pembeli baru cocok setelah P×L dibalik (30x40 → 40x30): tetap konfirmasi dengan link
@@ -266,6 +297,28 @@ class AgenTools
         usort($berskor, fn ($a, $b) => [$b[0], $a[1]] <=> [$a[0], $b[1]]);
 
         return array_column($berskor, 2);
+    }
+
+    private function catatUkuran(array $hasil): void
+    {
+        $ukuran = [];
+        foreach ($hasil as $p) {
+            if (preg_match('/(\d+x\d+(?:x\d+)?)/i', (string) $p['sku'], $m)) {
+                $ukuran[strtolower($m[1])] = true;
+            }
+        }
+        $ukuran = array_keys($ukuran);
+        natsort($ukuran);
+        $this->ukuranAda = count($ukuran) > 1 ? array_values($ukuran) : [];
+    }
+
+    /** Baris ringkasan ukuran untuk hasil cek_stok (kosong bila hanya satu ukuran). */
+    private function barisUkuranAda(): string
+    {
+        return $this->ukuranAda
+            ? "\nUkuran yang tersedia (lengkap, walau daftar di atas terpotong): " . implode(', ', $this->ukuranAda)
+                . '. Ditanya "ada ukuran lain/lebih besar?" → sebutkan dari sini dulu (tulis sebagai P x L x T cm, bukan SKU); custom hanya bila tak ada yang cocok.'
+            : '';
     }
 
     /** Hasil cari terakhir hanya cocok sebagian kata (ukuran terbalik ditoleransi) — wajib dikonfirmasi ke pembeli. */
@@ -513,7 +566,8 @@ class AgenTools
         }, $hasil);
 
         return ['content' => ($this->cocokSebagian ? self::CATATAN_SEBAGIAN . "\n" : '')
-            . "Hasil cek stok, urut dari yang paling cocok dengan kata pembeli (sebutkan apa adanya, jangan dibulatkan; SKU hanya untukmu):\n" . implode("\n", $baris)];
+            . "Hasil cek stok, urut dari yang paling cocok dengan kata pembeli (sebutkan apa adanya, jangan dibulatkan; SKU hanya untukmu):\n" . implode("\n", $baris)
+            . $this->barisUkuranAda()];
     }
 
     /* ------------------------------------------------------------ cek ongkir (WA) */

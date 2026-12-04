@@ -886,6 +886,10 @@ class SaranAiTest extends TestCase
         $this->assertStringContainsString('apakah produk yang dimaksud yang ini kak?', $sebagian);
 
         $this->assertStringContainsString('Tidak ada barang', $alat->jalankan('cek_stok', ['kata_kunci' => 'box 50x40 gantungan'], null)['content']);
+
+        // 4 Des 2026: kata tanya ikut di kata kunci → diulang tanpa kata umum; semua ukuran diringkas.
+        $lain = $alat->jalankan('cek_stok', ['kata_kunci' => 'mahar akrilik ukuran lebih besar AM'], null)['content'];
+        $this->assertStringContainsString('Ukuran yang tersedia (lengkap, walau daftar di atas terpotong): 30x20x6, 40x30x6', $lain);
     }
 
     /** Varian paling cocok dengan kata pembeli di atas; label web salah ketik ditolong nama ERP. */
