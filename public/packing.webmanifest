@@ -5,7 +5,7 @@
     "id": "/erp/pos/fulfillment/meja-packing/kamera",
     "start_url": "/erp/pos/fulfillment/meja-packing/kamera",
     "scope": "/erp/pos/fulfillment/meja-packing/",
-    "display": "fullscreen",
+    "display": "standalone",
     "orientation": "landscape",
     "background_color": "#111827",
     "theme_color": "#111827",
