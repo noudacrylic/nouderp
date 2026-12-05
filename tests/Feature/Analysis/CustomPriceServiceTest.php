@@ -32,12 +32,12 @@ class CustomPriceServiceTest extends TestCase
 
     /**
      * Waktu dasar kotak uji (rumus 25 Nov 2026):
-     *  CNC   = keliling 5900 mm ÷ 25 mm/dtk + 30 mnt/lembar × 3000 cm² ÷ luas lembar
+     *  CNC   = keliling 5900 mm ÷ 24 mm/dtk + 30 mnt/lembar × 3000 cm² ÷ luas lembar
      *  rakit = 6 komponen × 15 dtk + 210 cm lem × 2,2 dtk + 2 engsel × 60 dtk = 672
      */
     private function cncDasar(): float
     {
-        return 5900 / 25 + 1800 * 3000 / self::LUAS_LEMBAR;
+        return 5900 / 24 + 1800 * 3000 / self::LUAS_LEMBAR;
     }
 
     public const RAKIT_DASAR = 672.0;
@@ -104,7 +104,7 @@ class CustomPriceServiceTest extends TestCase
         // keliling: 1000 + 1800 + 1400 + 700 + 1000 mm
         $this->assertEqualsWithDelta(5900, $geo['cut_mm'], 0.001);
 
-        // 2 mm → 25 mm/dtk (dibaca dari nama) + persiapan per lembar dibagi luas
+        // 2 mm → 24 mm/dtk (dibaca dari nama) + persiapan per lembar dibagi luas
         $this->assertEqualsWithDelta($this->cncDasar(), $geo['cnc_base_sec'], 0.001);
         // Komponen dilem: alas, 4 dinding, 1 sekat (tutup tidak) = 6
         $this->assertEqualsWithDelta(6, $geo['komponen'], 0.001);
@@ -178,8 +178,8 @@ class CustomPriceServiceTest extends TestCase
         $alas = collect($geo['panels'])->firstWhere('bagian', 'Alas');
         $this->assertSame($hitam, $alas['material_id']);
 
-        // Alas (1000 mm) dipotong 10 mm/dtk, sisanya 25 mm/dtk.
-        $this->assertEqualsWithDelta(1000 / 10 + 4900 / 25 + 1800 * 3000 / self::LUAS_LEMBAR, $geo['cnc_base_sec'], 0.001);
+        // Alas (1000 mm) dipotong 10 mm/dtk, sisanya 24 mm/dtk.
+        $this->assertEqualsWithDelta(1000 / 10 + 4900 / 24 + 1800 * 3000 / self::LUAS_LEMBAR, $geo['cnc_base_sec'], 0.001);
     }
 
     public function test_tutup_geser_memakai_rail_sepanjang_p(): void
@@ -315,7 +315,7 @@ class CustomPriceServiceTest extends TestCase
         $this->assertEqualsWithDelta(9, $geo['komponen'], 0.001);
         // keliling potong 140 + 184 + 144 + 329,6 + 140 = 937,6 cm
         $this->assertEqualsWithDelta(9376, $geo['cut_mm'], 0.001);
-        $this->assertEqualsWithDelta(9376 / 25 + 1800 * 3432 / self::LUAS_LEMBAR, $geo['cnc_base_sec'], 0.001);
+        $this->assertEqualsWithDelta(9376 / 24 + 1800 * 3432 / self::LUAS_LEMBAR, $geo['cnc_base_sec'], 0.001);
         $this->assertEqualsWithDelta(9 * 15 + 324 * 2.2, $geo['asm_base_sec'], 0.001);
 
         $tutup = collect($geo['panels'])->firstWhere('bagian', 'Tutup');

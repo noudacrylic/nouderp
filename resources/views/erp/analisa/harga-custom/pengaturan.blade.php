@@ -92,7 +92,7 @@
                 <div class="text-sm font-bold text-slate-700">Bahan lembaran</div>
                 <div class="text-[11px] text-slate-500">
                     Daftar &amp; ukuran lembar dari Pengaturan Produksi &rsaquo; Bahan Baku. Harga = harga beli terakhir.
-                    Tebal kosong = dibaca dari nama; kecepatan kosong = bawaan tebal (1,5mm 30 · 2mm 25 · 3mm 18 · 5mm 10 mm/dtk).
+                    Tebal kosong = dibaca dari nama; kecepatan kosong = bawaan tebal (1,5mm 30 · 2mm 24 · 3mm 18 · 5mm 10 mm/dtk).
                 </div>
             </div>
             <div class="overflow-x-auto">

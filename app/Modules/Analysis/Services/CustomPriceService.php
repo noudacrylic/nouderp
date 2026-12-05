@@ -30,7 +30,7 @@ use Illuminate\Support\Facades\DB;
  *   Semua harga dibulatkan KE ATAS berakhiran 900 (pola harga toko).
  *
  * Rumus waktu disepakati pemilik 25 Nov 2026 dari timer Mahar ready + Tempat Obat:
- *   detik CNC   = Σ keliling panel ÷ kecepatan potong bahannya (2 mm = 25 mm/dtk)
+ *   detik CNC   = Σ keliling panel ÷ kecepatan potong bahannya (2 mm = 24 mm/dtk)
  *               + persiapan & ambil komponen per lembar × (luas panel ÷ luas lembar)
  *   detik rakit = 15 dtk × komponen dilem + 2,2 dtk × cm lem + 60 dtk × aksesoris
  *               + (13,5 dtk × tekukan + 1,35 dtk × cm garis tekuk) × faktor tebal
@@ -38,8 +38,9 @@ use Illuminate\Support\Facades\DB;
  *   (6 OP Dudukan Tab Alan 3 mm, 3 tekukan × 19 cm: nyata ±5,6 mnt vs rumus 2 mm ±2,0 mnt) —
  *   3 mm lebih lama dipanaskan, lebih berat ditekuk, lebih lama ditunggu dingin. Di antara
  *   2–3 mm bertahap lurus; di atas 3 mm diteruskan lurus (tebakan, diberi peringatan).
- * Angka ini "perkiraan sementara": sejak 25 Nov ERP membaca kapan mesin benar-benar memotong,
- * jadi kecepatan & persiapan nanti bisa diukur langsung. Faktor sampel (halaman Faktor Waktu)
+ * Kecepatan 2 mm diukur 5 Des 2026 dari sinyal mesin (detik mesin benar-benar memotong) di 8 OP
+ * Mahar: Mesin 3 ±25 mm/dtk, Mesin 2 ±17,6 (dugaan pemilik: tabung CO2 Mesin 2 melemah). Harga
+ * dihitung dari mesin sehat → 24 mm/dtk. Persiapan per lembar sengaja tetap (keputusan pemilik). Faktor sampel (halaman Faktor Waktu)
  * tetap bisa menggeser tingkatnya; tanpa sampel faktornya 1.
  *
  * Tarif per slot-jam dan kapasitas per hari diambil dari Kuota Produksi — angka yang SAMA yang
@@ -98,10 +99,10 @@ class CustomPriceService
     public const DEFAULT_SHEET_AREA = 122 * 244;
 
     /**
-     * Kecepatan potong (mm/detik) per tebal — kolom "Cut" di sheet FC spreadsheet pemilik.
-     * Dipakai kalau bahan belum diisi kecepatannya sendiri di Pengaturan.
+     * Kecepatan potong (mm/detik) per tebal — kolom "Cut" di sheet FC spreadsheet pemilik; 2 mm
+     * diganti 24 dari sinyal mesin (5 Des 2026). Dipakai kalau bahan belum diisi kecepatannya sendiri di Pengaturan.
      */
-    public const DEFAULT_SPEEDS = [1.5 => 30, 2 => 25, 3 => 18, 5 => 10, 10 => 5];
+    public const DEFAULT_SPEEDS = [1.5 => 30, 2 => 24, 3 => 18, 5 => 10, 10 => 5];
 
     /** Kecepatan kalau tebalnya pun tidak diketahui — pakai yang lambat (3 mm), aman. */
     public const FALLBACK_SPEED = 18;
