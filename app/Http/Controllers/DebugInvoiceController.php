@@ -413,7 +413,7 @@ class DebugInvoiceController extends Controller
     {
         if ($deliveryMethod === 'ambil_toko') {
             return ['gross' => 0, 'disc_type' => 'nominal', 'disc_value' => 0, 'net' => 0, 'courier_code' => null, 'service_code' => null, 'service_name' => null,
-                    'pkg_length' => null, 'pkg_width' => null, 'pkg_height' => null];
+                    'provider' => null, 'pkg_length' => null, 'pkg_width' => null, 'pkg_height' => null];
         }
         $gross    = clean_number($request->shipping_gross ?? $request->shipping_cost ?? 0);
         $discType = in_array($request->shipping_discount_type, ['nominal', 'percent'], true) ? $request->shipping_discount_type : 'nominal';
@@ -429,6 +429,10 @@ class DebugInvoiceController extends Controller
             'courier_code' => ($request->shipping_courier_code ?: null),
             'service_code' => ($request->shipping_service_code ?: null),
             'service_name' => ($request->shipping_service_name ?: null),
+            // Agregator pemilik tarif (kosong = kurir manual). Dulu tak disimpan, sehingga
+            // surat jalan dari faktur manual tak bisa dibooking ke Jubelio.
+            'provider'     => ($request->shipping_courier_code && $request->shipping_service_code)
+                ? ($request->shipping_provider ?: null) : null,
             'pkg_length'   => $dim($request->package_length),
             'pkg_width'    => $dim($request->package_width),
             'pkg_height'   => $dim($request->package_height),
@@ -497,6 +501,7 @@ class DebugInvoiceController extends Controller
             'shipping_discount_value' => $ship['disc_value'],
             'shipping_courier_code'   => $ship['courier_code'],
             'shipping_service_code'   => $ship['service_code'],
+            'shipping_provider'       => $ship['provider'],
             'package_length'          => $ship['pkg_length'],
             'package_width'           => $ship['pkg_width'],
             'package_height'          => $ship['pkg_height'],
@@ -735,6 +740,7 @@ class DebugInvoiceController extends Controller
             'shipping_discount_value' => $ship['disc_value'],
             'shipping_courier_code'   => $ship['courier_code'],
             'shipping_service_code'   => $ship['service_code'],
+            'shipping_provider'       => $ship['provider'],
             'package_length'          => $ship['pkg_length'],
             'package_width'           => $ship['pkg_width'],
             'package_height'          => $ship['pkg_height'],

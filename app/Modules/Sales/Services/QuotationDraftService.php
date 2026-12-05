@@ -176,6 +176,9 @@ class QuotationDraftService
             'shipping_courier_code'   => $dto['shipping_courier_code'] ?? null,
             'shipping_service_code'   => $dto['shipping_service_code'] ?? null,
             'shipping_service_name'   => $dto['courier_name'] ?? null,
+            // Tarif agregator sah hanya bila provider + kode kurir + kode layanan lengkap.
+            'shipping_provider'       => (!empty($dto['shipping_provider']) && !empty($dto['shipping_courier_code']) && !empty($dto['shipping_service_code']))
+                ? $dto['shipping_provider'] : null,
             'grand_total'             => round($dpp + $ongkirNet),
         ];
     }

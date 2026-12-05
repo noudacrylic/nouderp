@@ -130,7 +130,16 @@
                 <input type="text" id="shipping_gross_input" name="shipping_gross"
                     value="{{ number_format((float)$sgGross, 0, ',', '.') }}"
                     class="form-control w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-right">
-                <p id="ship_courier_picked" class="text-[11px] text-gray-400 mt-1">{{ $scCode ? strtoupper($scCode).' · '.$scName : '' }}</p>
+                @php
+                    // Bedakan jelas tarif agregator vs kurir manual: keduanya bisa bernama "J&T Cargo",
+                    // tapi hanya yang ber-provider yang bisa dibooking dari surat jalan.
+                    $provNames = ['jubelio_shipment' => 'Jubelio', 'biteship' => 'Biteship', 'kiriminaja' => 'KiriminAja'];
+                    $pickedManual = $scCode && !$scProv;
+                    $pickedText = !$scCode ? '' : ($scProv
+                        ? $scName.' · via '.($provNames[$scProv] ?? $scProv)
+                        : $scName.' · ongkir manual (tidak dibooking otomatis)');
+                @endphp
+                <p id="ship_courier_picked" class="text-[11px] mt-1 {{ $pickedManual ? 'text-amber-600 font-semibold' : 'text-gray-400' }}">{{ $pickedText }}</p>
             </div>
             <div>
                 <label class="block text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-1">Diskon Ongkir</label>
@@ -255,6 +264,19 @@
      */
     function numDec(v){ const n = parseFloat(String(v ?? '').trim()); return isFinite(n) ? n : 0; }
     function fmt(n){ return (typeof formatIDR === 'function') ? formatIDR(n) : Math.round(n).toLocaleString('id-ID'); }
+    const PROVIDER_NAMES = {jubelio_shipment: 'Jubelio', biteship: 'Biteship', kiriminaja: 'KiriminAja'};
+    /** Label kurir terpilih: tarif agregator "· via Jubelio", kurir manual diberi tanda kuning. */
+    function setPickedLabel(code, name, provider){
+        const el = $id('ship_courier_picked');
+        if (!el) return;
+        const manual = !!code && !provider;
+        el.textContent = !code ? '' : (provider
+            ? (name || '') + ' · via ' + (PROVIDER_NAMES[provider] || provider)
+            : (name || '') + ' · ongkir manual (tidak dibooking otomatis)');
+        el.classList.toggle('text-amber-600', manual);
+        el.classList.toggle('font-semibold', manual);
+        el.classList.toggle('text-gray-400', !manual);
+    }
     function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 
     // ---- state alamat customer terpilih ----
@@ -325,9 +347,12 @@
         if (d.discount_value != null) $id('ship_disc_value').value = fmt(num(d.discount_value));
         if (d.courier_code != null) $id('shipping_courier_code').value = d.courier_code;
         if (d.service_code != null) $id('shipping_service_code').value = d.service_code;
+        // Provider WAJIB ikut disetel: tanpa ini tarif Jubelio dari Penawaran/SO kehilangan
+        // agregatornya (atau provider lama tertinggal pada kurir manual).
+        if ('provider' in d && $id('shipping_provider')) $id('shipping_provider').value = d.provider || '';
         if (d.service_name != null) {
             $id('shipping_service_name').value = d.service_name;
-            $id('ship_courier_picked').textContent = d.courier_code ? (String(d.courier_code).toUpperCase() + ' · ' + (d.service_name||'')) : '';
+            setPickedLabel(d.courier_code, d.service_name, $id('shipping_provider')?.value || '');
         }
         if (d.package_length != null && $id('pkg_length'))  $id('pkg_length').value  = numDec(d.package_length) > 0 ? d.package_length : '';
         if (d.package_width  != null && $id('pkg_width'))   $id('pkg_width').value   = numDec(d.package_width)  > 0 ? d.package_width  : '';
@@ -644,7 +669,7 @@
         $id('shipping_service_code').value = row.dataset.service || '';
         $id('shipping_service_name').value = row.dataset.name || '';
         if ($id('shipping_provider')) $id('shipping_provider').value = row.dataset.provider || '';
-        $id('ship_courier_picked').textContent = (row.dataset.code||'').toUpperCase() + ' · ' + (row.dataset.name||'');
+        setPickedLabel(row.dataset.code, row.dataset.name, row.dataset.provider || '');
         $id('ongkir_results').classList.add('hidden');
         clearManualHighlight();
         computeNet();
@@ -659,7 +684,7 @@
         $id('shipping_service_code').value = '';
         $id('shipping_service_name').value = chip.dataset.name || '';
         if ($id('shipping_provider')) $id('shipping_provider').value = '';   // kurir manual: tak ada agregator
-        $id('ship_courier_picked').textContent = (chip.dataset.name||'') + ' · ongkir manual';
+        setPickedLabel(chip.dataset.code || 'manual', chip.dataset.name, '');
         $id('ongkir_results').classList.add('hidden');
         clearManualHighlight();
         chip.classList.add('bg-blue-100','border-blue-400','text-blue-700');

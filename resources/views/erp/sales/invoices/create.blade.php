@@ -260,6 +260,7 @@
                             courier_code: data.shipping_courier_code || '',
                             service_code: data.shipping_service_code || '',
                             service_name: data.shipping_service_name || '',
+                            provider: data.shipping_provider || '',
                             package_length: data.package_length || '',
                             package_width: data.package_width || '',
                             package_height: data.package_height || '',

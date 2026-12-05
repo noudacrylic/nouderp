@@ -1459,6 +1459,7 @@ class SalesOrderController extends Controller
             'shipping_courier_code' => $so->shipping_courier_code,
             'shipping_service_code' => $so->shipping_service_code,
             'shipping_service_name' => $so->shipping_service_name,
+            'shipping_provider' => $so->shipping_provider,
             'package_length' => $so->package_length,
             'package_width'  => $so->package_width,
             'package_height' => $so->package_height,

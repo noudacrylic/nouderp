@@ -310,6 +310,9 @@ class QuotationController extends Controller
             'shipping_courier_code'   => $pickup ? null : ($request->shipping_courier_code ?: null),
             'shipping_service_code'   => $pickup ? null : ($request->shipping_service_code ?: null),
             'shipping_service_name'   => $pickup ? null : ($request->shipping_service_name ?: null),
+            // Agregator hanya sah bila kurir & layanannya lengkap (kurir manual: kosong).
+            'shipping_provider'       => ($pickup || !$request->shipping_courier_code || !$request->shipping_service_code)
+                ? null : ($request->shipping_provider ?: null),
             'package_length'          => $dim($request->package_length),
             'package_width'           => $dim($request->package_width),
             'package_height'          => $dim($request->package_height),
@@ -413,6 +416,7 @@ class QuotationController extends Controller
             'shipping_courier_code'   => $quotation->shipping_courier_code,
             'shipping_service_code'   => $quotation->shipping_service_code,
             'shipping_service_name'   => $quotation->shipping_service_name,
+            'shipping_provider'       => $quotation->shipping_provider,
             'package_length'          => $quotation->package_length,
             'package_width'           => $quotation->package_width,
             'package_height'          => $quotation->package_height,

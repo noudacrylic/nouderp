@@ -287,4 +287,44 @@ class PenawaranDariChatTest extends TestCase
             ->assertOk()
             ->assertDontSee('<body class="pratinjau">', false);
     }
+    /**
+     * Tarif Jubelio yang dipilih di Penawaran harus tetap bertanda Jubelio
+     * sampai jadi SO. Dulu kolom provider tidak ada di penawaran, sehingga SO
+     * hasil konversi tampak seperti kurir manual dan surat jalannya tidak bisa
+     * dibooking (kasus SO/2026/11/00036).
+     */
+    public function test_provider_jubelio_tersimpan_dan_ikut_ke_so(): void
+    {
+        $this->kirim($this->percakapan(), $this->muatan([
+            'shipping_gross'        => 324000,
+            'courier_name'          => 'J&T CARGO J&T Cargo',
+            'shipping_courier_code' => '30',
+            'shipping_service_code' => '3083',
+            'shipping_provider'     => 'jubelio_shipment',
+        ]))->assertOk();
+
+        $q = SalesQuotation::sole();
+        $this->assertSame('jubelio_shipment', $q->shipping_provider);
+
+        $this->actingAs($this->admin())
+            ->post(route('sales.quotations.convert', $q->id))
+            ->assertRedirect();
+
+        $so = SalesOrder::where('quotation_id', $q->id)->sole();
+        $this->assertSame('jubelio_shipment', $so->shipping_provider);
+        $this->assertSame('3083', $so->shipping_service_code);
+    }
+
+    /** Provider tanpa kode layanan bukan tarif agregator — jangan disimpan setengah. */
+    public function test_provider_tanpa_kode_layanan_dibuang(): void
+    {
+        $this->kirim($this->percakapan(), $this->muatan([
+            'shipping_gross'        => 50000,
+            'courier_name'          => 'J&T Cargo',
+            'shipping_courier_code' => 'jt_cargo',
+            'shipping_provider'     => 'jubelio_shipment',
+        ]))->assertOk();
+
+        $this->assertNull(SalesQuotation::sole()->shipping_provider);
+    }
 }
