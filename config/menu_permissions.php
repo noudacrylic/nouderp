@@ -248,6 +248,7 @@ return [
                     ['label' => 'Ringkasan',            'url' => '/erp/sdm/penilaian',            'route_patterns' => ['sdm.penilaian.index']],
                     ['label' => 'Assembling',           'url' => '/erp/sdm/penilaian/assembling', 'route_patterns' => ['sdm.penilaian.assembling']],
                     ['label' => 'Operator CNC',         'url' => '/erp/sdm/penilaian/cnc',        'route_patterns' => ['sdm.penilaian.cnc']],
+                    ['label' => 'Packing',              'url' => '/erp/sdm/penilaian/packing',    'route_patterns' => ['sdm.penilaian.packing*']],
                     ['label' => 'Pengaturan & Analisa', 'url' => '/erp/sdm/penilaian/pengaturan', 'route_patterns' => ['sdm.penilaian.pengaturan*']],
                 ],
             ],

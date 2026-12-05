@@ -119,6 +119,7 @@ class MejaPackingService
             return PackingCatatan::create([
                 'sales_order_id' => $so->id, 'sales_delivery_id' => $temu['delivery']?->id,
                 'kode' => mb_substr($kode !== '' ? $kode : $so->order_number, 0, 100), 'resi' => $temu['resi'],
+                'jenis_paket' => JenisPaketService::dariPesanan($so),
                 'meja' => $meja, 'karyawan_id' => $karyawanId, 'user_id' => $userId,
                 'status' => 'berjalan', 'mulai_at' => now(), 'ulang' => $ulang,
             ]);

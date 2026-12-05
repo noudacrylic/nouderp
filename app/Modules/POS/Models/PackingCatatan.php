@@ -12,7 +12,7 @@ class PackingCatatan extends Model
     protected $table = 'packing_catatan';
 
     protected $fillable = [
-        'sales_order_id', 'sales_delivery_id', 'kode', 'resi', 'meja', 'karyawan_id', 'user_id',
+        'sales_order_id', 'sales_delivery_id', 'kode', 'resi', 'jenis_paket', 'meja', 'karyawan_id', 'user_id',
         'status', 'mulai_at', 'selesai_at', 'cara_selesai', 'ulang',
         'video_path', 'video_mime', 'video_potong', 'video_bytes', 'video_status',
     ];

@@ -596,8 +596,8 @@
     setInterval(muat, 5000);
     muat();
 
-    // PWA "Kamera Packing": SW ERP yang sudah ada (tanpa cache) supaya bisa dipasang di layar utama.
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/erp/sw.js', {scope: '/erp/'}).catch(() => {});
+    // PWA "Kamera Packing": SW sendiri ber-handler fetch (syarat Chrome Android menawarkan "Instal aplikasi").
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/packing-sw.js', {scope: '/erp/pos/fulfillment/meja-packing/'}).catch(() => {});
 })();
 </script>
 </body>

@@ -242,4 +242,84 @@ class MejaPackingTest extends TestCase
         $this->actingAs($this->user)->get(route('pos.fulfillment.meja-packing'))->assertOk()
             ->assertSee('Meja Packing')->assertSee('Fahmi')->assertSee('Danang');
     }
+
+    public function test_jenis_paket_dari_sku_dan_pesanan_campuran_pakai_yang_terberat(): void
+    {
+        $J = \App\Modules\POS\Services\JenisPaketService::class;
+        $this->assertSame('buble', $J::dariBaris('AS-JE-3010-KI-STD', 'Akrilik Sign'));
+        $this->assertSame('buble', $J::dariBaris('KOIN-PUAS', 'Koin'));
+        $this->assertSame('buble_kardus', $J::dariBaris('TBKD-13-1', 'Tempat Brosur KD'));
+        $this->assertSame('buble_kardus', $J::dariBaris('TB-13-T1P', 'Tempat Brosur'));
+        $this->assertSame('custom', $J::dariBaris('TB-13-T1-M5', 'Tempat Brosur'));
+        $this->assertSame('buble_kardus', $J::dariBaris('FF-2R', 'Frame Foto'));
+        $this->assertSame('kardus', $J::dariBaris('AM-30x30x6', 'Frame Mahar'));
+        $this->assertSame('kayu', $J::dariBaris('AM-30x30x6-GPK', 'Frame Mahar Packing Kayu'));
+        $this->assertSame('kayu', $J::dariBaris('KS-K3-M2-PK', 'Kotak Saran Packing Kayu'));
+        $this->assertSame('kayu', $J::dariBaris('623825528', 'Jasa Packing Kayu'));
+        $this->assertSame('custom', $J::dariBaris('CS2', 'Produk Custom 2'));
+        $this->assertNull($J::dariBaris('SRV00001', 'Jasa Perbaikan'));
+
+        $so = $this->so('SO-CAMPUR');
+        $ks = Product::create(['sku' => 'KS-K1-M3', 'name' => 'Kotak Saran', 'sale_type' => 'ready', 'base_unit' => 'pcs',
+            'base_price' => 1, 'is_active' => true, 'is_sellable' => true]);
+        $koin = Product::create(['sku' => 'KOIN-1', 'name' => 'Koin', 'sale_type' => 'ready', 'base_unit' => 'pcs',
+            'base_price' => 1, 'is_active' => true, 'is_sellable' => true]);
+        DB::table('sales_order_items')->where('sales_order_id', $so->id)->delete();
+        foreach ([$koin->id, $ks->id] as $pid) {
+            SalesOrderItem::create(['sales_order_id' => $so->id, 'product_id' => $pid, 'qty' => 1, 'conversion_to_base' => 1,
+                'unit_price' => 1, 'net_unit_price' => 1, 'line_subtotal' => 1, 'line_discount' => 0, 'line_total' => 1]);
+        }
+        $this->assertSame('kardus', $J::dariPesanan($so->fresh()));
+    }
+
+    public function test_penilaian_packing_pelanggaran_salah_packing_dan_kecepatan(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $periode = DB::table('sdm_periode_penggajian')->insertGetId(['code' => 'P-2612', 'bulan' => 12, 'tahun' => 2026, 'label' => 'Des',
+            'start_date' => '2026-12-01', 'end_date' => '2026-12-31', 'created_at' => now(), 'updated_at' => now()]);
+        // 8 Des: Fahmi & Danang masuk; 9 Des: hanya Danang.
+        foreach ([['2026-12-08', $this->fahmi], ['2026-12-08', $this->danang], ['2026-12-09', $this->danang]] as [$tgl, $k]) {
+            DB::table('sdm_attendance')->insert(['periode_id' => $periode, 'karyawan_id' => $k, 'tanggal' => $tgl, 'on_work1' => '07:10:00',
+                'created_at' => now(), 'updated_at' => now()]);
+        }
+
+        // SO-A di-scan Fahmi 6 menit (scan kedua), lalu diretur karena kesalahan packing.
+        $a = $this->so('SO-A', resi: 'JXA');
+        Carbon::setTestNow('2026-12-08 08:00:00');
+        $this->scan(['kode' => 'JXA'])->assertOk();
+        Carbon::setTestNow('2026-12-08 08:06:00');
+        $this->scan(['kode' => 'JXA'])->assertOk();
+        $this->assertSame('custom', PackingCatatan::first()->jenis_paket);   // TP-01 = awalan lain → kardus custom
+
+        // Terkirim tanpa scan: SO-B (8 Des → Fahmi & Danang), SO-C (9 Des → Danang). SO-D ambil di toko: bukan pelanggaran.
+        // Sebelum "mulai berlaku" (SO-E, 5 Des) tidak dihitung.
+        foreach (['B' => '2026-12-08', 'C' => '2026-12-09', 'D' => '2026-12-09', 'E' => '2026-12-05'] as $h => $tgl) {
+            $so = $this->so("SO-$h");
+            SalesDelivery::create(['delivery_number' => "DO-$h", 'sales_order_id' => $so->id, 'warehouse_id' => $this->gudang,
+                'delivery_date' => $tgl, 'status' => 'posted', 'delivery_method' => $h === 'D' ? 'ambil_toko' : 'kurir']);
+        }
+        Carbon::setTestNow('2026-12-10 09:00:00');
+
+        $this->actingAs($this->user)->post(route('sdm.penilaian.packing.simpan'), ['mulai' => '2026-12-07', 'standar' => ['custom' => '5']])->assertRedirect();
+
+        $retur = \App\Modules\Sales\Models\SalesReturn::create(['return_number' => 'RT-9', 'sales_order_id' => $a->id, 'customer_id' => $this->pelanggan,
+            'return_date' => '2026-12-09', 'status' => 'draft']);
+        $this->actingAs($this->user)->post(route('sales.returns.penyebab', $retur->id), ['penyebab' => 'packing', 'penyebab_catatan' => 'sudut tanpa buble'])
+            ->assertRedirect();
+        $this->assertSame('packing', $retur->fresh()->penyebab);
+
+        $d = app(\App\Modules\POS\Services\PenilaianPackingService::class)->bulan(Carbon::parse('2026-12-01'));
+        $orang = $d['petugas']->keyBy('nama');
+        $this->assertSame(['paket' => 1, 'pelanggaran' => 1, 'salah' => 1, 'pencatatan' => 50.0],
+            collect($orang['Fahmi'])->only(['paket', 'pelanggaran', 'salah', 'pencatatan'])->all());
+        $this->assertSame(0.83, $orang['Fahmi']['kecepatan']);   // standar 5 mnt ÷ 6 mnt
+        $this->assertSame(['paket' => 0, 'pelanggaran' => 2, 'salah' => 0], collect($orang['Danang'])->only(['paket', 'pelanggaran', 'salah'])->all());
+        $this->assertSame(['paket' => 1, 'pelanggaran' => 2, 'salah' => 1, 'pencatatan' => 33.3], $d['tim']);
+
+        $this->actingAs($this->user)->get(route('sdm.penilaian.packing', ['bulan' => '2026-12']))->assertOk()
+            ->assertSee('SO-B')->assertSee('SO-C')->assertDontSee('SO-D')->assertDontSee('SO-E')->assertSee('sudut tanpa buble');
+        $this->actingAs($this->user)->get(route('sdm.penilaian.index', ['bulan' => '2026-12']))->assertOk()
+            ->assertSee('1 paket · 1 tanpa scan · 1 salah packing');
+        $this->actingAs($this->user)->get(route('sales.returns.show', $retur->id))->assertOk()->assertSee('Penyebab Retur');
+    }
 }

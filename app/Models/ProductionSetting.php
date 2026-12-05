@@ -18,6 +18,7 @@ class ProductionSetting extends Model
         'merk_akrilik',
         'merk_akrilik_wajib',
         'penilaian_param',
+        'penilaian_packing',
     ];
 
     protected $casts = [
@@ -29,6 +30,7 @@ class ProductionSetting extends Model
         'merk_akrilik'       => 'array',
         'merk_akrilik_wajib' => 'boolean',
         'penilaian_param'    => 'array',
+        'penilaian_packing'  => 'array',
     ];
 
     /** Mode testing aktif → start/lanjut task tidak butuh scan sidik jari. */

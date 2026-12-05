@@ -37,6 +37,9 @@ class SalesReturn extends Model
         // yang boleh diubah admin. Blok HPP tak pernah disimpan — selalu dari kondisi barang.
         'appeal_result',
         'return_case',
+        // Penyebab retur (5 Des 2026) — 'packing' mengurangi nilai petugas Packing. Boleh diisi kapan saja.
+        'penyebab',
+        'penyebab_catatan',
         'journal_reversal',
         'journal_settlement',
         'reversed_amount',
@@ -68,6 +71,15 @@ class SalesReturn extends Model
             // Jasa Kirim" atas barang retur yang datang patah). Nilai dibalik = refund − kompensasi.
             'K8' => 'Banding menang — pembeli direfund, kita diganti kompensasi',
         ],
+    ];
+
+    /** Penyebab retur. 'packing' = kemasan kurang aman / salah isi / kurang isi → nilai petugas Packing. */
+    public const PENYEBAB = [
+        'packing'  => 'Kesalahan packing (kemasan kurang aman, salah/kurang isi)',
+        'produksi' => 'Cacat produksi',
+        'kurir'    => 'Rusak/hilang di kurir (packing sudah benar)',
+        'pembeli'  => 'Dari pembeli (berubah pikiran, salah pesan)',
+        'lainnya'  => 'Lainnya',
     ];
 
     /** Hasil banding yang tersirat dari kasus — dipakai SalesReturnService::jurnalBawaan. */

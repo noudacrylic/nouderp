@@ -470,6 +470,8 @@ Route::prefix('erp/sdm')->name('sdm.')->group(function () {
     Route::get ('penilaian', [\App\Modules\SDM\Controllers\PenilaianKaryawanController::class, 'index'])->name('penilaian.index');
     Route::get ('penilaian/assembling', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'rapor'])->name('penilaian.assembling');
     Route::get ('penilaian/cnc', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'cnc'])->name('penilaian.cnc');
+    Route::get ('penilaian/packing', [\App\Modules\SDM\Controllers\PenilaianKaryawanController::class, 'packing'])->name('penilaian.packing');
+    Route::post('penilaian/packing', [\App\Modules\SDM\Controllers\PenilaianKaryawanController::class, 'simpanPacking'])->name('penilaian.packing.simpan');
     Route::get ('penilaian/pengaturan', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'penilaian'])->name('penilaian.pengaturan');
     Route::post('penilaian/pengaturan', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'simpanParam'])->name('penilaian.pengaturan.simpan');
     Route::post('karyawan/{id}/archive', [\App\Modules\SDM\Controllers\KaryawanController::class, 'archive'])->name('karyawan.archive');
@@ -1172,6 +1174,7 @@ Route::prefix('erp/sales')->name('sales.')->group(function () {
     Route::post('/returns/{id}/pindah-faktur', [\App\Modules\Sales\Controllers\SalesReturnController::class, 'pindahKeFaktur'])->name('returns.pindah-faktur');
     Route::post('/returns/{id}/void', [\App\Modules\Sales\Controllers\SalesReturnController::class, 'void'])->name('returns.void');
     Route::post('/returns/{id}/batal', [\App\Modules\Sales\Controllers\SalesReturnController::class, 'batal'])->name('returns.batal');
+    Route::post('/returns/{id}/penyebab', [\App\Modules\Sales\Controllers\SalesReturnController::class, 'simpanPenyebab'])->whereNumber('id')->name('returns.penyebab');
     Route::get('/returns/{id}/print', [\App\Modules\Sales\Controllers\SalesReturnController::class, 'print'])->name('returns.print');
     Route::get('/ajax/returns/invoices', [\App\Modules\Sales\Controllers\SalesReturnController::class, 'getInvoices'])->name('ajax.returns.invoices');
     Route::get('/ajax/returns/orders', [\App\Modules\Sales\Controllers\SalesReturnController::class, 'getSalesOrders'])->name('ajax.returns.orders');
@@ -1832,6 +1835,12 @@ Route::prefix('erp/analisa')->name('analisa.')->group(function () {
 // Tidak lewat EnsureMenuAccess (hanya cek path erp/*). Auth + karyawan via middleware 'karyawan'.
 // Alamat pendek layar HP kamera packing (erp.noudakrilik.com/packing). Login & izin tetap dicek di tujuan.
 Route::redirect('/packing', '/erp/pos/fulfillment/meja-packing/kamera')->name('packing.pendek');
+// Service worker PWA Kamera Packing (publik, scope halaman meja-packing). Lihat resources/pwa/packing-sw.js.
+Route::get('/packing-sw.js', fn () => response(file_get_contents(resource_path('pwa/packing-sw.js')), 200, [
+    'Content-Type'           => 'application/javascript; charset=utf-8',
+    'Service-Worker-Allowed' => '/erp/pos/fulfillment/meja-packing/',
+    'Cache-Control'          => 'no-cache, must-revalidate',
+]))->name('packing.sw');
 
 /*
  | PWA CRM (`/cs`) — aplikasi chat CS di HP.

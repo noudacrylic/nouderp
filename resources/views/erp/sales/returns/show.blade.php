@@ -111,6 +111,22 @@
                         Dananya tetap milik kita (diganti marketplace / banding menang), jadi omzet tetap diakui.
                     </div>
                     @endif
+                    {{-- Penyebab retur: "Kesalahan packing" mengurangi nilai petugas Packing. Bisa diubah kapan saja. --}}
+                    <form method="POST" action="{{ route('sales.returns.penyebab', $return->id) }}" class="col-span-3 flex flex-wrap items-end gap-2">
+                        @csrf
+                        <div>
+                            <div class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Penyebab Retur</div>
+                            <select name="penyebab" class="border border-gray-200 rounded-lg px-2 py-1.5 text-sm {{ $return->penyebab === 'packing' ? 'text-red-700 font-bold' : '' }}">
+                                <option value="">— belum diisi —</option>
+                                @foreach(\App\Modules\Sales\Models\SalesReturn::PENYEBAB as $k => $label)
+                                    <option value="{{ $k }}" @selected($return->penyebab === $k)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <input type="text" name="penyebab_catatan" value="{{ $return->penyebab_catatan }}" maxlength="255"
+                            placeholder="Keterangan (mis. sudut tidak diberi buble, kurang 1 pcs)" class="flex-1 min-w-[220px] border border-gray-200 rounded-lg px-2 py-1.5 text-sm">
+                        <button class="px-3 py-1.5 rounded-lg border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50">Simpan</button>
+                    </form>
                     @if($return->notes)
                     <div class="col-span-3">
                         <div class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Catatan Penanganan</div>

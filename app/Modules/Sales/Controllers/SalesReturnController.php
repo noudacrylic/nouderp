@@ -600,6 +600,22 @@ class SalesReturnController extends Controller
         return $sn ? (\App\Modules\Marketplace\Shopee\Models\ShopeeReturn::kirimBalikPerPesanan([$sn])[$sn] ?? []) : [];
     }
 
+    /**
+     * Penyebab retur (5 Des 2026) — boleh diisi/diubah kapan saja, terpisah dari jurnal.
+     * "packing" mengurangi nilai petugas Packing (PenilaianPackingService).
+     */
+    public function simpanPenyebab(Request $request, $id)
+    {
+        $return = SalesReturn::findOrFail($id);
+        $data = $request->validate([
+            'penyebab'         => 'nullable|in:' . implode(',', array_keys(SalesReturn::PENYEBAB)),
+            'penyebab_catatan' => 'nullable|string|max:255',
+        ]);
+        $return->update(['penyebab' => $data['penyebab'] ?? null, 'penyebab_catatan' => $data['penyebab_catatan'] ?? null]);
+
+        return back()->with('success', 'Penyebab retur disimpan.');
+    }
+
     public function show($id)
     {
         $return = SalesReturn::with([
