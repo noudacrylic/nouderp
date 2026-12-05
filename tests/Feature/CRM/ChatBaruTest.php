@@ -30,9 +30,12 @@ class ChatBaruTest extends TestCase
         app(ChatManager::class)->fake()->reset();
     }
 
+    private ?User $adminTes = null;
+
+    /** Satu super admin per tes — sekaligus pemilik chat: membalas wajib chat milik sendiri (5 Des 2026). */
     private function admin(): User
     {
-        return User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        return $this->adminTes ??= User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
     }
 
     /**
@@ -97,7 +100,7 @@ class ChatBaruTest extends TestCase
         $percakapan = CrmConversation::findOrCreateFor('628557774446');
         $percakapan->forceFill(['window_expires_at' => now()->subDays(3),
             // Sudah dioper: chat belum dioper tak bisa dibalas (CRM Tahap 1).
-            'owner_user_id' => User::factory()->create(['role' => 'admin', 'is_active' => true])->id])->save();
+            'owner_user_id' => $this->admin()->id])->save();
 
         $this->actingAs($this->admin())
             ->post(route('crm.template.mulai'), [

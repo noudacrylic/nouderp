@@ -242,17 +242,41 @@ class OpenCloseTest extends TestCase
             ->assertDontSee('placeholder="Tulis balasan…"', false);
     }
 
-    public function test_super_admin_boleh_membalas_chat_siapa_pun(): void
+    /**
+     * Super admin pun wajib mengambil chat milik orang lain sebelum membalas
+     * (keputusan owner 5 Des 2026: "biar disiplin" — setiap balasan punya
+     * penanggung jawab). Sesudah diambil, balasannya lolos.
+     */
+    public function test_super_admin_wajib_ambil_chat_milik_orang_lain_dulu(): void
+    {
+        $munif = $this->user();
+        $bos   = $this->user('super_admin');
+        $p = $this->chat(attrs: ['owner_user_id' => $munif->id]);
+
+        $this->actingAs($bos)
+            ->post(route('crm.inbox.balas', $p->id), ['teks' => 'halo'])
+            ->assertSessionHas('error');
+        $this->assertSame(0, $p->messages()->count());
+
+        $this->actingAs($bos)->post(route('crm.inbox.oper', $p->id), ['owner_user_id' => $bos->id]);
+
+        $this->actingAs($bos)
+            ->post(route('crm.inbox.balas', $p->id), ['teks' => 'halo'])
+            ->assertSessionHas('success');
+        $this->assertSame($bos->id, $p->fresh()->owner_user_id);
+    }
+
+    /** Membuka chat milik orang lain: kotak Ambil/Oper tampil, sama seperti chat milik AI. */
+    public function test_layar_chat_milik_orang_lain_menawarkan_tombol_ambil(): void
     {
         $munif = $this->user();
         $p = $this->chat(attrs: ['owner_user_id' => $munif->id]);
 
         $this->actingAs($this->user('super_admin'))
-            ->post(route('crm.inbox.balas', $p->id), ['teks' => 'halo'])
-            ->assertSessionHas('success');
-
-        // Pemiliknya tidak berpindah hanya karena super admin ikut menjawab.
-        $this->assertSame($munif->id, $p->fresh()->owner_user_id);
+            ->get(route('crm.inbox.show', $p->id))
+            ->assertOk()
+            ->assertSee('Chat ini dipegang ' . $munif->name . '.')
+            ->assertSee('Ambil chat ini');
     }
 
     /* --------------------------------------------------------------- tombol */

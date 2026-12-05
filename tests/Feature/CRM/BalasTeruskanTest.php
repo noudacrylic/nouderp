@@ -38,9 +38,12 @@ class BalasTeruskanTest extends TestCase
         Storage::fake('local');
     }
 
+    private ?User $adminTes = null;
+
+    /** Satu super admin per tes — sekaligus pemilik chat: membalas wajib chat milik sendiri (5 Des 2026). */
     private function admin(): User
     {
-        return User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        return $this->adminTes ??= User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
     }
 
     private function percakapan(string $nomor = '628998844666', bool $terbuka = true): CrmConversation
@@ -52,7 +55,7 @@ class BalasTeruskanTest extends TestCase
             'last_message_at'   => now(),
             'queue_state'       => CrmConversation::QUEUE_KITA,
             // Sudah dioper: chat belum dioper tak bisa dibalas (CRM Tahap 1).
-            'owner_user_id'     => User::factory()->create(['role' => 'admin', 'is_active' => true])->id,
+            'owner_user_id'     => $this->admin()->id,
         ])->save();
 
         return $p;

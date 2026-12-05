@@ -469,16 +469,23 @@
                     @endif
                 </form>
             @endif
-            @if(! $terpilih->owner_user_id)
-                {{-- Belum dioper = belum boleh dibalas (disepakati 8 Okt 2026,
-                     "biar disiplin"). Jalan keluarnya diberikan DI SINI, satu
-                     ketukan: ambil sendiri, atau oper ke agen yang tepat. --}}
+            @if(! ($bolehBalas ?? true))
+                {{-- Bukan chat milik yang membuka = belum boleh dibalas. Berlaku
+                     untuk chat milik AI (disepakati 8 Okt 2026, "biar disiplin")
+                     DAN chat milik orang lain, super admin pun (keputusan owner
+                     5 Des 2026): mau membalas → ambil dulu, supaya jelas siapa
+                     penanggung jawabnya. Jalan keluarnya DI SINI, satu ketukan:
+                     ambil sendiri, atau oper ke agen yang tepat. --}}
                 @php
                     $agenOper = \App\Models\User::bisaChatCrm()->orderBy('name')->get(['id', 'name'])
-                        ->reject(fn ($u) => $u->id === auth()->id());
+                        ->reject(fn ($u) => $u->id === auth()->id() || $u->id === $terpilih->owner_user_id);
                 @endphp
                 <div class="rounded border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-900">
-                    <div><b>Chat ini milik AI (belum dioper).</b> Oper dulu sebelum membalas — supaya setiap chat punya penanggung jawab.</div>
+                    @if($terpilih->owner_user_id)
+                        <div><b>Chat ini dipegang {{ $terpilih->owner->name ?? 'agen lain' }}.</b> Ambil dulu kalau mau membalas — supaya setiap chat punya penanggung jawab.</div>
+                    @else
+                        <div><b>Chat ini milik AI (belum dioper).</b> Oper dulu sebelum membalas — supaya setiap chat punya penanggung jawab.</div>
+                    @endif
                     <div class="mt-2 flex flex-wrap items-center gap-2">
                         <form method="POST" action="{{ route('crm.inbox.oper', $terpilih->id) }}">
                             @csrf
@@ -505,24 +512,6 @@
                             </form>
                         @endif
                     </div>
-                </div>
-            @elseif(! ($bolehBalas ?? true))
-                {{-- Chat milik agen lain: boleh DIBACA (menu Semua dipakai
-                     mencari pelanggan lama), tapi tidak dibalas — dua orang
-                     menjawab satu pelanggan dengan jawaban berbeda lebih buruk
-                     daripada jawaban yang sedikit tertunda. --}}
-                <div class="rounded border border-gray-300 bg-gray-50 px-3 py-3 text-sm text-gray-700">
-                    Chat ini dipegang <b>{{ $terpilih->owner->name ?? 'agen lain' }}</b> — Anda hanya bisa membacanya.
-                    Minta dioper lewat chip pemilik di daftar kalau perlu membalas.
-                    {{-- Kartu Desain membuka chat milik Admin Layanan: anggota meja boleh mengambilnya. --}}
-                    @if(\App\Modules\Tasks\MejaKerja\Models\MejaKerjaPeran::where('user_id', auth()->id())->whereIn('peran', ['layanan', 'desain'])->exists())
-                        <form method="POST" action="{{ route('crm.inbox.oper', $terpilih->id) }}" class="mt-2">
-                            @csrf
-                            @if($modePwa)<input type="hidden" name="aplikasi" value="cs">@endif
-                            <input type="hidden" name="owner_user_id" value="{{ auth()->id() }}">
-                            <button class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium">Ambil chat ini</button>
-                        </form>
-                    @endif
                 </div>
             @elseif($terpilih->shopee() && ! $terbuka)
                 {{-- Toko Shopee belum/tak lagi terhubung. Kotak "jendela tertutup" di bawah TIDAK

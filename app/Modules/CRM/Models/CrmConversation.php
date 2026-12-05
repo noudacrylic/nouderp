@@ -514,9 +514,11 @@ class CrmConversation extends Model
      * 8 Okt 2026 "biar disiplin": setiap chat yang dijawab punya penanggung
      * jawab, dan label dasar agen (Tahap 2) ikut terpasang lewat oper.
      *
-     * Sesudah ada pemiliknya: pemilik itu sendiri dan super admin. Chat milik
-     * orang lain tetap bisa DIBACA — yang dicegah dua orang menjawab satu
-     * pelanggan dengan jawaban yang berbeda.
+     * Sesudah ada pemiliknya: HANYA pemilik itu sendiri — super admin pun
+     * (keputusan owner 5 Des 2026). Chat milik orang lain tetap bisa DIBACA,
+     * dan siapa pun boleh mengambilnya dengan satu ketukan "Ambil chat ini";
+     * yang dicegah dua orang menjawab satu pelanggan tanpa jelas siapa
+     * penanggung jawabnya.
      */
     public function bolehDibalasOleh(?User $pengguna): bool
     {
@@ -534,11 +536,11 @@ class CrmConversation extends Model
             return 'Chat ini milik AI (belum dioper). Oper dulu — ke diri sendiri atau agen lain — sebelum membalas.';
         }
 
-        if ($pengguna->isSuperAdmin() || (int) $this->owner_user_id === (int) $pengguna->id) {
+        if ((int) $this->owner_user_id === (int) $pengguna->id) {
             return null;
         }
 
-        return 'Chat ini dipegang ' . ($this->owner->name ?? 'agen lain') . '. Minta dioper dulu kalau perlu membalasnya.';
+        return 'Chat ini dipegang ' . ($this->owner->name ?? 'agen lain') . '. Ambil chat ini dulu sebelum membalas.';
     }
 
     /**

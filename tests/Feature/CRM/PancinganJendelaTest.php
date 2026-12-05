@@ -269,8 +269,8 @@ class PancinganJendelaTest extends TestCase
 
     public function test_tombol_pancingan_di_layar_chat_mencatat_pesannya_ke_thread(): void
     {
-        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $p     = $this->percakapan(30);
+        $admin = $p->owner;   // membalas wajib chat milik sendiri
 
         $this->actingAs($admin)
             ->post(route('crm.inbox.pancingan', $p))
@@ -294,8 +294,8 @@ class PancinganJendelaTest extends TestCase
      */
     public function test_tombol_pancingan_ikut_tercatat_di_barisnya(): void
     {
-        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $p     = $this->percakapan(30);
+        $admin = $p->owner;   // membalas wajib chat milik sendiri
 
         $this->actingAs($admin)->post(route('crm.inbox.pancingan', $p))->assertRedirect();
 
@@ -311,8 +311,8 @@ class PancinganJendelaTest extends TestCase
      */
     public function test_tombol_pancingan_tergambar_di_gelembung_thread(): void
     {
-        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $p     = $this->percakapan(30);
+        $admin = $p->owner;   // membalas wajib chat milik sendiri
 
         $this->actingAs($admin)->post(route('crm.inbox.pancingan', $p))->assertRedirect();
 
@@ -329,8 +329,8 @@ class PancinganJendelaTest extends TestCase
      */
     public function test_pesan_biasa_tidak_bertombol(): void
     {
-        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $p     = $this->percakapan(300);
+        $admin = $p->owner;   // membalas wajib chat milik sendiri
 
         $this->actingAs($admin)
             ->post(route('crm.inbox.balas', $p->id), ['teks' => 'Baik Kak, kami siapkan.'])
