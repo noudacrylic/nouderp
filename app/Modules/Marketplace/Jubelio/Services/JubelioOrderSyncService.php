@@ -14,10 +14,12 @@ use App\Modules\Marketplace\Jubelio\Models\JubelioOrderLink;
 use App\Modules\Marketplace\Jubelio\Models\JubelioSetting;
 use App\Modules\Marketplace\Jubelio\Models\JubelioSyncLog;
 use App\Modules\Notifications\Services\WebPushNotifier;
+use App\Modules\Sales\Models\MitraDropship;
 use App\Modules\Sales\Models\SalesOrder;
 use App\Modules\Sales\Models\SalesOrderItem;
 use App\Modules\Sales\Models\SalesReturn;
 use App\Modules\Sales\Services\CustomerPaymentService;
+use App\Modules\Sales\Services\MitraDropshipService;
 use App\Modules\Sales\Services\SalesDeliveryService;
 use App\Modules\Sales\Services\SalesInvoiceService;
 use App\Modules\Sales\Services\SalesOrderService;
@@ -69,6 +71,80 @@ class JubelioOrderSyncService
     private function setting(): JubelioSetting
     {
         return JubelioSetting::singleton();
+    }
+
+    private function mitraSvc(): MitraDropshipService
+    {
+        return app(MitraDropshipService::class);
+    }
+
+    /** SO ini milik customer mitra dropship (aktif)? */
+    private function soMilikMitra(int $salesOrderId): bool
+    {
+        $customerId = SalesOrder::whereKey($salesOrderId)->value('customer_id');
+
+        return $this->mitraSvc()->untukCustomer($customerId ? (int) $customerId : null) !== null;
+    }
+
+    /**
+     * Terbitkan faktur pesanan mitra dropship yang sudah SELESAI tapi belum berfaktur — mis.
+     * harga belinya baru diisi setelah pesanan selesai. Daftar "completed" tak menarik ulang
+     * pesanan yang sudah tercatat selesai, jadi coba ulangnya lewat sini, tanpa panggil API.
+     *
+     * @return int jumlah pesanan yang kini berfaktur
+     */
+    public function terbitkanFakturMitraTertunda(?int $customerId = null): int
+    {
+        $customerIds = MitraDropship::where('is_active', true)
+            ->when($customerId, fn ($q) => $q->where('customer_id', $customerId))
+            ->pluck('customer_id');
+        if ($customerIds->isEmpty()) {
+            return 0;
+        }
+
+        $links = JubelioOrderLink::query()
+            ->where('last_status', 'completed')
+            ->where('sj_created', true)
+            ->where('invoice_posted', false)
+            ->whereIn('sales_order_id', SalesOrder::whereIn('customer_id', $customerIds)
+                ->where('status', '!=', SalesOrderStatus::VOID->value)->select('id'))
+            ->get();
+
+        $n = 0;
+        foreach ($links as $link) {
+            try {
+                if ($this->tagihkanPesananMitra($link)) {
+                    $n++;
+                }
+            } catch (\Throwable $e) {
+                Log::error('Faktur mitra tertunda gagal', ['link' => $link->id, 'error' => $e->getMessage()]);
+            }
+        }
+
+        return $n;
+    }
+
+    /**
+     * Tagihkan satu pesanan mitra yang barangnya sudah keluar — dipakai coba ulang otomatis
+     * (pesanan selesai) dan tombol manual (pesanan yang tak akan pernah "selesai" tapi tetap
+     * tanggungan partner, mis. retur karena pembeli berubah pikiran).
+     *
+     * @return bool true bila pesanan kini berfaktur
+     */
+    public function tagihkanPesananMitra(JubelioOrderLink $link): bool
+    {
+        return DB::transaction(function () use ($link) {
+            $locked = JubelioOrderLink::where('id', $link->id)->lockForUpdate()->first();
+            if (!$locked || !$locked->sales_order_id || !$locked->sj_created || $locked->invoice_posted) {
+                return false;
+            }
+            if (!$this->soMilikMitra((int) $locked->sales_order_id)) {
+                return false;
+            }
+            $this->ensureInvoice([], $locked);
+
+            return (bool) $locked->invoice_posted;
+        });
     }
 
     /** syncOrderById, tapi sekali saja per run; panggilan ulang membaca link dari DB. */
@@ -182,6 +258,10 @@ class JubelioOrderSyncService
                 Log::error('Jubelio retry auto-faktur error', ['salesorder_id' => $jid, 'error' => $e->getMessage()]);
             }
         }
+
+        // Pass tambahan: pesanan mitra dropship yang selesai tapi fakturnya tertunda (harga
+        // beli baru diisi belakangan). Murni DB, tanpa API.
+        $this->terbitkanFakturMitraTertunda();
 
         return $stats;
     }
@@ -457,13 +537,16 @@ class JubelioOrderSyncService
         // Alasannya: pesanan marketplace yang berakhir retur / paket hilang tidak pernah
         // berstatus "selesai", sehingga fakturnya dulu tak pernah terbit — omzet tak diakui,
         // HPP & Persediaan tak pernah masuk buku besar, dan rekonsiliasi tak punya pasangan.
-        $needInv = $link->sales_order_id && $link->sj_created && !$link->invoice_posted;
+        // KECUALI pesanan mitra dropship: yang ditagih ke partner hanya pesanan SELESAI.
+        $mitraSo = $link->sales_order_id && $this->soMilikMitra((int) $link->sales_order_id);
+        $bolehFaktur = fn ($d) => !$mitraSo || $this->isCompleted($d);
+        $needInv = $link->sales_order_id && $link->sj_created && !$link->invoice_posted && $bolehFaktur($detail);
 
         // SETTLEMENT (lepas saldo ditahan + bebankan biaya admin) menunggu pesanan SELESAI,
         // karena di situlah potongan marketplace baru diketahui.
         $needC = $link->sales_order_id && $this->isCompleted($detail);
         if ($needB || $needInv || $needC) {
-            DB::transaction(function () use ($link, $detail, $shipOut) {
+            DB::transaction(function () use ($link, $detail, $shipOut, $bolehFaktur) {
                 $locked = JubelioOrderLink::where('id', $link->id)->lockForUpdate()->first();
                 if (!$locked) {
                     return;
@@ -472,8 +555,8 @@ class JubelioOrderSyncService
                 if ($shipOut($locked, $detail) && !$locked->sj_created) {
                     $this->ensureDelivery($locked);
                 }
-                // Barang sudah keluar → terbitkan fakturnya sekarang juga.
-                if ($locked->sales_order_id && $locked->sj_created && !$locked->invoice_posted) {
+                // Barang sudah keluar → terbitkan fakturnya sekarang juga (mitra: saat selesai).
+                if ($locked->sales_order_id && $locked->sj_created && !$locked->invoice_posted && $bolehFaktur($detail)) {
                     $this->ensureInvoice($detail, $locked);
                 }
 
@@ -1458,7 +1541,33 @@ class JubelioOrderSyncService
             return;
         }
 
-        DB::transaction(function () use ($detail, $link, $customerId, $warehouseId, $resolved, $store) {
+        // Toko MITRA DROPSHIP → pesanan ini penjualan Noud ke partner: harga baris = harga beli
+        // partner, bukan harga jual pembeli. Harga beli yang belum diisi dibiarkan 0 supaya
+        // produksi & pengiriman tak tertahan; fakturnya menunggu sampai harganya lengkap
+        // (MitraDropshipService::lengkapiHargaSo).
+        $mitra = $this->mitraSvc()->untukCustomer((int) $customerId);
+        if ($mitra) {
+            $tanggal = $this->orderDate($detail);
+            $kosong = [];
+            foreach ($resolved as $i => $r) {
+                $harga = $this->mitraSvc()->hargaBeli($mitra, (int) $r['product']->id, $tanggal) ?? 0.0;
+                if ($harga <= 0) {
+                    $kosong[] = $r['product']->sku;
+                }
+                $resolved[$i]['unit_price'] = $harga;
+                $resolved[$i]['line_total'] = round($harga * $r['qty'], 2);
+            }
+            if ($kosong) {
+                JubelioSyncLog::record(JubelioSyncLog::TYPE_ORDER, JubelioSyncLog::FAIL, 'Pesanan ' . ($detail['salesorder_no'] ?? $link->jubelio_salesorder_id), [
+                    'reference'             => $detail['salesorder_no'] ?? null,
+                    'jubelio_salesorder_id' => $link->jubelio_salesorder_id,
+                    'message'               => 'Harga beli mitra ' . $mitra->nama_toko . ' belum diisi: ' . implode(', ', $kosong)
+                        . '. Pesanan tetap diproses; faktur menunggu harga diisi.',
+                ]);
+            }
+        }
+
+        DB::transaction(function () use ($detail, $link, $customerId, $warehouseId, $resolved, $store, $mitra) {
             // Lock baris link + cek-ulang: webhook & cron bisa konkuren membuat SO untuk pesanan
             // yang sama → reservasi stok dobel. Lock memastikan hanya satu proses yang membuat.
             $locked = JubelioOrderLink::where('id', $link->id)->lockForUpdate()->first();
@@ -1480,7 +1589,14 @@ class JubelioOrderSyncService
 
             // Rekonsiliasi potongan marketplace (lihat resolveMarketplaceFee): bila Jubelio
             // tidak melaporkan potongan (mis. TikTok Tokopedia), pakai estimasi dari setting.
-            $fees           = $this->resolveMarketplaceFee($subtotal, $shipping, $grandTotal, $customerId);
+            // Mitra: ongkir & potongan marketplace urusan partner dengan marketplace-nya, bukan
+            // bagian tagihan Noud — SO cukup sebesar harga beli barangnya.
+            $fees           = $mitra
+                ? ['fee' => 0.0, 'expense' => 0.0]
+                : $this->resolveMarketplaceFee($subtotal, $shipping, $grandTotal, $customerId);
+            if ($mitra) {
+                $shipping = 0.0;
+            }
             $marketplaceFee = $fees['fee'];
             $expense        = $fees['expense'];
 
@@ -1660,6 +1776,11 @@ class JubelioOrderSyncService
         if (!$cashAccountId) {
             Log::info('Jubelio DP dilewati (tanpa akun hold marketplace)', ['so' => $so->id, 'customer' => $customerId]);
             $link->dp_posted = true; // tandai agar tidak dicoba ulang; invoice nanti pakai AR biasa
+            // Pesanan mitra dropship memang tanpa DP; produksi preorder yang biasanya dipicu
+            // posting DP (SalesAdvanceObserver) dipicu langsung di sini.
+            if ($this->mitraSvc()->untukCustomer($customerId)) {
+                $this->mitraSvc()->picuProduksi($so);
+            }
             return;
         }
 
@@ -1701,7 +1822,8 @@ class JubelioOrderSyncService
             // menekan "Proses Pesanan" hanya menghasilkan Surat Jalan dan fakturnya baru
             // muncul saat cron menyinkron pesanan itu lagi — omzet & HPP tertunda tanpa
             // alasan, dan operator melihat pesanan terproses tapi tak berfaktur.
-            if ($locked->sj_created && !$locked->invoice_posted) {
+            // Pesanan mitra dropship baru ditagih saat selesai — bukan saat diproses.
+            if ($locked->sj_created && !$locked->invoice_posted && !$this->soMilikMitra((int) $locked->sales_order_id)) {
                 $this->ensureInvoice([], $locked);
             }
 
@@ -1763,9 +1885,26 @@ class JubelioOrderSyncService
             return;
         }
 
+        // Mitra: baris yang harga belinya belum ada saat pesanan masuk dilengkapi dulu. Masih
+        // ada yang kosong → faktur ditunda (link tetap belum berfaktur, dicoba lagi oleh
+        // terbitkanFakturMitraTertunda) — faktur bernilai 0 akan menagih partner terlalu kecil.
+        $mitra = $this->mitraSvc()->untukCustomer((int) $so->customer_id);
+        if ($mitra) {
+            $kosong = $this->mitraSvc()->lengkapiHargaSo($so, $mitra);
+            if ($kosong) {
+                JubelioSyncLog::record(JubelioSyncLog::TYPE_ORDER, JubelioSyncLog::FAIL, 'Pesanan ' . ($link->jubelio_salesorder_no ?: $link->jubelio_salesorder_id), [
+                    'reference'             => $link->jubelio_salesorder_no,
+                    'jubelio_salesorder_id' => $link->jubelio_salesorder_id,
+                    'message'               => 'Faktur mitra ' . $mitra->nama_toko . ' ditunda — harga beli belum diisi: ' . implode(', ', $kosong) . '.',
+                ]);
+                return;
+            }
+            $so = $so->fresh('items');
+        }
+
         $invoice = $this->terbitkanFakturPengiriman(
             $so,
-            (float) ($detail['shipping_cost'] ?? $so->shipping_cost ?? 0)
+            $mitra ? 0.0 : (float) ($detail['shipping_cost'] ?? $so->shipping_cost ?? 0)
         );
 
         $link->invoice_posted = true;
@@ -1855,6 +1994,12 @@ class JubelioOrderSyncService
         $marketplaceFee = 0.0;
         $additionalFee  = (float) ($so->additional_fee ?? 0);
 
+        // Mitra dropship: faktur = harga beli partner saja, tanpa konvensi marketplace.
+        $mitra = $this->mitraSvc()->untukCustomer((int) $so->customer_id);
+        if ($mitra) {
+            $additionalFee = 0.0;
+        }
+
         $dto = new SalesInvoiceDTO(
             sales_order_id: $so->id,
             customer_id: $so->customer_id,
@@ -1867,7 +2012,9 @@ class JubelioOrderSyncService
             shipping_cost: $shipping,
             additional_fee: $additionalFee,
             advance_applied: 0, // dihitung otomatis oleh createDraft dari SalesAdvance
-            notes: 'Invoice otomatis Jubelio ' . $so->customer_po_number,
+            notes: $mitra
+                ? 'Faktur dropship ' . $mitra->nama_toko . ' — pesanan ' . $so->customer_po_number
+                : 'Invoice otomatis Jubelio ' . $so->customer_po_number,
             items: $items,
             marketplace_fee: $marketplaceFee,
         );
@@ -1877,7 +2024,10 @@ class JubelioOrderSyncService
         // Tandai KONVENSI BARU sebelum posting: grand_total kotor & fee menyusul saat
         // settlement. InvoicePostingService membaca penanda ini untuk melewatkan pemanggilan
         // marketplace engine, dan rekonsiliasi membacanya untuk menghitung nilai jual.
-        $invoice->forceFill(['fee_at_settlement' => true])->save();
+        // Faktur mitra bukan faktur marketplace: piutang biasa ke partner, tanpa settlement.
+        if (!$mitra) {
+            $invoice->forceFill(['fee_at_settlement' => true])->save();
+        }
 
         app(\App\Services\InvoicePostingService::class)->post($invoice);
 

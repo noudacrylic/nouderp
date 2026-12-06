@@ -1163,6 +1163,19 @@ Route::prefix('erp/sales')->name('sales.')->group(function () {
     Route::post('/kredit-pelanggan',            [\App\Modules\Sales\Controllers\CustomerCreditController::class, 'store'])->name('kredit.store');
     Route::post('/kredit-pelanggan/{id}/void',  [\App\Modules\Sales\Controllers\CustomerCreditController::class, 'void'])->whereNumber('id')->name('kredit.void');
 
+    // MITRA DROPSHIP — toko partner yang pesanannya diproduksi & dikirim Noud (lewat Jubelio),
+    // ditagih ke partner dengan harga beli saat pesanan selesai.
+    Route::get ('/mitra',                         [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'index'])->name('mitra.index');
+    Route::get ('/mitra/create',                  [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'create'])->name('mitra.create');
+    Route::post('/mitra',                         [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'store'])->name('mitra.store');
+    Route::get ('/mitra/{id}',                    [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'show'])->whereNumber('id')->name('mitra.show');
+    Route::get ('/mitra/{id}/edit',               [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'edit'])->whereNumber('id')->name('mitra.edit');
+    Route::put ('/mitra/{id}',                    [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'update'])->whereNumber('id')->name('mitra.update');
+    Route::get ('/mitra/{id}/harga',              [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'harga'])->whereNumber('id')->name('mitra.harga');
+    Route::post('/mitra/{id}/harga',              [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'simpanHarga'])->whereNumber('id')->name('mitra.harga.simpan');
+    Route::post('/mitra/{id}/tagihkan-tertunda',  [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'tagihkanTertunda'])->whereNumber('id')->name('mitra.tagihkan-tertunda');
+    Route::post('/mitra/{id}/tagihkan/{linkId}',  [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'tagihkan'])->whereNumber(['id', 'linkId'])->name('mitra.tagihkan');
+
     // RETUR UANG
     Route::get('/returns', [\App\Modules\Sales\Controllers\SalesReturnController::class, 'index'])->name('returns.index');
     Route::get('/returns/create', [\App\Modules\Sales\Controllers\SalesReturnController::class, 'create'])->name('returns.create');

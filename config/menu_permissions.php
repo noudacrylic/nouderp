@@ -95,6 +95,7 @@ return [
             'sales.payment'     => ['label' => 'Payment',     'url' => '/erp/sales/payment',        'route_patterns' => ['sales.payment.*', 'sales.payments.*', 'sales.midtrans.admin.*']],
             'sales.returns'     => ['label' => 'Retur',       'url' => '/erp/sales/returns',        'route_patterns' => ['sales.returns.*']],
             'sales.kredit'      => ['label' => 'Kredit Pelanggan', 'url' => '/erp/sales/kredit-pelanggan', 'route_patterns' => ['sales.kredit.*']],
+            'sales.mitra'       => ['label' => 'Mitra Dropship', 'url' => '/erp/sales/mitra',          'route_patterns' => ['sales.mitra.*'], 'role_gate' => ['super_admin', 'admin']],
             'sales.warranty'    => ['label' => 'Garansi',     'url' => '/erp/sales/warranty',       'route_patterns' => ['sales.warranty.*']],
             /*
              * Cek Ongkir pindah ke rail CRM (tab "Ongkir") — ongkir hampir selalu

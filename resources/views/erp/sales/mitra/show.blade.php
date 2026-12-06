@@ -1,0 +1,152 @@
+@extends('layouts.erp')
+
+@section('content')
+@php $rp = fn ($v) => 'Rp ' . number_format((float) $v, 0, ',', '.'); @endphp
+<div class="flex items-center justify-between mb-4">
+    <div>
+        <h1 class="text-lg font-semibold">{{ $mitra->nama_toko }}
+            <span class="ml-1 px-2 py-0.5 rounded text-xs align-middle {{ $mitra->is_active ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-500' }}">{{ $mitra->is_active ? 'Aktif' : 'Nonaktif' }}</span>
+        </h1>
+        <p class="text-xs text-gray-500 mt-0.5">
+            Pelanggan: {{ $mitra->customer->name ?? '—' }} · Setor tiap {{ \App\Modules\Sales\Models\MitraDropship::HARI[$mitra->hari_setor] ?? '—' }}
+        </p>
+    </div>
+    <div class="flex gap-2">
+        <a href="{{ route('sales.mitra.index') }}" class="text-sm text-gray-500 hover:underline self-center">← Daftar</a>
+        <a href="{{ route('sales.mitra.harga', $mitra->id) }}" class="border px-3 py-2 rounded text-sm">Harga beli ({{ $jumlahHarga }})</a>
+        <a href="{{ route('sales.mitra.edit', $mitra->id) }}" class="border px-3 py-2 rounded text-sm">Edit</a>
+    </div>
+</div>
+
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+    <div class="bg-white rounded shadow p-3">
+        <div class="text-xs text-gray-500">Pesanan berjalan (belum ditagih)</div>
+        <div class="text-lg font-semibold">{{ $ringkasan['berjalan_jumlah'] }} · {{ $rp($ringkasan['berjalan_nilai']) }}</div>
+    </div>
+    <div class="bg-white rounded shadow p-3">
+        <div class="text-xs text-gray-500">Tagihan belum disetor</div>
+        <div class="text-lg font-semibold">{{ $rp($ringkasan['piutang']) }}</div>
+    </div>
+    <div class="bg-white rounded shadow p-3">
+        <div class="text-xs text-gray-500">Sisa batas kredit</div>
+        <div class="text-lg font-semibold {{ ($ringkasan['sisa_kredit'] ?? 0) < 0 ? 'text-red-600' : '' }}">
+            {{ $ringkasan['sisa_kredit'] === null ? 'Tanpa batas' : $rp($ringkasan['sisa_kredit']) }}
+        </div>
+    </div>
+    <div class="bg-white rounded shadow p-3">
+        <div class="text-xs text-gray-500">Omzet ke mitra bulan ini</div>
+        <div class="text-lg font-semibold">{{ $rp($ringkasan['omzet_bulan_ini']) }}</div>
+    </div>
+</div>
+
+@if($toko->isEmpty())
+    <div class="bg-yellow-50 border border-yellow-200 text-yellow-800 rounded p-3 text-sm mb-4">
+        Belum ada toko Jubelio yang dipetakan ke pelanggan ini. Petakan toko partner di
+        <a href="{{ route('settings.jubelio.edit') }}" class="underline">Settings → Jubelio</a> supaya pesanannya masuk sebagai pesanan mitra.
+        Matikan juga <b>sinkron harga</b> toko partner di Jubelio supaya harga jual partner tidak tertimpa harga Noud.
+    </div>
+@else
+    <p class="text-xs text-gray-500 mb-4">Toko Jubelio terpetakan:
+        @foreach($toko as $t)<span class="inline-block bg-gray-100 rounded px-2 py-0.5 mr-1">{{ $t->store }}{{ $t->is_active ? '' : ' (nonaktif)' }}</span>@endforeach
+    </p>
+@endif
+
+<div class="grid md:grid-cols-2 gap-4">
+    <div class="bg-white rounded shadow">
+        <div class="flex items-center justify-between px-3 py-2 border-b">
+            <h2 class="font-semibold text-sm">Terkirim, belum ditagih</h2>
+            <form method="POST" action="{{ route('sales.mitra.tagihkan-tertunda', $mitra->id) }}">
+                @csrf
+                <button class="border px-2 py-1 rounded text-xs" title="Terbitkan faktur pesanan SELESAI yang masih tertunda (mis. harga beli baru diisi)">Tagihkan yang selesai</button>
+            </form>
+        </div>
+        <table class="w-full text-sm">
+            <thead class="bg-gray-50 text-gray-600">
+                <tr>
+                    <th class="px-3 py-2 text-left">Pesanan</th>
+                    <th class="px-3 py-2 text-left">Status</th>
+                    <th class="px-3 py-2 text-right">Nilai</th>
+                    <th class="px-3 py-2 text-right w-24"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($belumTagih as $l)
+                    <tr class="border-t">
+                        <td class="px-3 py-2">
+                            <div>{{ $l->jubelio_salesorder_no ?: $l->jubelio_salesorder_id }}</div>
+                            @if($l->salesOrder)
+                                <a href="{{ route('sales.orders.show', $l->sales_order_id) }}" class="text-xs text-blue-700 hover:underline">{{ $l->salesOrder->order_number }}</a>
+                            @endif
+                        </td>
+                        <td class="px-3 py-2 text-xs">{{ $l->last_status ?: '—' }}</td>
+                        <td class="px-3 py-2 text-right">{{ $rp($l->salesOrder->grand_total ?? 0) }}</td>
+                        <td class="px-3 py-2 text-right">
+                            <form method="POST" action="{{ route('sales.mitra.tagihkan', [$mitra->id, $l->id]) }}"
+                                  onsubmit="return confirm('Tagihkan pesanan ini ke {{ $mitra->nama_toko }} sekarang? Pakai untuk pesanan yang tidak akan selesai tapi tetap tanggungan partner (mis. retur karena pembeli).')">
+                                @csrf
+                                <button class="border px-2 py-1 rounded text-xs">Tagihkan</button>
+                            </form>
+                        </td>
+                    </tr>
+                @empty
+                    <tr><td colspan="4" class="px-3 py-4 text-center text-gray-400">Tidak ada.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+
+    <div class="space-y-4">
+        <div class="bg-white rounded shadow">
+            <h2 class="font-semibold text-sm px-3 py-2 border-b">Faktur belum lunas</h2>
+            <table class="w-full text-sm">
+                <thead class="bg-gray-50 text-gray-600">
+                    <tr>
+                        <th class="px-3 py-2 text-left">Faktur</th>
+                        <th class="px-3 py-2 text-left">Tanggal</th>
+                        <th class="px-3 py-2 text-right">Sisa</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($faktur as $f)
+                        <tr class="border-t">
+                            <td class="px-3 py-2"><a href="{{ route('sales.invoices.show', $f->id) }}" class="text-blue-700 hover:underline">{{ $f->invoice_number }}</a></td>
+                            <td class="px-3 py-2">{{ \Illuminate\Support\Carbon::parse($f->invoice_date)->format('d/m/Y') }}</td>
+                            <td class="px-3 py-2 text-right">{{ $rp($f->remaining_amount) }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="3" class="px-3 py-4 text-center text-gray-400">Tidak ada.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        <div class="bg-white rounded shadow">
+            <h2 class="font-semibold text-sm px-3 py-2 border-b">Omzet ke mitra per bulan</h2>
+            <table class="w-full text-sm">
+                <thead class="bg-gray-50 text-gray-600">
+                    <tr>
+                        <th class="px-3 py-2 text-left">Bulan</th>
+                        <th class="px-3 py-2 text-right">Faktur</th>
+                        <th class="px-3 py-2 text-right">Omzet</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($omzet as $o)
+                        <tr class="border-t">
+                            <td class="px-3 py-2">{{ \Illuminate\Support\Carbon::parse($o['bulan'] . '-01')->translatedFormat('F Y') }}</td>
+                            <td class="px-3 py-2 text-right">{{ $o['faktur'] }}</td>
+                            <td class="px-3 py-2 text-right">{{ $rp($o['omzet']) }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="3" class="px-3 py-4 text-center text-gray-400">Belum ada faktur.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        @if($mitra->catatan)
+            <div class="bg-white rounded shadow p-3 text-sm whitespace-pre-line">{{ $mitra->catatan }}</div>
+        @endif
+    </div>
+</div>
+@endsection

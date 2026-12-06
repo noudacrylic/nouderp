@@ -370,6 +370,17 @@ class JubelioProductSyncService
     {
         $storeIds = array_values(array_unique(array_filter(array_map('intval', $storeIds))));
 
+        // Toko mitra dropship milik partner: harga jualnya urusan partner, ERP tak boleh
+        // menimpanya. (Harga DASAR store_id -1 tak bisa dikecualikan dari sini — matikan
+        // sinkron harga toko itu di pengaturan toko Jubelio.)
+        $tokoMitra = \App\Modules\Marketplace\Jubelio\Models\JubelioChannelMap::query()
+            ->whereIn('customer_id', \App\Modules\Sales\Models\MitraDropship::query()->select('customer_id'))
+            ->pluck('store')
+            ->filter(fn ($s) => ctype_digit((string) $s))
+            ->map(fn ($s) => (int) $s)
+            ->all();
+        $storeIds = array_values(array_diff($storeIds, $tokoMitra));
+
         if (empty($storeIds)) {
             return ['ok' => false, 'message' => 'Kanal ini belum punya toko Jubelio yang dipetakan.'];
         }

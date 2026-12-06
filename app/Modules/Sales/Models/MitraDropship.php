@@ -1,0 +1,36 @@
+<?php
+
+namespace App\Modules\Sales\Models;
+
+use App\Models\Customer;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * Mitra dropship: partner yang menjual produk Noud di tokonya sendiri. Pesanan tokonya masuk
+ * lewat Jubelio ke customer ini, dihargai dengan harga beli (MitraHarga), dan baru difakturkan
+ * saat pesanan selesai. Lihat MitraDropshipService.
+ */
+class MitraDropship extends Model
+{
+    protected $table = 'mitra_dropship';
+
+    protected $fillable = ['customer_id', 'nama_toko', 'batas_kredit', 'hari_setor', 'catatan', 'is_active'];
+
+    protected $casts = [
+        'batas_kredit' => 'decimal:2',
+        'hari_setor'   => 'integer',
+        'is_active'    => 'boolean',
+    ];
+
+    public const HARI = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'];
+
+    public function customer()
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    public function harga()
+    {
+        return $this->hasMany(MitraHarga::class);
+    }
+}
