@@ -81,18 +81,20 @@ class OpenCloseTest extends TestCase
         $this->assertNull($p->closed_at);
     }
 
-    public function test_close_kurang_30_hari_di_luar_jam_kerja_dipegang_ai_dulu(): void
+    /** Keputusan owner 6 Des 2026: di luar jam kerja pun tetap di pemilik lama — AI cukup mengabari. */
+    public function test_close_kurang_30_hari_di_luar_jam_kerja_tetap_di_pemilik_lama(): void
     {
         $this->travelTo(now()->next('Monday')->setTime(21, 0));
+        $munif = $this->user();
         $p = $this->chat(attrs: [
-            'status' => CrmConversation::STATUS_ARSIP, 'owner_user_id' => $this->user()->id, 'queue_state' => 'cetak', 'closed_at' => now()->subDays(10),
+            'status' => CrmConversation::STATUS_ARSIP, 'owner_user_id' => $munif->id, 'queue_state' => 'cetak', 'closed_at' => now()->subDays(10),
         ]);
 
         $this->pesanMasuk();
         $p->refresh();
 
         $this->assertTrue($p->terbuka());
-        $this->assertNull($p->owner_user_id, 'Admin lama sedang off: AI yang memegang dulu.');
+        $this->assertSame($munif->id, $p->owner_user_id, 'Tidak dioper ke AI.');
         $this->assertSame('cetak', $p->queue_state, 'Label tetap.');
     }
 

@@ -469,8 +469,7 @@ class CrmConversation extends Model
      *  - masih Open             → tidak ada yang berubah;
      *  - nomor "selalu tutup"   → tetap Close (pesannya tetap tercatat);
      *  - distributor            → Open, SELALU kembali ke pemilik terakhir;
-     *  - ditutup < 30 hari      → Open, pemilik & label tetap (di luar jam kerja:
-     *                             tanpa pemilik = dipegang AI dulu, label tetap);
+     *  - ditutup < 30 hari      → Open, pemilik & label tetap (jam berapa pun);
      *  - ditutup ≥ 30 hari      → Open sebagai pesanan baru: tanpa pemilik,
      *                             label kembali ke label awal.
      */
@@ -495,13 +494,13 @@ class CrmConversation extends Model
              * berlabel Selesai begitu pesanan barunya dioper ke Munif lagi.
              */
             DB::table('crm_label_riwayat')->where('conversation_id', $this->id)->delete();
-        } elseif (! $this->is_distributor && \App\Modules\CRM\Agents\AgenPrompt::diLuarJamKerja()) {
-            /*
-             * Kembali < 30 hari tapi DI LUAR JAM KERJA (keputusan owner 3 Des 2026): dipegang AI
-             * dulu — admin lamanya sedang off. Label tetap; AI mengoper lagi bila perlu manusia.
-             */
-            $ubah['owner_user_id'] = null;
         }
+
+        /*
+         * Kembali < 30 hari: tetap di pemilik lama, jam berapa pun. Dulu (3 Des 2026) di luar
+         * jam kerja dilepas ke AI; dibatalkan owner 6 Des 2026 — cukup AI mengabari admin belum
+         * aktif (SaranAiService::kabarAdminOffline), pemiliknya tidak perlu dioper.
+         */
 
         return $ubah;
     }
