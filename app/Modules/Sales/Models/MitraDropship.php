@@ -14,11 +14,12 @@ class MitraDropship extends Model
 {
     protected $table = 'mitra_dropship';
 
-    protected $fillable = ['customer_id', 'nama_toko', 'batas_kredit', 'hari_setor', 'catatan', 'is_active'];
+    protected $fillable = ['customer_id', 'nama_toko', 'batas_kredit', 'hari_setor', 'estimasi_fee_persen', 'info_setor', 'catatan', 'is_active'];
 
     protected $casts = [
         'batas_kredit' => 'decimal:2',
         'hari_setor'   => 'integer',
+        'estimasi_fee_persen' => 'decimal:2',
         'is_active'    => 'boolean',
     ];
 
@@ -27,6 +28,12 @@ class MitraDropship extends Model
     public function customer()
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /** Akun login partner (role 'mitra') untuk Aplikasi Mitra. */
+    public function users()
+    {
+        return $this->hasMany(\App\Models\User::class, 'mitra_dropship_id');
     }
 
     public function harga()

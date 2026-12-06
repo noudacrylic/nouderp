@@ -1546,7 +1546,10 @@ class JubelioOrderSyncService
         // produksi & pengiriman tak tertahan; fakturnya menunggu sampai harganya lengkap
         // (MitraDropshipService::lengkapiHargaSo).
         $mitra = $this->mitraSvc()->untukCustomer((int) $customerId);
+        $nilaiJualMitra = null;
         if ($mitra) {
+            // Harga jual barang di toko partner disimpan terpisah (laporan omzet & untung partner).
+            $nilaiJualMitra = round(array_sum(array_column($resolved, 'line_total')), 2);
             $tanggal = $this->orderDate($detail);
             $kosong = [];
             foreach ($resolved as $i => $r) {
@@ -1567,7 +1570,7 @@ class JubelioOrderSyncService
             }
         }
 
-        DB::transaction(function () use ($detail, $link, $customerId, $warehouseId, $resolved, $store, $mitra) {
+        DB::transaction(function () use ($detail, $link, $customerId, $warehouseId, $resolved, $store, $mitra, $nilaiJualMitra) {
             // Lock baris link + cek-ulang: webhook & cron bisa konkuren membuat SO untuk pesanan
             // yang sama → reservasi stok dobel. Lock memastikan hanya satu proses yang membuat.
             $locked = JubelioOrderLink::where('id', $link->id)->lockForUpdate()->first();
@@ -1667,6 +1670,9 @@ class JubelioOrderSyncService
 
             $locked->sales_order_id = $so->id;
             $locked->store = $store ?: $locked->store;
+            if ($mitra) {
+                $locked->mitra_nilai_jual = $nilaiJualMitra;
+            }
             $locked->last_error = null;
             $locked->save();
 

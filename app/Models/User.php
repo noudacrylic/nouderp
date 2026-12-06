@@ -13,7 +13,7 @@ class User extends Authenticatable
 
     protected $fillable = [
         'name', 'username', 'email', 'password',
-        'role', 'is_active', 'karyawan_id', 'last_login_at', 'pwa_crm', 'crm_label_tampil', 'dashboard_akun_saldo',
+        'role', 'is_active', 'karyawan_id', 'mitra_dropship_id', 'last_login_at', 'pwa_crm', 'crm_label_tampil', 'dashboard_akun_saldo',
     ];
 
     protected $hidden = [
@@ -42,6 +42,12 @@ class User extends Authenticatable
         return $this->belongsTo(\App\Modules\SDM\Models\Karyawan::class, 'karyawan_id');
     }
 
+    /** Toko mitra dropship milik akun role 'mitra'. */
+    public function mitraDropship()
+    {
+        return $this->belongsTo(\App\Modules\Sales\Models\MitraDropship::class, 'mitra_dropship_id');
+    }
+
     public function menuPermissions()
     {
         return $this->hasMany(UserMenuPermission::class);
@@ -62,7 +68,7 @@ class User extends Authenticatable
     public function scopeDenganAksesMenu($query, string $menuKey)
     {
         return $query
-            ->where('role', '!=', 'karyawan')
+            ->whereNotIn('role', ['karyawan', 'mitra'])
             ->where('is_active', true)
             ->where(fn ($w) => $w
                 ->whereIn('role', ['super_admin', 'admin'])
@@ -87,7 +93,7 @@ class User extends Authenticatable
     public function scopeBisaChatCrm($query)
     {
         return $query
-            ->where('role', '!=', 'karyawan')
+            ->whereNotIn('role', ['karyawan', 'mitra'])
             ->where('is_active', true)
             ->where(fn ($w) => $w
                 ->whereIn('role', ['super_admin', 'admin'])
@@ -139,7 +145,7 @@ class User extends Authenticatable
      */
     public function scopeAssignable($query)
     {
-        return $query->where('is_active', true)->where('role', '!=', 'karyawan');
+        return $query->where('is_active', true)->whereNotIn('role', ['karyawan', 'mitra']);
     }
 
     /**
@@ -150,7 +156,7 @@ class User extends Authenticatable
     public static function assignableExistsRule(): \Illuminate\Validation\Rules\Exists
     {
         return \Illuminate\Validation\Rule::exists('users', 'id')
-            ->where(fn ($q) => $q->where('role', '!=', 'karyawan'));
+            ->where(fn ($q) => $q->whereNotIn('role', ['karyawan', 'mitra']));
     }
 
     /** Cached untuk hindari N queries per page render. */

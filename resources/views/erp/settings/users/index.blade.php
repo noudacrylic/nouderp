@@ -67,6 +67,7 @@
                                 'admin'       => ['bg' => 'bg-blue-100',   'text' => 'text-blue-700',   'label' => 'Admin'],
                                 'user'        => ['bg' => 'bg-gray-100',   'text' => 'text-gray-700',   'label' => 'User'],
                                 'karyawan'    => ['bg' => 'bg-teal-100',   'text' => 'text-teal-700',   'label' => 'Karyawan (PWA)'],
+                                'mitra'       => ['bg' => 'bg-amber-100',  'text' => 'text-amber-700',  'label' => 'Mitra Dropship (PWA)'],
                             ][$user->role] ?? ['bg' => 'bg-gray-100', 'text' => 'text-gray-500', 'label' => $user->role];
                             $userJsonPayload = [
                                 'id' => $user->id,
@@ -216,6 +217,8 @@
                                     {{-- Tanpa opsi ini, membuka modal Edit akun PWA (role 'karyawan') menampilkan
                                          opsi pertama dan menyimpannya diam-diam MENGUBAH role-nya. --}}
                                     <option value="karyawan">Karyawan (PWA absensi /me)</option>
+                                    {{-- Sama alasannya dgn opsi karyawan: akun partner dibuat dari menu Mitra Dropship. --}}
+                                    <option value="mitra">Mitra Dropship (PWA /mitra)</option>
                                 </select>
                             </div>
                             <div>

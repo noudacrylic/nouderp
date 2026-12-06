@@ -1174,6 +1174,8 @@ Route::prefix('erp/sales')->name('sales.')->group(function () {
     Route::get ('/mitra/{id}/harga',              [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'harga'])->whereNumber('id')->name('mitra.harga');
     Route::post('/mitra/{id}/harga',              [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'simpanHarga'])->whereNumber('id')->name('mitra.harga.simpan');
     Route::post('/mitra/{id}/tagihkan-tertunda',  [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'tagihkanTertunda'])->whereNumber('id')->name('mitra.tagihkan-tertunda');
+    Route::post('/mitra/{id}/akun',               [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'simpanAkun'])->whereNumber('id')->name('mitra.akun');
+    Route::post('/mitra/{id}/akun/{userId}/aktif', [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'aktifAkun'])->whereNumber(['id', 'userId'])->name('mitra.akun.aktif');
     Route::post('/mitra/{id}/tagihkan/{linkId}',  [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'tagihkan'])->whereNumber(['id', 'linkId'])->name('mitra.tagihkan');
 
     // RETUR UANG
@@ -1923,6 +1925,28 @@ Route::prefix('cs')->name('cs.')->group(function () {
         // 'profil' sebagai id percakapan kalau didaftarkan lebih dulu.
         Route::get('/{conversation}', [\App\Modules\CRM\Controllers\CrmInboxController::class, 'pwaThread'])
             ->whereNumber('conversation')->name('thread');
+    });
+});
+
+// ─── Aplikasi Mitra (PWA partner dropship) ───
+// Di luar /erp supaya scope service worker-nya tak menguasai ERP, dan akun role 'mitra'
+// memang tak punya pintu ERP (EnsureMenuAccess menolaknya).
+Route::prefix('mitra')->name('mitra.')->group(function () {
+    Route::view('/offline', 'mitra.offline')->name('offline');
+    Route::get('/sw.js', function () {
+        return response(file_get_contents(resource_path('pwa/mitra-sw.js')), 200, [
+            'Content-Type'           => 'application/javascript; charset=utf-8',
+            'Service-Worker-Allowed' => '/mitra/',
+            'Cache-Control'          => 'no-cache, must-revalidate',
+        ]);
+    })->name('sw');
+
+    Route::middleware('mitra')->group(function () {
+        Route::get('/',        [\App\Http\Controllers\Mitra\MitraAppController::class, 'beranda'])->name('beranda');
+        Route::get('/katalog', [\App\Http\Controllers\Mitra\MitraAppController::class, 'katalog'])->name('katalog');
+        Route::get('/pesanan', [\App\Http\Controllers\Mitra\MitraAppController::class, 'pesanan'])->name('pesanan');
+        Route::get('/laporan', [\App\Http\Controllers\Mitra\MitraAppController::class, 'laporan'])->name('laporan');
+        Route::get('/tagihan', [\App\Http\Controllers\Mitra\MitraAppController::class, 'tagihan'])->name('tagihan');
     });
 });
 

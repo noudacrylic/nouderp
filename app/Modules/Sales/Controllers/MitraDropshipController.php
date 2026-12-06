@@ -69,6 +69,7 @@ class MitraDropshipController extends Controller
             'faktur'      => $this->svc->fakturTerbuka($mitra)->limit(50)->get(),
             'toko'        => JubelioChannelMap::where('customer_id', $mitra->customer_id)->get(),
             'jumlahHarga' => count($this->svc->hargaBerlaku($mitra)),
+            'akun'        => $mitra->users()->orderBy('username')->get(['id', 'username', 'name', 'is_active', 'last_login_at']),
         ]);
     }
 
@@ -120,6 +121,49 @@ class MitraDropshipController extends Controller
         return back()->with('success', $n ? "$n harga beli disimpan." : 'Tidak ada harga yang berubah.');
     }
 
+    /**
+     * Akun login partner (role 'mitra') — hanya bisa membuka Aplikasi Mitra (/mitra).
+     * Username yang sudah ada & milik mitra ini = ganti kata sandi.
+     */
+    public function simpanAkun(Request $request, int $id)
+    {
+        $mitra = MitraDropship::findOrFail($id);
+        $data = $request->validate([
+            'username' => 'required|string|max:60|regex:/^[A-Za-z0-9._-]+$/',
+            'name'     => 'required|string|max:100',
+            'password' => 'required|string|min:6|max:60',
+        ], ['username.regex' => 'Username hanya huruf, angka, titik, minus, garis bawah.']);
+
+        $user = \App\Models\User::where('username', $data['username'])->first();
+        if ($user && (int) $user->mitra_dropship_id !== $mitra->id) {
+            return back()->withInput()->withErrors(['username' => 'Username sudah dipakai akun lain.']);
+        }
+
+        if ($user) {
+            $user->update(['name' => $data['name'], 'password' => $data['password'], 'is_active' => true]);
+            return back()->with('success', 'Kata sandi akun ' . $user->username . ' diperbarui.');
+        }
+
+        \App\Models\User::create([
+            'username'          => $data['username'],
+            'name'              => $data['name'],
+            'password'          => $data['password'],
+            'role'              => 'mitra',
+            'is_active'         => true,
+            'mitra_dropship_id' => $mitra->id,
+        ]);
+
+        return back()->with('success', 'Akun ' . $data['username'] . ' dibuat. Partner masuk lewat halaman login biasa lalu diarahkan ke /mitra.');
+    }
+
+    public function aktifAkun(int $id, int $userId)
+    {
+        $user = \App\Models\User::where('mitra_dropship_id', $id)->where('role', 'mitra')->findOrFail($userId);
+        $user->update(['is_active' => !$user->is_active]);
+
+        return back()->with('success', 'Akun ' . $user->username . ($user->is_active ? ' diaktifkan.' : ' dinonaktifkan.'));
+    }
+
     /** Tagihkan manual pesanan yang barangnya sudah keluar (mis. retur tanggungan partner). */
     public function tagihkan(int $id, int $linkId, JubelioOrderSyncService $sync)
     {
@@ -151,6 +195,8 @@ class MitraDropshipController extends Controller
             'nama_toko'    => 'required|string|max:100',
             'batas_kredit' => 'nullable|string',
             'hari_setor'   => 'required|integer|between:1,7',
+            'estimasi_fee_persen' => 'nullable|numeric|between:0,60',
+            'info_setor'   => 'nullable|string|max:1000',
             'catatan'      => 'nullable|string|max:2000',
             'is_active'    => 'nullable|boolean',
         ], [
@@ -167,6 +213,7 @@ class MitraDropshipController extends Controller
 
         $data['batas_kredit'] = (float) clean_number((string) ($data['batas_kredit'] ?? '0'));
         $data['is_active'] = $request->boolean('is_active');
+        $data['estimasi_fee_persen'] = (float) ($data['estimasi_fee_persen'] ?? 14);
 
         return $data;
     }

@@ -221,6 +221,181 @@ class MitraDropshipService
             ->orderBy('invoice_date');
     }
 
+    // ───────────────────────── Aplikasi Mitra (/mitra) ─────────────────────────
+    // Semua yang dibaca partner WAJIB lewat sini & dibatasi customer mitranya. Jangan pernah
+    // menampilkan HPP/cost_price, harga beli mitra lain, atau data pelanggan Noud.
+
+    public const FILTER_PESANAN = [
+        'proses'  => 'Diproses',
+        'kirim'   => 'Dikirim',
+        'selesai' => 'Selesai',
+        'batal'   => 'Batal/Retur',
+    ];
+
+    /**
+     * Status pesanan dari sudut pandang partner.
+     *
+     * @return array{0:string,1:string} [label, warna tailwind]
+     */
+    public function statusPesanan(SalesOrder $so, ?JubelioOrderLink $link, bool $berfaktur): array
+    {
+        $st = $link?->last_status;
+
+        return match (true) {
+            $so->status === SalesOrderStatus::VOID->value || $st === 'canceled' => ['Batal', 'bg-slate-200 text-slate-600'],
+            $st === 'returned'                                                  => ['Retur', 'bg-red-100 text-red-700'],
+            $berfaktur                                                          => ['Selesai · ditagih', 'bg-emerald-100 text-emerald-700'],
+            $st === 'completed'                                                 => ['Selesai', 'bg-emerald-100 text-emerald-700'],
+            $st === 'shipped'                                                   => ['Dikirim', 'bg-sky-100 text-sky-700'],
+            $st === 'processed' || (bool) $link?->sj_created                    => ['Dikemas', 'bg-indigo-100 text-indigo-700'],
+            $st === 'pending'                                                   => ['Menunggu bayar', 'bg-amber-100 text-amber-700'],
+            default                                                             => ['Diproduksi', 'bg-violet-100 text-violet-700'],
+        };
+    }
+
+    /** Pesanan toko mitra (SO + link Jubelio), terbaru dulu, opsional disaring kelompok status. */
+    public function pesanan(MitraDropship $mitra, ?string $filter = null)
+    {
+        $links = fn () => JubelioOrderLink::query()->select('sales_order_id')->whereNotNull('sales_order_id');
+
+        $q = SalesOrder::query()
+            ->where('customer_id', $mitra->customer_id)
+            ->with(['items:id,sales_order_id,product_id,description,qty,unit_price,line_total', 'items.product:id,sku,name'])
+            ->select(['id', 'order_number', 'customer_po_number', 'order_date', 'status', 'grand_total']);
+
+        match ($filter) {
+            'batal' => $q->where(fn ($w) => $w->where('status', SalesOrderStatus::VOID->value)
+                ->orWhereIn('id', $links()->whereIn('last_status', ['canceled', 'returned']))),
+            'selesai' => $q->where('status', '!=', SalesOrderStatus::VOID->value)
+                ->whereIn('id', $links()->where('last_status', 'completed')),
+            'kirim' => $q->where('status', '!=', SalesOrderStatus::VOID->value)
+                ->whereIn('id', $links()->where('last_status', 'shipped')),
+            'proses' => $q->where('status', '!=', SalesOrderStatus::VOID->value)
+                ->whereNotIn('id', $links()->whereIn('last_status', ['shipped', 'completed', 'canceled', 'returned'])),
+            default => null,
+        };
+
+        return $q->orderByDesc('order_date')->orderByDesc('id');
+    }
+
+    /**
+     * Pelengkap tampilan daftar pesanan: link Jubelio & penanda berfaktur per SO.
+     *
+     * @return array{links:\Illuminate\Support\Collection, berfaktur:array<int,bool>}
+     */
+    public function pelengkapPesanan(iterable $orders): array
+    {
+        $ids = collect($orders)->pluck('id')->all();
+
+        return [
+            'links'     => JubelioOrderLink::whereIn('sales_order_id', $ids)->get()->keyBy('sales_order_id'),
+            'berfaktur' => SalesInvoice::whereIn('sales_order_id', $ids)->where('status', '!=', 'void')
+                ->pluck('sales_order_id')->flip()->map(fn () => true)->all(),
+        ];
+    }
+
+    /**
+     * Katalog untuk partner: produk yang sudah punya harga beli + harga acuan Noud + estimasi
+     * untung bila dijual di harga acuan (setelah taksiran potongan marketplace).
+     */
+    public function katalog(MitraDropship $mitra, ?string $cari = null): Collection
+    {
+        $berlaku = $this->hargaBerlaku($mitra);
+        if (!$berlaku) {
+            return collect();
+        }
+        $fee = (float) $mitra->estimasi_fee_persen / 100;
+
+        return \App\Core\Inventory\Product::query()
+            ->whereIn('id', array_keys($berlaku))
+            ->where('is_active', true)
+            ->when($cari, fn ($q) => $q->where(fn ($w) => $w->where('sku', 'like', "%$cari%")->orWhere('name', 'like', "%$cari%")))
+            ->orderBy('name')
+            ->get(['id', 'sku', 'name', 'base_price'])
+            ->map(function ($p) use ($berlaku, $fee) {
+                $beli = $berlaku[$p->id]['harga'];
+                $acuan = (float) $p->base_price;
+                $untung = $acuan > 0 ? round($acuan * (1 - $fee) - $beli) : null;
+
+                return [
+                    'sku'     => $p->sku,
+                    'nama'    => $p->name,
+                    'beli'    => $beli,
+                    'acuan'   => $acuan > 0 ? $acuan : null,
+                    'untung'  => $untung,
+                    'margin'  => $untung !== null && $acuan > 0 ? round($untung / $acuan * 100) : null,
+                ];
+            });
+    }
+
+    /**
+     * Laporan per bulan dari sisi partner: omzet tokonya (harga jual), harga beli ke Noud,
+     * taksiran potongan marketplace, dan estimasi untung. Pesanan batal tidak dihitung.
+     *
+     * @return array<int,array{bulan:string,pesanan:int,jual:float,beli:float,fee:float,untung:float}>
+     */
+    public function laporanBulanan(MitraDropship $mitra, int $bulan = 6): array
+    {
+        $dari = now()->subMonths($bulan - 1)->startOfMonth()->toDateString();
+        $fee = (float) $mitra->estimasi_fee_persen / 100;
+
+        return DB::table('sales_orders as so')
+            ->leftJoin('jubelio_order_links as l', 'l.sales_order_id', '=', 'so.id')
+            ->where('so.customer_id', $mitra->customer_id)
+            ->where('so.status', '!=', SalesOrderStatus::VOID->value)
+            ->where(fn ($q) => $q->whereNull('l.last_status')->orWhere('l.last_status', '!=', 'canceled'))
+            ->whereDate('so.order_date', '>=', $dari)
+            ->selectRaw("DATE_FORMAT(so.order_date, '%Y-%m') bulan, COUNT(*) pesanan, COALESCE(SUM(l.mitra_nilai_jual),0) jual, COALESCE(SUM(so.grand_total),0) beli")
+            ->groupBy('bulan')
+            ->orderByDesc('bulan')
+            ->get()
+            ->map(function ($r) use ($fee) {
+                $jual = (float) $r->jual;
+                $beli = (float) $r->beli;
+                $potongan = round($jual * $fee);
+
+                return [
+                    'bulan'   => $r->bulan,
+                    'pesanan' => (int) $r->pesanan,
+                    'jual'    => $jual,
+                    'beli'    => $beli,
+                    'fee'     => $potongan,
+                    'untung'  => round($jual - $potongan - $beli),
+                ];
+            })
+            ->all();
+    }
+
+    /**
+     * Produk terlaris toko mitra dalam N hari terakhir (pesanan tak batal).
+     *
+     * @return array<int,array{sku:string,nama:string,qty:float,beli:float}>
+     */
+    public function produkTerlaris(MitraDropship $mitra, int $hari = 30, int $batas = 10): array
+    {
+        return DB::table('sales_order_items as i')
+            ->join('sales_orders as so', 'so.id', '=', 'i.sales_order_id')
+            ->join('products as p', 'p.id', '=', 'i.product_id')
+            ->leftJoin('jubelio_order_links as l', 'l.sales_order_id', '=', 'so.id')
+            ->where('so.customer_id', $mitra->customer_id)
+            ->where('so.status', '!=', SalesOrderStatus::VOID->value)
+            ->where(fn ($q) => $q->whereNull('l.last_status')->orWhere('l.last_status', '!=', 'canceled'))
+            ->whereDate('so.order_date', '>=', now()->subDays($hari - 1)->toDateString())
+            ->groupBy('p.id', 'p.sku', 'p.name')
+            ->selectRaw('p.sku, p.name nama, SUM(i.qty) qty, SUM(i.line_total) beli')
+            ->orderByDesc('qty')
+            ->limit($batas)
+            ->get()
+            ->map(fn ($r) => ['sku' => $r->sku, 'nama' => $r->nama, 'qty' => (float) $r->qty, 'beli' => (float) $r->beli])
+            ->all();
+    }
+
+    /** Pesanan selesai yang belum berfaktur — akan ditagih (biasanya karena harga beli kosong). */
+    public function akanDitagih(MitraDropship $mitra): Collection
+    {
+        return $this->belumDitagih($mitra)->where('last_status', 'completed')->values();
+    }
+
     /**
      * Omzet (faktur posted) per bulan, terbaru dulu.
      *

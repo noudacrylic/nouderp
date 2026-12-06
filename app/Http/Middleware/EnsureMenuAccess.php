@@ -50,6 +50,16 @@ class EnsureMenuAccess
         }
 
         /*
+         * Akun mitra dropship (partner luar) tidak punya pintu ERP SAMA SEKALI — termasuk
+         * jalan-jalan pintas di bawah (push, intercom, lapor stok…). Ia hanya memakai /mitra.
+         */
+        if ($user->role === 'mitra') {
+            return $request->expectsJson()
+                ? response()->json(['message' => 'Akses ditolak.'], 403)
+                : redirect(url('/mitra'));
+        }
+
+        /*
          * Langganan Web Push: bukan menu, dan isinya milik penggunanya sendiri
          * (controllernya membatasi hapus ke pemilik endpoint). Tiap pengguna ERP
          * berhak menyalakan notifikasinya, apa pun menu yang ia punya — dulu
@@ -102,6 +112,16 @@ class EnsureMenuAccess
          */
         if ($request->is('erp/crm', 'erp/crm/*') && $user->pwa_crm) {
             return $next($request);
+        }
+
+        /*
+         * Akun PWA Karyawan hanya untuk /me. Dulu ia lolos ke menu yang `always_visible`
+         * (mis. Dashboard) karena pemeriksaan menu tak membedakan perannya.
+         */
+        if ($user->role === 'karyawan') {
+            return $request->expectsJson()
+                ? response()->json(['message' => 'Akses ditolak.'], 403)
+                : redirect(url('/me'));
         }
 
         // super_admin & admin → akses penuh

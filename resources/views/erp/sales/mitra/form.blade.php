@@ -51,8 +51,20 @@
             <p class="text-xs text-gray-400 mt-1">Setoran untuk pesanan yang selesai pekan sebelumnya.</p>
         </div>
 
+        <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Estimasi potongan marketplace (%)</label>
+            <input type="number" step="0.1" min="0" max="60" name="estimasi_fee_persen" value="{{ old('estimasi_fee_persen', $mitra->estimasi_fee_persen ?? 14) }}"
+                   class="w-full border rounded px-2 py-1.5 text-right">
+            <p class="text-xs text-gray-400 mt-1">Hanya untuk estimasi untung di aplikasi partner.</p>
+        </div>
+
         <div class="col-span-2">
-            <label class="block text-xs font-semibold text-gray-600 mb-1">Catatan</label>
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Info setor (tampil di aplikasi partner)</label>
+            <textarea name="info_setor" rows="2" class="w-full border rounded px-2 py-1.5" placeholder="Mis. Transfer ke BCA 123xxx a.n. ... — kirim bukti ke WA admin">{{ old('info_setor', $mitra->info_setor) }}</textarea>
+        </div>
+
+        <div class="col-span-2">
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Catatan internal</label>
             <textarea name="catatan" rows="3" class="w-full border rounded px-2 py-1.5">{{ old('catatan', $mitra->catatan) }}</textarea>
         </div>
 

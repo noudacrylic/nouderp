@@ -174,7 +174,7 @@ class UserController extends Controller
             'name'     => ['required', 'string', 'max:100'],
             'email'    => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($userId)],
             'password' => [$existing ? 'nullable' : 'required', 'string', 'min:6', 'max:60'],
-            'role'     => ['required', Rule::in(['super_admin', 'admin', 'user', 'karyawan'])],
+            'role'     => ['required', Rule::in(['super_admin', 'admin', 'user', 'karyawan', 'mitra'])],
             // Unik per role (sama dengan index users_karyawan_id_role_unique): 1 karyawan boleh
             // punya akun kerja (user/admin) DAN akun absensi PWA (karyawan) sekaligus.
             'karyawan_id' => ['nullable', 'integer', 'exists:sdm_karyawan,id',

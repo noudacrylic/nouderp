@@ -236,6 +236,10 @@ if (!function_exists('user_landing_url')) {
         if ($u && $u->role === 'karyawan') {
             return url('/me');
         }
+        // Partner dropship (role 'mitra') → Aplikasi Mitra. Tidak punya pintu ERP.
+        if ($u && $u->role === 'mitra') {
+            return url('/mitra');
+        }
 
         // Akun CS chat-saja → PWA CRM. Syaratnya flag `pwa_crm` DAN tidak punya
         // pintu ERP lain: yang memegang Inbox desktop (atau menu apa pun) tetap

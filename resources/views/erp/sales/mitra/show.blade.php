@@ -144,6 +144,35 @@
             </table>
         </div>
 
+        <div class="bg-white rounded shadow">
+            <h2 class="font-semibold text-sm px-3 py-2 border-b">Akun Aplikasi Mitra (/mitra)</h2>
+            <div class="divide-y">
+                @forelse($akun as $u)
+                    <div class="flex items-center justify-between px-3 py-2 text-sm {{ $u->is_active ? '' : 'opacity-50' }}">
+                        <div>
+                            <span class="font-mono">{{ $u->username }}</span> · {{ $u->name }}
+                            <div class="text-[11px] text-gray-400">Login terakhir: {{ $u->last_login_at?->format('d/m/Y H:i') ?? 'belum pernah' }}</div>
+                        </div>
+                        <form method="POST" action="{{ route('sales.mitra.akun.aktif', [$mitra->id, $u->id]) }}">
+                            @csrf
+                            <button class="border px-2 py-1 rounded text-xs">{{ $u->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
+                        </form>
+                    </div>
+                @empty
+                    <p class="px-3 py-3 text-sm text-gray-400">Belum ada akun.</p>
+                @endforelse
+            </div>
+            <form method="POST" action="{{ route('sales.mitra.akun', $mitra->id) }}" class="border-t p-3 grid grid-cols-3 gap-2 text-sm">
+                @csrf
+                <input name="username" value="{{ old('username') }}" placeholder="Username" required class="border rounded px-2 py-1.5">
+                <input name="name" value="{{ old('name') }}" placeholder="Nama" required class="border rounded px-2 py-1.5">
+                <input name="password" type="password" placeholder="Kata sandi (min 6)" required minlength="6" class="border rounded px-2 py-1.5">
+                @error('username')<p class="col-span-3 text-xs text-red-600">{{ $message }}</p>@enderror
+                <p class="col-span-2 text-[11px] text-gray-400 self-center">Username yang sudah ada di mitra ini = ganti kata sandi.</p>
+                <button class="bg-blue-600 text-white rounded px-3 py-1.5">Simpan akun</button>
+            </form>
+        </div>
+
         @if($mitra->catatan)
             <div class="bg-white rounded shadow p-3 text-sm whitespace-pre-line">{{ $mitra->catatan }}</div>
         @endif

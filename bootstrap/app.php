@@ -53,6 +53,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'waha.webhook'       => \App\Modules\CRM\Http\Middleware\VerifyWahaWebhook::class,
             'karyawan'           => \App\Http\Middleware\EnsureKaryawan::class,
             'crm.pwa'            => \App\Http\Middleware\EnsureCrmPwa::class,
+            'mitra'              => \App\Http\Middleware\EnsureMitra::class,
             'storefront.api'     => \App\Http\Middleware\StorefrontApiKey::class,
         ]);
 

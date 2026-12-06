@@ -241,6 +241,101 @@ class JubelioMitraDropshipTest extends TestCase
         $this->assertSame(1, MitraDropship::count());
     }
 
+    // ───────────────────────── Aplikasi Mitra (/mitra) ─────────────────────────
+
+    private function akunMitra(?MitraDropship $mitra = null): \App\Models\User
+    {
+        return \App\Models\User::factory()->create([
+            'role' => 'mitra', 'is_active' => true, 'mitra_dropship_id' => ($mitra ?? $this->mitra)->id,
+        ]);
+    }
+
+    public function test_aplikasi_mitra_menampilkan_pesanan_laporan_dan_tagihan(): void
+    {
+        $this->hargaBeli(15000);
+        Product::whereKey($this->productId)->update(['cost_price' => 9876]);
+        $svc = $this->sync(
+            $this->pesanan(['tracking_number' => 'SPX1']),
+            $this->pesanan(['tracking_number' => 'SPX1', 'marked_as_complete' => true]),
+        );
+        $link = $svc->syncOrderById(self::SO_ID);
+        $this->assertEqualsWithDelta(50000.0, (float) $link->fresh()->mitra_nilai_jual, 0.01, 'harga jual toko partner tersimpan');
+        $svc->syncOrderById(self::SO_ID); // selesai → berfaktur
+
+        $this->actingAs($this->akunMitra());
+
+        $this->get('/mitra')->assertOk()->assertSee('Toko Partner');
+        $this->get('/mitra/katalog')->assertOk()->assertSee('Akrilik A4')->assertSee('Rp 15.000')
+            ->assertDontSee('9.876', false); // HPP tak boleh bocor
+        $this->get('/mitra/pesanan')->assertOk()->assertSee('SP-MITRA-1')->assertSee('Selesai · ditagih');
+        $this->get('/mitra/pesanan?status=selesai')->assertOk()->assertSee('SP-MITRA-1');
+        $this->get('/mitra/pesanan?status=proses')->assertOk()->assertDontSee('SP-MITRA-1');
+        // Laporan: jual 50.000 − fee 14% (7.000) − beli 30.000 = 13.000
+        $this->get('/mitra/laporan')->assertOk()->assertSee('Rp 50.000')->assertSee('Rp 13.000');
+        $this->get('/mitra/tagihan')->assertOk()->assertSee('Rp 30.000');
+    }
+
+    public function test_mitra_tidak_melihat_pesanan_mitra_lain(): void
+    {
+        $this->hargaBeli(15000);
+        $this->sync($this->pesanan())->syncOrderById(self::SO_ID);
+
+        $lain = MitraDropship::create([
+            'customer_id' => Customer::create(['code' => 'CUST-M2', 'name' => 'Mitra Lain', 'is_active' => true])->id,
+            'nama_toko' => 'Toko Lain', 'is_active' => true,
+        ]);
+        $this->actingAs($this->akunMitra($lain));
+
+        $this->get('/mitra/pesanan')->assertOk()->assertSee('Toko Lain')->assertDontSee('SP-MITRA-1');
+        $this->get('/mitra/katalog')->assertOk()->assertDontSee('Akrilik A4');
+    }
+
+    public function test_akun_mitra_tidak_bisa_membuka_erp_dan_karyawan_tidak_bisa_dashboard(): void
+    {
+        $this->actingAs($this->akunMitra());
+        $this->get('/erp/dashboard')->assertRedirect(url('/mitra'));
+        $this->get('/erp/sales/mitra')->assertRedirect(url('/mitra'));
+        $this->getJson('/erp/notifikasi')->assertForbidden();
+        $this->assertSame(url('/mitra'), user_landing_url());
+
+        $this->actingAs(\App\Models\User::factory()->create(['role' => 'karyawan', 'is_active' => true]));
+        $this->get('/erp/dashboard')->assertRedirect(url('/me'));
+
+        $this->actingAs(\App\Models\User::factory()->create(['role' => 'super_admin', 'is_active' => true]));
+        $this->get('/mitra')->assertRedirect(url('/erp/dashboard'));
+    }
+
+    public function test_mitra_nonaktif_tidak_bisa_masuk_aplikasi(): void
+    {
+        $user = $this->akunMitra();
+        $this->mitra->update(['is_active' => false]);
+
+        $this->actingAs($user)->get('/mitra')->assertRedirect(route('login'));
+        $this->assertGuest();
+    }
+
+    public function test_admin_membuat_akun_mitra(): void
+    {
+        $this->actingAs(\App\Models\User::factory()->create(['role' => 'super_admin', 'is_active' => true]));
+
+        $this->post(route('sales.mitra.akun', $this->mitra->id), [
+            'username' => 'partner1', 'name' => 'Partner Satu', 'password' => 'rahasia1',
+        ])->assertSessionHasNoErrors();
+
+        $u = \App\Models\User::where('username', 'partner1')->firstOrFail();
+        $this->assertSame('mitra', $u->role);
+        $this->assertSame($this->mitra->id, (int) $u->mitra_dropship_id);
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('rahasia1', $u->password));
+        $this->get(route('sales.mitra.show', $this->mitra->id))->assertOk()->assertSee('partner1');
+
+        // Username milik akun lain (bukan mitra ini) ditolak — tak boleh membajak akun staf.
+        \App\Models\User::factory()->create(['username' => 'staf1', 'role' => 'user', 'is_active' => true]);
+        $this->post(route('sales.mitra.akun', $this->mitra->id), [
+            'username' => 'staf1', 'name' => 'X', 'password' => 'rahasia1',
+        ])->assertSessionHasErrors('username');
+        $this->assertSame('user', \App\Models\User::where('username', 'staf1')->value('role'));
+    }
+
     public function test_harga_khusus_toko_tidak_dikirim_ke_toko_mitra(): void
     {
         $hasil = app(JubelioProductSyncService::class)
