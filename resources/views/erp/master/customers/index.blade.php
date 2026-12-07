@@ -1,6 +1,7 @@
 @extends('layouts.erp')
 
 @section('content')
+@include('erp.master.customers._tabs', ['aktif' => 'customer'])
 <div class="flex items-center justify-between mb-4">
     <h1 class="text-lg font-semibold">Customer</h1>
     <div class="flex items-center gap-2">

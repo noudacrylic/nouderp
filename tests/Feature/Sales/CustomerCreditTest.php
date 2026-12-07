@@ -149,4 +149,22 @@ class CustomerCreditTest extends TestCase
         $this->expectException(DomainException::class);
         app(CustomerCreditService::class)->void($credit->fresh());
     }
+
+    /**
+     * 7 Des 2026: Kredit Pelanggan tak lagi punya tab di bar Sales — pintunya tab di
+     * halaman Customer, dan tab Customer tetap menyala saat halaman kredit terbuka.
+     */
+    public function test_kredit_pelanggan_jadi_tab_di_halaman_customer(): void
+    {
+        $this->actingAs(\App\Models\User::factory()->create(['role' => 'super_admin', 'is_active' => true]));
+        $urlKredit = route('sales.kredit.index');
+
+        $customer = $this->get(route('customers.index'))->assertOk()->getContent();
+        $this->assertStringContainsString('href="' . $urlKredit . '"', $customer, 'tab Kredit Pelanggan ada di halaman Customer');
+
+        $kredit = $this->get($urlKredit)->assertOk()->getContent();
+        $bar = \Illuminate\Support\Str::betweenFirst($kredit, '<div class="submenu-tabs-list">', '</div>');
+        $this->assertStringNotContainsString('Kredit Pelanggan', $bar, 'bukan lagi tab di bar Sales');
+        $this->assertMatchesRegularExpression('/<a[^>]*active[^>]*>\s*Customer/s', $bar, 'tab Customer menyala di halaman kredit');
+    }
 }

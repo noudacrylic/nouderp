@@ -83,7 +83,9 @@ return [
         'label' => 'Sales',
         'icon' => '🛍️',
         'children' => [
-            'sales.customers'   => ['label' => 'Customer',    'url' => '/erp/master/customers',     'route_patterns' => ['customers.*']],
+            // Tab Customer ikut menyala di halaman Kredit Pelanggan — pintunya kini tab
+            // di halaman Customer (7 Des 2026), bukan lagi tab sendiri di bar Sales.
+            'sales.customers'   => ['label' => 'Customer',    'url' => '/erp/master/customers',     'route_patterns' => ['customers.*'], 'active_patterns' => ['customers.*', 'sales.kredit.*']],
             'sales.quotations'  => ['label' => 'Penawaran',   'url' => '/erp/sales/quotations',     'route_patterns' => ['sales.quotations.*', 'quotations.*']],
             'sales.orders'      => ['label' => 'Sales Order', 'url' => '/erp/sales/orders',         'route_patterns' => ['sales.orders.*']],
             'sales.deliveries'  => ['label' => 'Pengiriman',  'url' => '/erp/sales/deliveries',     'route_patterns' => ['sales.deliveries.*']],
@@ -94,7 +96,7 @@ return [
             // EnsureMenuAccess menolak SEMUA user non-admin (mis. QRIS Kasir gagal terbuka).
             'sales.payment'     => ['label' => 'Payment',     'url' => '/erp/sales/payment',        'route_patterns' => ['sales.payment.*', 'sales.payments.*', 'sales.midtrans.admin.*']],
             'sales.returns'     => ['label' => 'Retur',       'url' => '/erp/sales/returns',        'route_patterns' => ['sales.returns.*']],
-            'sales.kredit'      => ['label' => 'Kredit Pelanggan', 'url' => '/erp/sales/kredit-pelanggan', 'route_patterns' => ['sales.kredit.*']],
+            'sales.kredit'      => ['label' => 'Kredit Pelanggan', 'url' => '/erp/sales/kredit-pelanggan', 'hidden' => true, 'route_patterns' => ['sales.kredit.*']],
             'sales.mitra'       => ['label' => 'Mitra Dropship', 'url' => '/erp/sales/mitra',          'route_patterns' => ['sales.mitra.*'], 'role_gate' => ['super_admin', 'admin']],
             'sales.warranty'    => ['label' => 'Garansi',     'url' => '/erp/sales/warranty',       'route_patterns' => ['sales.warranty.*']],
             /*

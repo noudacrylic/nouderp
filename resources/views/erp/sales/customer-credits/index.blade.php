@@ -1,6 +1,7 @@
 @extends('layouts.erp')
 
 @section('content')
+@include('erp.master.customers._tabs', ['aktif' => 'kredit'])
 <div class="flex items-center justify-between mb-4">
     <div>
         <h1 class="text-lg font-semibold">Kredit Pelanggan</h1>
