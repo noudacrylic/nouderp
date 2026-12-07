@@ -31,6 +31,8 @@ class AppServiceProvider extends ServiceProvider
         // Memoized per-request (soRows/warrantyRows). Singleton agar controller & partial
         // tab (badge jumlah) berbagi instance → tidak query dobel.
         $this->app->singleton(\App\Modules\POS\Services\FulfillmentReadinessService::class);
+        // Cache paparan kredit mitra per request (penanda kartu Pemrosesan) — lihat MitraDropshipService.
+        $this->app->singleton(\App\Modules\Sales\Services\MitraDropshipService::class);
 
         // Peta gambar produk web untuk kartu packing — dimuat sekali per permintaan.
         $this->app->scoped(\App\Modules\POS\Services\GambarProdukService::class);

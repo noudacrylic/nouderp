@@ -25,8 +25,10 @@ class MitraDropshipController extends Controller
     {
         $mitra = MitraDropship::with('customer:id,name')->orderByDesc('is_active')->orderBy('nama_toko')->get();
         $ringkasan = $mitra->mapWithKeys(fn ($m) => [$m->id => $this->svc->ringkasan($m)]);
+        $setoranMenunggu = \App\Modules\Sales\Models\MitraSetoran::where('status', 'menunggu')
+            ->selectRaw('mitra_dropship_id, COUNT(*) n')->groupBy('mitra_dropship_id')->pluck('n', 'mitra_dropship_id');
 
-        return view('erp.sales.mitra.index', compact('mitra', 'ringkasan'));
+        return view('erp.sales.mitra.index', compact('mitra', 'ringkasan', 'setoranMenunggu'));
     }
 
     public function create()
@@ -69,6 +71,10 @@ class MitraDropshipController extends Controller
             'faktur'      => $this->svc->fakturTerbuka($mitra)->limit(50)->get(),
             'toko'        => JubelioChannelMap::where('customer_id', $mitra->customer_id)->get(),
             'jumlahHarga' => count($this->svc->hargaBerlaku($mitra)),
+            'setoran'     => \App\Modules\Sales\Models\MitraSetoran::where('mitra_dropship_id', $mitra->id)->latest('id')->limit(20)->get(),
+            'akunKas'     => \App\Core\Accounting\Account::where('type', \App\Enums\AccountTypeEnum::ASSET)
+                ->whereIn('account_category', ['cash', 'cash_equivalent'])->orderBy('code')->get(['id', 'code', 'name']),
+            'penyelesaian' => JubelioOrderSyncService::PENYELESAIAN_MITRA,
             'akun'        => $mitra->users()->orderBy('username')->get(['id', 'username', 'name', 'is_active', 'last_login_at']),
         ]);
     }
@@ -165,18 +171,64 @@ class MitraDropshipController extends Controller
     }
 
     /** Tagihkan manual pesanan yang barangnya sudah keluar (mis. retur tanggungan partner). */
-    public function tagihkan(int $id, int $linkId, JubelioOrderSyncService $sync)
+    public function selesaikan(Request $request, int $id, int $linkId, JubelioOrderSyncService $sync)
     {
         $mitra = MitraDropship::findOrFail($id);
-        $link = JubelioOrderLink::findOrFail($linkId);
+        $cara = (string) $request->input('cara');
+        abort_unless(array_key_exists($cara, JubelioOrderSyncService::PENYELESAIAN_MITRA), 422, 'Pilihan penyelesaian tidak dikenal.');
 
-        $ok = $sync->tagihkanPesananMitra($link);
+        // Pastikan pesanan ini memang milik mitra di URL.
+        $link = JubelioOrderLink::whereKey($linkId)
+            ->whereIn('sales_order_id', \App\Modules\Sales\Models\SalesOrder::where('customer_id', $mitra->customer_id)->select('id'))
+            ->firstOrFail();
+        $ref = $link->jubelio_salesorder_no ?: $link->id;
+
+        try {
+            $ok = $sync->selesaikanPesananMitra($link, $cara);
+        } catch (\Throwable $e) {
+            return back()->with('error', "Pesanan $ref gagal diselesaikan: " . $e->getMessage());
+        }
         if (!$ok) {
-            return back()->with('error', 'Pesanan ' . ($link->jubelio_salesorder_no ?: $link->id)
-                . ' belum bisa ditagihkan — cek harga beli produknya di daftar harga ' . $mitra->nama_toko . '.');
+            return back()->with('error', "Pesanan $ref belum bisa diselesaikan"
+                . ($cara === 'ditagih_partner' ? ' — cek harga beli produknya di daftar harga ' . $mitra->nama_toko . '.' : '.'));
         }
 
-        return back()->with('success', 'Pesanan ' . ($link->jubelio_salesorder_no ?: $link->id) . ' ditagihkan.');
+        return back()->with('success', "Pesanan $ref: " . JubelioOrderSyncService::PENYELESAIAN_MITRA[$cara] . '.');
+    }
+
+    public function terimaSetoran(Request $request, int $id, int $setoranId)
+    {
+        $data = $request->validate(['cash_account_id' => 'required|exists:accounts,id']);
+        $setoran = \App\Modules\Sales\Models\MitraSetoran::where('mitra_dropship_id', $id)->findOrFail($setoranId);
+
+        try {
+            $this->svc->terimaSetoran($setoran, (int) $data['cash_account_id'], auth()->id());
+        } catch (\Throwable $e) {
+            return back()->with('error', 'Setoran gagal diterima: ' . $e->getMessage());
+        }
+
+        return back()->with('success', 'Setoran Rp ' . number_format($setoran->jumlah, 0, ',', '.') . ' diterima & dicatat sebagai pembayaran.');
+    }
+
+    public function tolakSetoran(Request $request, int $id, int $setoranId)
+    {
+        $data = $request->validate(['alasan' => 'required|string|max:500']);
+        $setoran = \App\Modules\Sales\Models\MitraSetoran::where('mitra_dropship_id', $id)->findOrFail($setoranId);
+
+        try {
+            $this->svc->tolakSetoran($setoran, $data['alasan'], auth()->id());
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Setoran ditolak. Alasannya tampil di aplikasi partner.');
+    }
+
+    public function buktiSetoran(int $id, int $setoranId)
+    {
+        $setoran = \App\Modules\Sales\Models\MitraSetoran::where('mitra_dropship_id', $id)->findOrFail($setoranId);
+
+        return \Illuminate\Support\Facades\Storage::disk('local')->response($setoran->bukti_path);
     }
 
     /** Coba terbitkan semua faktur pesanan selesai yang masih tertunda. */

@@ -30,7 +30,9 @@
             @forelse($mitra as $m)
                 @php $r = $ringkasan[$m->id]; @endphp
                 <tr class="border-b hover:bg-gray-50 {{ $m->is_active ? '' : 'opacity-50' }}">
-                    <td class="px-3 py-2 font-medium"><a href="{{ route('sales.mitra.show', $m->id) }}" class="text-blue-700 hover:underline">{{ $m->nama_toko }}</a></td>
+                    <td class="px-3 py-2 font-medium"><a href="{{ route('sales.mitra.show', $m->id) }}" class="text-blue-700 hover:underline">{{ $m->nama_toko }}</a>
+                        @if(!empty($setoranMenunggu[$m->id]))<span class="ml-1 px-2 py-0.5 rounded-full text-[11px] bg-amber-100 text-amber-700">{{ $setoranMenunggu[$m->id] }} setoran menunggu</span>@endif
+                    </td>
                     <td class="px-3 py-2">{{ $m->customer->name ?? '—' }}</td>
                     <td class="px-3 py-2 text-right">{{ $r['berjalan_jumlah'] }} · Rp {{ number_format($r['berjalan_nilai'], 0, ',', '.') }}</td>
                     <td class="px-3 py-2 text-right">Rp {{ number_format($r['piutang'], 0, ',', '.') }}</td>

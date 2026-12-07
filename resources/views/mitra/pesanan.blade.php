@@ -30,6 +30,9 @@
                 </div>
                 <span class="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold {{ $warna }}">{{ $label }}</span>
             </div>
+            @if(!empty($tahan[$so->id]))
+                <p class="mt-2 rounded-lg bg-red-50 text-red-700 text-[11px] p-2">⏸ Ditahan — tagihan Anda melewati batas kredit. Pesanan diproses setelah setoran diterima.</p>
+            @endif
             <ul class="mt-2 space-y-0.5 text-xs text-slate-600">
                 @foreach($so->items as $it)
                     <li class="flex justify-between gap-2">

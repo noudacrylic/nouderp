@@ -44,6 +44,16 @@ class JubelioFulfillmentService
             return $this->result($link, false, $link->labelPembatalan() . ' — jangan diproses. Konfirmasi ke admin untuk pembatalan.');
         }
 
+        // Pesanan MITRA DROPSHIP yang membuat tagihan partner melewati batas kredit ditahan
+        // sampai partner menyetor. Penanda pertama di kartu; ini penjaga server — dihitung
+        // segar karena proses massal menambah paparan pesanan demi pesanan.
+        $so = $link->sales_order_id ? \App\Modules\Sales\Models\SalesOrder::find($link->sales_order_id) : null;
+        $mitraSvc = app(\App\Modules\Sales\Services\MitraDropshipService::class);
+        $mitra = $so ? $mitraSvc->untukCustomer((int) $so->customer_id) : null;
+        if ($mitra && ($alasan = $mitraSvc->alasanTahan($mitra, $so, true))) {
+            return $this->result($link, false, $alasan);
+        }
+
         if (!$this->client->isReady()) {
             return $this->result($link, false, 'Integrasi Jubelio belum aktif/terkonfigurasi (Settings → Jubelio).');
         }

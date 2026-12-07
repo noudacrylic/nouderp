@@ -1176,7 +1176,10 @@ Route::prefix('erp/sales')->name('sales.')->group(function () {
     Route::post('/mitra/{id}/tagihkan-tertunda',  [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'tagihkanTertunda'])->whereNumber('id')->name('mitra.tagihkan-tertunda');
     Route::post('/mitra/{id}/akun',               [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'simpanAkun'])->whereNumber('id')->name('mitra.akun');
     Route::post('/mitra/{id}/akun/{userId}/aktif', [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'aktifAkun'])->whereNumber(['id', 'userId'])->name('mitra.akun.aktif');
-    Route::post('/mitra/{id}/tagihkan/{linkId}',  [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'tagihkan'])->whereNumber(['id', 'linkId'])->name('mitra.tagihkan');
+    Route::post('/mitra/{id}/selesaikan/{linkId}', [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'selesaikan'])->whereNumber(['id', 'linkId'])->name('mitra.selesaikan');
+    Route::post('/mitra/{id}/setoran/{setoranId}/terima', [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'terimaSetoran'])->whereNumber(['id', 'setoranId'])->name('mitra.setoran.terima');
+    Route::post('/mitra/{id}/setoran/{setoranId}/tolak',  [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'tolakSetoran'])->whereNumber(['id', 'setoranId'])->name('mitra.setoran.tolak');
+    Route::get ('/mitra/{id}/setoran/{setoranId}/bukti',  [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'buktiSetoran'])->whereNumber(['id', 'setoranId'])->name('mitra.setoran.bukti');
 
     // RETUR UANG
     Route::get('/returns', [\App\Modules\Sales\Controllers\SalesReturnController::class, 'index'])->name('returns.index');
@@ -1947,6 +1950,8 @@ Route::prefix('mitra')->name('mitra.')->group(function () {
         Route::get('/pesanan', [\App\Http\Controllers\Mitra\MitraAppController::class, 'pesanan'])->name('pesanan');
         Route::get('/laporan', [\App\Http\Controllers\Mitra\MitraAppController::class, 'laporan'])->name('laporan');
         Route::get('/tagihan', [\App\Http\Controllers\Mitra\MitraAppController::class, 'tagihan'])->name('tagihan');
+        Route::post('/setoran', [\App\Http\Controllers\Mitra\MitraAppController::class, 'setor'])->name('setoran');
+        Route::get('/setoran/{id}/bukti', [\App\Http\Controllers\Mitra\MitraAppController::class, 'buktiSetoran'])->whereNumber('id')->name('setoran.bukti');
     });
 });
 

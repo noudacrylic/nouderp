@@ -51,6 +51,65 @@
     </p>
 @endif
 
+@php $menunggu = $setoran->where('status', 'menunggu'); @endphp
+<div class="bg-white rounded shadow mb-4">
+    <h2 class="font-semibold text-sm px-3 py-2 border-b">Setoran partner
+        @if($menunggu->isNotEmpty())<span class="ml-1 px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-700">{{ $menunggu->count() }} menunggu verifikasi</span>@endif
+    </h2>
+    <table class="w-full text-sm">
+        <thead class="bg-gray-50 text-gray-600">
+            <tr>
+                <th class="px-3 py-2 text-left">Tanggal</th>
+                <th class="px-3 py-2 text-right">Jumlah</th>
+                <th class="px-3 py-2 text-left">Catatan</th>
+                <th class="px-3 py-2 text-left">Status</th>
+                <th class="px-3 py-2 text-right">Aksi</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse($setoran as $st)
+                @php [$stLabel, $stWarna] = \App\Modules\Sales\Models\MitraSetoran::STATUS[$st->status] ?? [$st->status, '']; @endphp
+                <tr class="border-t align-top">
+                    <td class="px-3 py-2">{{ $st->tanggal->format('d/m/Y') }}
+                        <div><a href="{{ route('sales.mitra.setoran.bukti', [$mitra->id, $st->id]) }}" target="_blank" class="text-xs text-blue-700 hover:underline">Lihat bukti</a></div>
+                    </td>
+                    <td class="px-3 py-2 text-right font-semibold">{{ $rp($st->jumlah) }}</td>
+                    <td class="px-3 py-2 text-xs text-gray-600">{{ $st->catatan_mitra ?: '—' }}
+                        @if($st->alasan_tolak)<div class="text-red-600">Ditolak: {{ $st->alasan_tolak }}</div>@endif
+                    </td>
+                    <td class="px-3 py-2"><span class="px-2 py-0.5 rounded text-xs {{ $stWarna }}">{{ $stLabel }}</span></td>
+                    <td class="px-3 py-2 text-right">
+                        @if($st->status === 'menunggu')
+                            <div class="flex flex-col gap-1 items-end">
+                                <form method="POST" action="{{ route('sales.mitra.setoran.terima', [$mitra->id, $st->id]) }}" class="flex gap-1"
+                                      onsubmit="return confirm('Terima setoran {{ $rp($st->jumlah) }}? Akan dicatat sebagai pembayaran yang melunasi faktur tertua dulu.')">
+                                    @csrf
+                                    <select name="cash_account_id" required class="border rounded px-1 py-1 text-xs">
+                                        <option value="">— masuk ke akun —</option>
+                                        @foreach($akunKas as $a)
+                                            <option value="{{ $a->id }}">{{ $a->code }} {{ $a->name }}</option>
+                                        @endforeach
+                                    </select>
+                                    <button class="bg-green-600 text-white px-2 py-1 rounded text-xs">Terima</button>
+                                </form>
+                                <form method="POST" action="{{ route('sales.mitra.setoran.tolak', [$mitra->id, $st->id]) }}" class="flex gap-1">
+                                    @csrf
+                                    <input name="alasan" required maxlength="500" placeholder="Alasan tolak" class="border rounded px-1 py-1 text-xs">
+                                    <button class="border border-red-300 text-red-700 px-2 py-1 rounded text-xs">Tolak</button>
+                                </form>
+                            </div>
+                        @elseif($st->status === 'diterima')
+                            <span class="text-xs text-gray-500">{{ $st->diverifikasi_at?->format('d/m/Y H:i') }}</span>
+                        @endif
+                    </td>
+                </tr>
+            @empty
+                <tr><td colspan="5" class="px-3 py-4 text-center text-gray-400">Belum ada setoran dari partner.</td></tr>
+            @endforelse
+        </tbody>
+    </table>
+</div>
+
 <div class="grid md:grid-cols-2 gap-4">
     <div class="bg-white rounded shadow">
         <div class="flex items-center justify-between px-3 py-2 border-b">
@@ -66,7 +125,7 @@
                     <th class="px-3 py-2 text-left">Pesanan</th>
                     <th class="px-3 py-2 text-left">Status</th>
                     <th class="px-3 py-2 text-right">Nilai</th>
-                    <th class="px-3 py-2 text-right w-24"></th>
+                    <th class="px-3 py-2 text-right w-64">Penyelesaian</th>
                 </tr>
             </thead>
             <tbody>
@@ -81,10 +140,17 @@
                         <td class="px-3 py-2 text-xs">{{ $l->last_status ?: '—' }}</td>
                         <td class="px-3 py-2 text-right">{{ $rp($l->salesOrder->grand_total ?? 0) }}</td>
                         <td class="px-3 py-2 text-right">
-                            <form method="POST" action="{{ route('sales.mitra.tagihkan', [$mitra->id, $l->id]) }}"
-                                  onsubmit="return confirm('Tagihkan pesanan ini ke {{ $mitra->nama_toko }} sekarang? Pakai untuk pesanan yang tidak akan selesai tapi tetap tanggungan partner (mis. retur karena pembeli).')">
+                            {{-- Pesanan yang tak akan "selesai" (retur / batal setelah dikirim) diputuskan di sini
+                                 sesuai kesepakatan: salah produksi/kirim = Noud, selain itu = partner. --}}
+                            <form method="POST" action="{{ route('sales.mitra.selesaikan', [$mitra->id, $l->id]) }}" class="flex gap-1 justify-end"
+                                  onsubmit="return confirm('Selesaikan pesanan ini: ' + this.cara.options[this.cara.selectedIndex].text + '?')">
                                 @csrf
-                                <button class="border px-2 py-1 rounded text-xs">Tagihkan</button>
+                                <select name="cara" class="border rounded px-1 py-1 text-xs">
+                                    @foreach($penyelesaian as $val => $lbl)
+                                        <option value="{{ $val }}">{{ $lbl }}</option>
+                                    @endforeach
+                                </select>
+                                <button class="border px-2 py-1 rounded text-xs">OK</button>
                             </form>
                         </td>
                     </tr>

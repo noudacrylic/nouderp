@@ -79,6 +79,15 @@
     $labelBatal = !empty($r['j_link']) && $r['j_link']->sedangDibatalkan() ? $r['j_link']->labelPembatalan() : null;
     $isFailed   = $isFailed || $labelBatal;
 
+    // Pesanan MITRA DROPSHIP (toko partner): tanda supaya packing tak menyertakan brosur /
+    // kartu / identitas Noud, dan penanda DITAHAN bila memprosesnya melewati batas kredit
+    // partner (penjaga keduanya di JubelioFulfillmentService::process).
+    $mitraKartu = !empty($r['is_marketplace']) && !empty($r['customer_id'])
+        ? app(\App\Modules\Sales\Services\MitraDropshipService::class)->infoKartu((int) $r['customer_id'], (int) $r['id'])
+        : null;
+    $labelTahan = $mode === 'perlu_diproses' && !$labelBatal ? ($mitraKartu['tahan'] ?? null) : null;
+    $isFailed   = $isFailed || $labelTahan;
+
     // Kurir instant yang BELUM diserahkan ke kurir → kartu oranye (batas kirim marketplace
     // ±1 jam). Merah (gagal/batal) tetap menang: itu perintah berhenti, bukan percepat.
     $isInstantAktif = (!empty($r['is_instant']) || !empty($r['j_is_instant']))
@@ -94,7 +103,7 @@
     <div class="flex items-center gap-2 flex-wrap -mx-4 -mt-4 px-4 py-2.5 rounded-t-xl border-b {{ $isFailed ? 'bg-red-600 border-red-700' : ($isInstantAktif ? 'bg-orange-500 border-orange-600' : 'bg-emerald-600 border-emerald-700') }}">
         @if($mode === 'perlu_diproses')
             <input type="checkbox" class="js-bulk-check w-4 h-4 accent-indigo-600 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                   @disabled($labelBatal)
+                   @disabled($labelBatal || $labelTahan)
                    value="{{ $r['id'] }}" data-number="{{ $r['number'] }}"
                    {{-- "Boleh diproses", bukan "lunas": pesanan tempo juga lolos, jadi
                         peringatan massal tak boleh memakai status lunas. --}}
@@ -119,6 +128,10 @@
         <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-blue-100 text-blue-700">SO</span>
         @if(!empty($r['is_marketplace']))
             <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-700">🛒 {{ $r['channel'] }}</span>
+        @endif
+        @if($mitraKartu)
+            <span class="px-2 py-0.5 rounded text-[10px] font-black bg-white text-amber-700 ring-1 ring-amber-400"
+                  title="Pesanan toko mitra — kemas TANPA brosur, kartu, atau identitas Noud">📦 DROPSHIP · {{ $mitraKartu['toko'] }}</span>
         @endif
         @php
             // Nomor untuk disalin (lihat marketplace_copy_number): TikTok/Tokopedia ambil
@@ -169,7 +182,8 @@
             <span data-penanda-batal
                   class="px-2 py-0.5 rounded text-[10px] font-black bg-white text-red-700 ring-2 ring-red-400 animate-pulse"
                   title="Jangan diproses — konfirmasi ke admin">⛔ {{ $labelBatal }}</span>
-        @elseif($isFailed)
+        @elseif($labelTahan)
+            <span class="px-2 py-0.5 rounded text-[10px] font-black bg-white text-red-700 ring-1 ring-red-300" title="{{ $labelTahan }}">⏸ DITAHAN · BATAS KREDIT</span>        @elseif($isFailed)
             <span class="px-2 py-0.5 rounded text-[10px] font-black bg-white text-red-700 ring-1 ring-red-300" title="{{ $r['process_error'] ?? '' }}">⚠ GAGAL PROSES</span>
         @endif
         @if(in_array($mode, ['belum_siap', 'belum_bayar', 'belum_lunas', 'perlu_ukur'], true) && !empty($r['reason']))
@@ -270,6 +284,11 @@
                     <span class="block text-red-600 mt-0.5">Alasan pembeli: {{ $r['j_link']->cancel_reason }}</span>
                 @endif
             </span>
+        </div>
+    @elseif($labelTahan)
+        <div class="-mx-4 px-4 py-2 bg-red-50 border-b border-red-200 text-xs text-red-800 flex items-start gap-1.5">
+            <span class="shrink-0">⏸</span>
+            <span><span class="font-bold">{{ $labelTahan }}</span> Konfirmasi ke admin.</span>
         </div>
     @elseif($isFailed && !empty($r['process_error']))
         {{-- Alasan gagal proses (agar operator tahu apa yang harus diperbaiki sebelum proses ulang) --}}
@@ -375,6 +394,9 @@
                 @if($labelBatal)
                     <span class="px-3 py-1.5 rounded text-xs font-bold text-red-700 bg-red-50 border border-red-300 cursor-not-allowed"
                           title="Pesanan sedang dibatalkan — konfirmasi ke admin">⛔ Tunggu keputusan admin</span>
+                @elseif($labelTahan)
+                    <span class="px-3 py-1.5 rounded text-xs font-bold text-red-700 bg-red-50 border border-red-300 cursor-not-allowed"
+                          title="{{ $labelTahan }}">⏸ Ditahan — tunggu setoran partner</span>
                 @else
                 <form action="{{ route('pos.fulfillment.proses', $r['id']) }}" method="POST"
                       onsubmit="return confirm('Jalankan proses Jubelio untuk {{ $r['number'] }}? (picking → faktur → resi otomatis)')">

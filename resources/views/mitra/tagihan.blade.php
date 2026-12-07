@@ -25,6 +25,60 @@
     </div>
 </div>
 
+<details class="bg-white rounded-2xl shadow-sm p-4 mb-3" @if($errors->any()) open @endif>
+    <summary class="font-semibold text-sm text-blue-800 cursor-pointer list-none flex justify-between items-center">
+        <span>⬆ Kirim bukti setor</span><span class="text-slate-400">›</span>
+    </summary>
+    <form method="POST" action="{{ route('mitra.setoran') }}" enctype="multipart/form-data" class="mt-3 space-y-3 text-sm">
+        @csrf
+        <div class="grid grid-cols-2 gap-2">
+            <label class="block">
+                <span class="text-xs text-slate-500">Tanggal transfer</span>
+                <input type="date" name="tanggal" required max="{{ now()->toDateString() }}" value="{{ old('tanggal', now()->toDateString()) }}"
+                       class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2">
+            </label>
+            <label class="block">
+                <span class="text-xs text-slate-500">Jumlah (Rp)</span>
+                <input type="text" name="jumlah" required inputmode="numeric" value="{{ old('jumlah', $ringkasan['piutang'] > 0 ? number_format($ringkasan['piutang'], 0, ',', '.') : '') }}"
+                       class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-right">
+            </label>
+        </div>
+        <label class="block">
+            <span class="text-xs text-slate-500">Foto / PDF bukti transfer</span>
+            <input type="file" name="bukti" required accept="image/*,application/pdf" class="mt-1 block w-full text-xs">
+        </label>
+        <label class="block">
+            <span class="text-xs text-slate-500">Catatan (opsional)</span>
+            <input type="text" name="catatan" maxlength="500" value="{{ old('catatan') }}" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2">
+        </label>
+        @if($errors->any())
+            <p class="text-xs text-red-600">{{ $errors->first() }}</p>
+        @endif
+        <button class="w-full bg-blue-800 text-white font-semibold rounded-xl py-2.5">Kirim</button>
+    </form>
+</details>
+
+@if($setoran->isNotEmpty())
+    <h2 class="font-semibold text-sm mb-2 px-1">Riwayat setor</h2>
+    <div class="bg-white rounded-2xl shadow-sm divide-y divide-slate-100 mb-4">
+        @foreach($setoran as $st)
+            @php [$stLabel, $stWarna] = \App\Modules\Sales\Models\MitraSetoran::STATUS[$st->status] ?? [$st->status, 'bg-slate-100']; @endphp
+            <div class="p-3 text-sm">
+                <div class="flex justify-between items-center gap-2">
+                    <div>
+                        <p class="font-semibold">{{ $rp($st->jumlah) }}</p>
+                        <p class="text-[11px] text-slate-400">{{ $st->tanggal->translatedFormat('d M Y') }} · <a href="{{ route('mitra.setoran.bukti', $st->id) }}" class="underline" target="_blank">bukti</a></p>
+                    </div>
+                    <span class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold {{ $stWarna }}">{{ $stLabel }}</span>
+                </div>
+                @if($st->status === 'ditolak' && $st->alasan_tolak)
+                    <p class="mt-1 text-xs text-red-600">Alasan: {{ $st->alasan_tolak }}</p>
+                @endif
+            </div>
+        @endforeach
+    </div>
+@endif
+
 <h2 class="font-semibold text-sm mb-2 px-1">Faktur belum lunas</h2>
 <div class="space-y-2">
     @forelse($faktur as $f)

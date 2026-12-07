@@ -336,6 +336,186 @@ class JubelioMitraDropshipTest extends TestCase
         $this->assertSame('user', \App\Models\User::where('username', 'staf1')->value('role'));
     }
 
+    // ───────────────────────── Tahap 3: batas kredit, setoran, retur ─────────────────────────
+
+    /** Pesanan mitra ke-N (id Jubelio berbeda), harga beli 15.000 × 2 = 30.000. */
+    private function pesananKe(int $n, array $o = []): array
+    {
+        return $this->pesanan(array_merge(['salesorder_id' => 900 + $n, 'salesorder_no' => "SP-MITRA-$n"], $o));
+    }
+
+    /** Buat N pesanan mitra yang sudah SELESAI → N faktur @30.000. */
+    private function fakturMitra(int $n): void
+    {
+        $details = [];
+        for ($i = 1; $i <= $n; $i++) {
+            $details[] = $this->pesananKe($i, ['tracking_number' => "SPX$i", 'marked_as_complete' => true]);
+        }
+        $svc = $this->sync(...$details);
+        for ($i = 1; $i <= $n; $i++) {
+            $svc->syncOrderById(900 + $i);
+        }
+    }
+
+    private function akunBank(): int
+    {
+        return Account::firstOrCreate(['code' => '1102'], [
+            'name' => 'Bank BCA', 'type' => 'asset', 'normal_balance' => 'debit', 'account_category' => 'cash', 'is_active' => true,
+        ])->id;
+    }
+
+    public function test_pesanan_ditahan_bila_melewati_batas_kredit(): void
+    {
+        $this->hargaBeli(15000);
+        $this->mitra->update(['batas_kredit' => 40000]);
+
+        $svc = $this->sync($this->pesananKe(1, ['tracking_number' => 'SPX1']), $this->pesananKe(2));
+        $svc->syncOrderById(901); // terkirim, belum ditagih → paparan 30.000
+        $link2 = $svc->syncOrderById(902);
+
+        $so2 = SalesOrder::find($link2->sales_order_id);
+        $mitraSvc = app(MitraDropshipService::class);
+        $this->assertEqualsWithDelta(30000.0, $mitraSvc->paparan($this->mitra, true), 0.01);
+        $this->assertNotNull($mitraSvc->alasanTahan($this->mitra, $so2, true), '30.000 + 30.000 > batas 40.000');
+
+        $hasil = app(\App\Modules\Marketplace\Jubelio\Services\JubelioFulfillmentService::class)->process($link2);
+        $this->assertFalse($hasil['success']);
+        $this->assertStringContainsString('batas kredit', $hasil['message']);
+        $this->assertNotNull(app(MitraDropshipService::class)->infoKartu($this->mitraCustomerId, $so2->id)['tahan']);
+
+        // Kartu Pemrosesan (pola PenandaBatalPackingTest: SO tanpa baris → langsung "Siap Proses").
+        $so3 = SalesOrder::create([
+            'order_number' => 'SO-MITRA-KARTU', 'customer_id' => $this->mitraCustomerId, 'warehouse_id' => $this->warehouseId,
+            'order_date' => now()->toDateString(), 'global_discount_type' => 'nominal',
+            'status' => 'confirmed', 'grand_total' => 30000, 'paid_amount' => 0,
+        ]);
+        \App\Modules\Marketplace\Jubelio\Models\JubelioOrderLink::create([
+            'jubelio_salesorder_id' => 9903, 'jubelio_salesorder_no' => 'SP-MITRA-KARTU',
+            'sales_order_id' => $so3->id, 'store' => 'Toko Partner', 'dp_posted' => true,
+        ]);
+        $this->actingAs(\App\Models\User::factory()->create(['role' => 'super_admin', 'is_active' => true]));
+        $this->get(route('pos.fulfillment.perlu-diproses'))->assertOk()
+            ->assertSee('DROPSHIP · Toko Partner')->assertSee('DITAHAN · BATAS KREDIT')->assertSee('Ditahan — tunggu setoran partner');
+
+        // Batas dinaikkan → boleh.
+        $this->mitra->update(['batas_kredit' => 100000]);
+        $this->assertNull($mitraSvc->alasanTahan($this->mitra->fresh(), $so2, true));
+    }
+
+    public function test_setoran_diterima_melunasi_faktur_tertua_dulu(): void
+    {
+        $this->hargaBeli(15000);
+        $this->fakturMitra(2);
+        $this->assertSame(2, SalesInvoice::where('customer_id', $this->mitraCustomerId)->count());
+
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $this->actingAs($this->akunMitra());
+        $this->post('/mitra/setoran', [
+            'tanggal' => now()->toDateString(), 'jumlah' => '45.000',
+            'bukti'   => \Illuminate\Http\UploadedFile::fake()->image('tf.jpg'),
+        ])->assertRedirect(route('mitra.tagihan'));
+        $setoran = \App\Modules\Sales\Models\MitraSetoran::firstOrFail();
+        $this->assertSame('menunggu', $setoran->status);
+        $this->get(route('mitra.setoran.bukti', $setoran->id))->assertOk();
+        $this->get('/mitra/tagihan')->assertOk()->assertSee('Menunggu verifikasi');
+
+        $this->actingAs(\App\Models\User::factory()->create(['role' => 'super_admin', 'is_active' => true]));
+        $this->get(route('sales.mitra.show', $this->mitra->id))->assertOk()->assertSee('1 menunggu verifikasi');
+        $this->post(route('sales.mitra.setoran.terima', [$this->mitra->id, $setoran->id]), ['cash_account_id' => $this->akunBank()])
+            ->assertSessionHas('success');
+
+        $inv = SalesInvoice::where('customer_id', $this->mitraCustomerId)->orderBy('id')->get();
+        $this->assertEqualsWithDelta(0.0, (float) $inv[0]->fresh()->remaining_amount, 0.01, 'faktur tertua lunas');
+        $this->assertEqualsWithDelta(15000.0, (float) $inv[1]->fresh()->remaining_amount, 0.01, 'sisanya mencicil faktur berikutnya');
+        $this->assertSame('diterima', $setoran->fresh()->status);
+        $this->assertCount(2, $setoran->fresh()->payment_ids);
+    }
+
+    public function test_setoran_berlebih_menjadi_saldo_dan_setoran_bisa_ditolak(): void
+    {
+        $this->hargaBeli(15000);
+        $this->fakturMitra(1);
+        $svc = app(MitraDropshipService::class);
+        $bukti = \Illuminate\Http\UploadedFile::fake()->image('tf.jpg');
+        \Illuminate\Support\Facades\Storage::fake('local');
+
+        $lebih = $svc->simpanSetoran($this->mitra, ['tanggal' => now()->toDateString(), 'jumlah' => 40000], $bukti, null);
+        $svc->terimaSetoran($lebih, $this->akunBank(), null);
+        $this->assertEqualsWithDelta(0.0, (float) SalesInvoice::where('customer_id', $this->mitraCustomerId)->first()->remaining_amount, 0.01);
+        $this->assertEqualsWithDelta(10000.0, (float) \App\Models\CustomerOverpayment::where('customer_id', $this->mitraCustomerId)->sum('amount'), 0.01,
+            'kelebihan setor jadi saldo partner');
+
+        $salah = $svc->simpanSetoran($this->mitra, ['tanggal' => now()->toDateString(), 'jumlah' => 5000], $bukti, null);
+        $svc->tolakSetoran($salah, 'Bukti buram', null);
+        $this->assertSame('ditolak', $salah->fresh()->status);
+        $this->expectException(\DomainException::class);
+        $svc->terimaSetoran($salah->fresh(), $this->akunBank(), null);
+    }
+
+    public function test_batal_setelah_dikirim_tidak_membuka_retur_marketplace(): void
+    {
+        $this->hargaBeli(15000);
+        $svc = $this->sync(
+            $this->pesananKe(1, ['tracking_number' => 'SPX1']),
+            $this->pesananKe(1, ['tracking_number' => 'SPX1', 'is_canceled' => true, 'shipped_date' => now()->toDateString()]),
+        );
+        $link = $svc->syncOrderById(901);
+        $svc->syncOrderById(901);
+
+        $this->assertSame(0, \App\Modules\Sales\Models\SalesReturn::count(), 'retur mitra diputuskan admin, bukan otomatis');
+        $this->assertNotSame('void', SalesOrder::find($link->sales_order_id)->status);
+        $belum = app(MitraDropshipService::class)->belumDitagih($this->mitra);
+        $this->assertCount(1, $belum, 'muncul di daftar menunggu keputusan');
+        [$label] = app(MitraDropshipService::class)->statusPesanan(SalesOrder::find($link->sales_order_id), $link->fresh(), false);
+        $this->assertSame('Retur · menunggu keputusan', $label);
+    }
+
+    public function test_penyelesaian_retur_mitra(): void
+    {
+        $this->hargaBeli(15000);
+        $svc = $this->sync(
+            $this->pesananKe(1, ['tracking_number' => 'SPX1']),
+            $this->pesananKe(2, ['tracking_number' => 'SPX2']),
+            $this->pesananKe(3, ['tracking_number' => 'SPX3']),
+        );
+        $l1 = $svc->syncOrderById(901);
+        $l2 = $svc->syncOrderById(902);
+        $l3 = $svc->syncOrderById(903);
+        $stokAwal = (float) ProductStock::where('product_id', $this->productId)->value('qty_on_hand');
+
+        // Tanggungan partner → ditagih harga beli.
+        $this->assertTrue($svc->selesaikanPesananMitra($l1, 'ditagih_partner'));
+        $this->assertEqualsWithDelta(30000.0, (float) SalesInvoice::where('sales_order_id', $l1->sales_order_id)->value('grand_total'), 0.01);
+
+        // Salah Noud, barang kembali → SO & SJ void, stok kembali, tanpa faktur.
+        $this->assertTrue($svc->selesaikanPesananMitra($l2, 'noud_kembali'));
+        $this->assertSame('void', SalesOrder::find($l2->sales_order_id)->status);
+        $this->assertSame(0, SalesInvoice::where('sales_order_id', $l2->sales_order_id)->count());
+        $this->assertEqualsWithDelta($stokAwal + 2, (float) ProductStock::where('product_id', $this->productId)->value('qty_on_hand'), 0.001);
+
+        // Salah Noud, barang hilang → faktur Rp0, HPP tetap terbukukan.
+        $this->assertTrue($svc->selesaikanPesananMitra($l3, 'noud_hilang'));
+        $inv = SalesInvoice::where('sales_order_id', $l3->sales_order_id)->firstOrFail();
+        $this->assertEqualsWithDelta(0.0, (float) $inv->grand_total, 0.01, 'partner tak ditagih');
+        $jurnal = \App\Core\Journal\Journal::where('reference_type', 'sales_invoice')->where('reference_id', $inv->id)->firstOrFail();
+        $hpp = (float) \Illuminate\Support\Facades\DB::table('journal_lines')->where('journal_id', $jurnal->id)
+            ->where('account_id', Account::where('code', '5001')->value('id'))->sum('debit');
+        $this->assertEqualsWithDelta(18000.0, $hpp, 0.01, 'kerugian Noud = HPP 2 × 9.000');
+
+        $this->assertCount(0, app(MitraDropshipService::class)->belumDitagih($this->mitra), 'semua sudah diputuskan');
+        $this->assertSame('noud_hilang', $l3->fresh()->mitra_penyelesaian);
+    }
+
+    public function test_peringatan_dropship_di_meja_packing(): void
+    {
+        $this->hargaBeli(15000);
+        $link = $this->sync($this->pesanan(['tracking_number' => 'SPX1']))->syncOrderById(self::SO_ID);
+        $catatan = new \App\Modules\POS\Models\PackingCatatan(['sales_order_id' => $link->sales_order_id, 'resi' => 'SPX1']);
+
+        $detail = app(\App\Modules\POS\Services\MejaPackingService::class)->detail($catatan);
+        $this->assertStringContainsString('DROPSHIP Toko Partner', implode(' ', $detail['peringatan']));
+    }
+
     public function test_harga_khusus_toko_tidak_dikirim_ke_toko_mitra(): void
     {
         $hasil = app(JubelioProductSyncService::class)

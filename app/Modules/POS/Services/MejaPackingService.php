@@ -214,6 +214,10 @@ class MejaPackingService
             $peringatan[] = 'Belum lunas — sisa Rp ' . number_format((float) $so->grand_total - (float) $so->paid_amount, 0, ',', '.');
         }
         if ($c->ulang) $peringatan[] = 'Packing ulang (pesanan ini pernah dipacking).';
+        // Pesanan toko mitra dropship: pembelinya pelanggan partner, bukan pelanggan Noud.
+        if ($so && ($mitra = app(\App\Modules\Sales\Services\MitraDropshipService::class)->untukCustomer((int) $so->customer_id))) {
+            $peringatan[] = 'DROPSHIP ' . $mitra->nama_toko . ' — kemas TANPA brosur, kartu, atau identitas Noud.';
+        }
 
         return [
             'id'         => $c->id,

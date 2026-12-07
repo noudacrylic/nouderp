@@ -8,6 +8,7 @@ use App\Modules\Marketplace\Jubelio\Models\JubelioOrderLink;
 use App\Modules\Production\Services\PreorderAutoProductionService;
 use App\Modules\Sales\Models\MitraDropship;
 use App\Modules\Sales\Models\MitraHarga;
+use App\Modules\Sales\Models\MitraSetoran;
 use App\Modules\Sales\Models\SalesOrder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -170,6 +171,7 @@ class MitraDropshipService
             ->whereNotNull('sales_order_id')
             ->where('sj_created', true)
             ->where('invoice_posted', false)
+            ->whereNull('mitra_penyelesaian')
             ->whereIn('sales_order_id', SalesOrder::where('customer_id', $mitra->customer_id)
                 ->where('status', '!=', SalesOrderStatus::VOID->value)->select('id'))
             ->with('salesOrder:id,order_number,order_date,grand_total,customer_po_number')
@@ -208,7 +210,9 @@ class MitraDropshipService
             'berjalan_nilai'  => $nilaiBerjalan,
             'piutang'         => $piutang,
             'omzet_bulan_ini' => $omzet,
-            'sisa_kredit'     => $batas > 0 ? $batas - $nilaiBerjalan - $piutang : null,
+            // Sama dengan dasar penahanan pesanan (paparan): tagihan + barang terkirim belum
+            // ditagih. Pesanan yang belum diproses belum memakai kredit.
+            'sisa_kredit'     => $batas > 0 ? round($batas - $this->paparan($mitra, true), 2) : null,
         ];
     }
 
@@ -219,6 +223,172 @@ class MitraDropshipService
             ->where('status', 'posted')
             ->whereRaw('grand_total - COALESCE(advance_applied,0) - COALESCE(paid_amount,0) - COALESCE(returned_amount,0) > 0.5')
             ->orderBy('invoice_date');
+    }
+
+    // ───────────────────────── Batas kredit ─────────────────────────
+
+    /** @var array<int,float> paparan per mitra, cache per request (singleton) — hanya untuk tampilan */
+    private array $paparanCache = [];
+
+    /** @var array<int,?MitraDropship> */
+    private array $mitraCache = [];
+
+    /**
+     * Uang Noud yang sedang "dipegang" partner: tagihan belum disetor + barang yang sudah
+     * keluar tapi belum ditagih. Pesanan yang belum diproses TIDAK dihitung — ia baru
+     * menambah paparan saat diproses, dan di situlah batas kreditnya dijaga.
+     */
+    public function paparan(MitraDropship $mitra, bool $segar = false): float
+    {
+        if (!$segar && isset($this->paparanCache[$mitra->id])) {
+            return $this->paparanCache[$mitra->id];
+        }
+
+        $piutang = (float) $this->fakturTerbuka($mitra)->get()->sum(fn ($i) => max(0, $i->remaining_amount));
+        $terkirim = (float) SalesOrder::whereIn('id', $this->belumDitagih($mitra)->pluck('sales_order_id'))->sum('grand_total');
+
+        return $this->paparanCache[$mitra->id] = round($piutang + $terkirim, 2);
+    }
+
+    /**
+     * Alasan pesanan mitra ini DITAHAN (belum boleh diproses), atau null bila boleh.
+     * Ditahan bila memproses pesanan ini membuat paparan melewati batas kredit.
+     * `$segar` = hitung ulang dari DB (wajib di penjaga server; proses massal menambah
+     * paparan pesanan demi pesanan).
+     */
+    public function alasanTahan(MitraDropship $mitra, SalesOrder $so, bool $segar = false): ?string
+    {
+        $batas = (float) $mitra->batas_kredit;
+        if ($batas <= 0 || $so->status === SalesOrderStatus::VOID->value) {
+            return null;
+        }
+        $sudahKeluar = JubelioOrderLink::where('sales_order_id', $so->id)->where('sj_created', true)->exists();
+        if ($sudahKeluar) {
+            return null;
+        }
+
+        $paparan = $this->paparan($mitra, $segar);
+        if ($paparan + (float) $so->grand_total <= $batas + 0.5) {
+            return null;
+        }
+
+        return 'Ditahan — batas kredit ' . $mitra->nama_toko . ' terlampaui (tagihan + barang terkirim Rp '
+            . number_format($paparan, 0, ',', '.') . ' dari batas Rp ' . number_format($batas, 0, ',', '.')
+            . '). Proses setelah partner menyetor.';
+    }
+
+    /**
+     * Penanda kartu Pemrosesan untuk pesanan mitra: nama toko (supaya packing tak memasukkan
+     * brosur/kartu Noud) dan alasan tahan bila ada. Null bila bukan pesanan mitra.
+     *
+     * @return array{toko:string,tahan:?string}|null
+     */
+    public function infoKartu(?int $customerId, ?int $soId): ?array
+    {
+        if (!$customerId) {
+            return null;
+        }
+        if (!array_key_exists($customerId, $this->mitraCache)) {
+            $this->mitraCache[$customerId] = $this->untukCustomer($customerId);
+        }
+        $mitra = $this->mitraCache[$customerId];
+        if (!$mitra) {
+            return null;
+        }
+        $so = $soId ? SalesOrder::find($soId) : null;
+
+        return ['toko' => $mitra->nama_toko, 'tahan' => $so ? $this->alasanTahan($mitra, $so) : null];
+    }
+
+    // ───────────────────────── Setoran ─────────────────────────
+
+    /** Partner mengunggah bukti setor dari /mitra. */
+    public function simpanSetoran(MitraDropship $mitra, array $data, \Illuminate\Http\UploadedFile $bukti, ?int $userId): MitraSetoran
+    {
+        $path = $bukti->store('mitra-setoran/' . $mitra->id, 'local');
+
+        return MitraSetoran::create([
+            'mitra_dropship_id' => $mitra->id,
+            'tanggal'           => $data['tanggal'],
+            'jumlah'            => $data['jumlah'],
+            'bukti_path'        => $path,
+            'catatan_mitra'     => $data['catatan'] ?? null,
+            'status'            => 'menunggu',
+            'diunggah_oleh'     => $userId,
+        ]);
+    }
+
+    /**
+     * Terima setoran → pembayaran pelanggan yang melunasi faktur TERTUA dulu. Satu pembayaran
+     * per faktur (mesin pembayaran menolak multi-faktur yang tak lunas penuh); sisa uang
+     * yang melebihi semua tagihan menjadi saldo pelanggan (kelebihan bayar) di pembayaran
+     * terakhir, otomatis terpakai untuk faktur berikutnya.
+     */
+    public function terimaSetoran(MitraSetoran $setoran, int $cashAccountId, ?int $userId): MitraSetoran
+    {
+        return DB::transaction(function () use ($setoran, $cashAccountId, $userId) {
+            $setoran = MitraSetoran::lockForUpdate()->findOrFail($setoran->id);
+            if ($setoran->status !== 'menunggu') {
+                throw new \DomainException('Setoran ini sudah ' . $setoran->status . '.');
+            }
+            $mitra = $setoran->mitra;
+            $faktur = $this->fakturTerbuka($mitra)->orderBy('id')->get();
+            if ($faktur->isEmpty()) {
+                throw new \DomainException('Tidak ada faktur terbuka untuk dilunasi. Tolak setoran ini atau tunggu fakturnya terbit.');
+            }
+
+            $paymentSvc = app(CustomerPaymentService::class);
+            $sisa = round((float) $setoran->jumlah, 2);
+            $paymentIds = [];
+
+            foreach ($faktur as $i => $inv) {
+                if ($sisa <= 0.004) {
+                    break;
+                }
+                $terakhir = $i === $faktur->count() - 1;
+                $bayar = $terakhir ? $sisa : min($sisa, round(max(0, $inv->remaining_amount), 2));
+                if ($bayar <= 0.004) {
+                    continue;
+                }
+                $payment = $paymentSvc->create([
+                    'customer_id'     => $mitra->customer_id,
+                    'date'            => $setoran->tanggal->toDateString(),
+                    'cash_account_id' => $cashAccountId,
+                    'amount'          => $bayar,
+                    'payment_type'    => 'invoice',
+                    'notes'           => 'Setoran mitra ' . $mitra->nama_toko . ' #' . $setoran->id,
+                ]);
+                $paymentSvc->post($payment->id, null, [$inv->id], [], false);
+                $paymentIds[] = $payment->id;
+                $sisa = round($sisa - $bayar, 2);
+            }
+
+            $setoran->update([
+                'status'            => 'diterima',
+                'cash_account_id'   => $cashAccountId,
+                'payment_ids'       => $paymentIds,
+                'diverifikasi_oleh' => $userId,
+                'diverifikasi_at'   => now(),
+            ]);
+            unset($this->paparanCache[$mitra->id]);
+
+            return $setoran;
+        });
+    }
+
+    public function tolakSetoran(MitraSetoran $setoran, string $alasan, ?int $userId): MitraSetoran
+    {
+        if ($setoran->status !== 'menunggu') {
+            throw new \DomainException('Setoran ini sudah ' . $setoran->status . '.');
+        }
+        $setoran->update([
+            'status'            => 'ditolak',
+            'alasan_tolak'      => $alasan,
+            'diverifikasi_oleh' => $userId,
+            'diverifikasi_at'   => now(),
+        ]);
+
+        return $setoran;
     }
 
     // ───────────────────────── Aplikasi Mitra (/mitra) ─────────────────────────
@@ -242,8 +412,13 @@ class MitraDropshipService
         $st = $link?->last_status;
 
         return match (true) {
+            // Penyelesaian admin & retur menang atas "Batal": pesanan batal SETELAH dikirim
+            // diperlakukan sebagai retur (ditagih ke partner atau ditanggung Noud).
+            in_array($link?->mitra_penyelesaian, ['noud_kembali', 'noud_hilang'], true) => ['Retur · tanggungan Noud', 'bg-slate-200 text-slate-600'],
+            ($st === 'returned' || $st === 'canceled') && $berfaktur            => ['Retur · ditagih', 'bg-red-100 text-red-700'],
+            $st === 'returned' || ($st === 'canceled' && $so->status !== SalesOrderStatus::VOID->value && $link?->sj_created)
+                                                                                => ['Retur · menunggu keputusan', 'bg-amber-100 text-amber-700'],
             $so->status === SalesOrderStatus::VOID->value || $st === 'canceled' => ['Batal', 'bg-slate-200 text-slate-600'],
-            $st === 'returned'                                                  => ['Retur', 'bg-red-100 text-red-700'],
             $berfaktur                                                          => ['Selesai · ditagih', 'bg-emerald-100 text-emerald-700'],
             $st === 'completed'                                                 => ['Selesai', 'bg-emerald-100 text-emerald-700'],
             $st === 'shipped'                                                   => ['Dikirim', 'bg-sky-100 text-sky-700'],

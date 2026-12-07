@@ -56,6 +56,7 @@ class MitraAppController extends Controller
             'orders'   => $orders,
             'filter'   => $filter,
             'pelengkap' => $this->svc->pelengkapPesanan($orders->items()),
+            'tahan'    => collect($orders->items())->mapWithKeys(fn ($so) => [$so->id => $this->svc->alasanTahan($mitra, $so)])->filter()->all(),
         ]);
     }
 
@@ -79,6 +80,36 @@ class MitraAppController extends Controller
             'ringkasan'  => $this->svc->ringkasan($mitra),
             'faktur'     => $this->svc->fakturTerbuka($mitra)->with('items:id,sales_invoice_id,description,qty,unit_price')->get(),
             'akanDitagih' => $this->svc->akanDitagih($mitra),
+            'setoran'    => \App\Modules\Sales\Models\MitraSetoran::where('mitra_dropship_id', $mitra->id)->latest('id')->limit(10)->get(),
         ]);
+    }
+
+    /** Partner mengunggah bukti setor; admin memverifikasinya di ERP. */
+    public function setor(Request $request)
+    {
+        $mitra = $this->mitra();
+        $data = $request->validate([
+            'tanggal' => 'required|date|before_or_equal:today',
+            'jumlah'  => 'required|string|max:30',
+            'bukti'   => 'required|file|mimes:jpg,jpeg,png,webp,heic,pdf|max:8192',
+            'catatan' => 'nullable|string|max:500',
+        ], [], ['bukti' => 'Bukti transfer']);
+
+        $jumlah = (float) clean_number((string) $data['jumlah']);
+        if ($jumlah <= 0) {
+            return back()->withInput()->withErrors(['jumlah' => 'Jumlah setor belum diisi.']);
+        }
+
+        $this->svc->simpanSetoran($mitra, ['tanggal' => $data['tanggal'], 'jumlah' => $jumlah, 'catatan' => $data['catatan'] ?? null],
+            $request->file('bukti'), auth()->id());
+
+        return redirect()->route('mitra.tagihan')->with('success', 'Bukti setor terkirim. Noud akan memeriksanya.');
+    }
+
+    public function buktiSetoran(int $id)
+    {
+        $setoran = \App\Modules\Sales\Models\MitraSetoran::where('mitra_dropship_id', $this->mitra()->id)->findOrFail($id);
+
+        return \Illuminate\Support\Facades\Storage::disk('local')->response($setoran->bukti_path);
     }
 }
