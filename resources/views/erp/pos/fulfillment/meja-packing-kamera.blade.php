@@ -172,10 +172,20 @@
     function kameraPutus() {
         $('btn-kamera').style.display = '';
         perbaruiStatus();
-        if (document.visibilityState === 'visible' && !rekam) setTimeout(() => { if (!kameraHidup() && !rekam) nyalakanKamera(); }, 500);
+        if (document.visibilityState === 'visible') setTimeout(() => { if (!kameraHidup()) nyalakanKamera(true); }, 500);
     }
-    async function nyalakanKamera() {
-        if (rekam) { tampilPesan('Kamera tidak bisa diganti saat merekam. Selesaikan paket dulu.', 'gagal'); return; }
+    // Lepas kamera (aplikasi ditinggal / ditutup) supaya pembukaan berikutnya tidak berebut kamera
+    // dengan sisa halaman lama — penyebab "kamera macet saat aplikasi dibuka lagi" (7 Des, A07).
+    function lepasKamera() {
+        if (streamKamera) streamKamera.getTracks().forEach(t => t.stop());
+    }
+    let menyalakan = false;
+    // paksa = dinyalakan ulang otomatis (macet/putus), boleh walau sedang merekam: perekam menggambar
+    // dari elemen <video>, jadi cukup sumbernya yang diganti.
+    async function nyalakanKamera(paksa) {
+        if (paksa !== true && rekam) { tampilPesan('Kamera tidak bisa diganti saat merekam. Selesaikan paket dulu.', 'gagal'); return; }
+        if (menyalakan) return;
+        menyalakan = true;
         try {
             audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
             // SENGAJA tanpa requestFullscreen (7 Des): layar penuh menyembunyikan tombol Back/Home
@@ -184,11 +194,18 @@
             if (streamKamera) streamKamera.getTracks().forEach(t => t.stop());
             const id = ambil('packing.kamera.id');
             const dasar = {width: {ideal: 1920}, height: {ideal: 1080}, frameRate: {ideal: FPS}};
+            const minta = async (c) => {
+                // Kamera masih dipegang sisa halaman lama → NotReadableError; tunggu sebentar & coba lagi.
+                for (let i = 0; ; i++) {
+                    try { return await navigator.mediaDevices.getUserMedia(c); }
+                    catch (e) { if (e.name !== 'NotReadableError' || i >= 3) throw e; await tidur(1500); }
+                }
+            };
             try {
-                streamKamera = await navigator.mediaDevices.getUserMedia({audio: false,
+                streamKamera = await minta({audio: false,
                     video: Object.assign(id ? {deviceId: {exact: id}} : {facingMode: {ideal: 'environment'}}, dasar)});
             } catch (e) {
-                if (!id) throw e;
+                if (!id || e.name === 'NotReadableError' || e.name === 'NotAllowedError') throw e;
                 simpan('packing.kamera.id', '');   // kamera tersimpan tak ada lagi → pakai bawaan
                 streamKamera = await navigator.mediaDevices.getUserMedia({audio: false, video: Object.assign({facingMode: {ideal: 'environment'}}, dasar)});
             }
@@ -201,13 +218,29 @@
             await aturFokus();
             infoKamera();
             await pegangLayar();
-            bicara('Kamera siap.');
+            if (paksa !== true) bicara('Kamera siap.');
+            beku.waktu = -1; beku.n = 0;
             perbaruiStatus();
         } catch (e) {
-            tampilPesan('Kamera gagal dinyalakan: ' + e.message + '. Pastikan izin kamera diberikan.', 'gagal');
+            tampilPesan('Kamera gagal dinyalakan: ' + e.message + (e.name === 'NotReadableError'
+                ? '. Kamera sedang dipakai aplikasi lain — tutup aplikasi kamera lain lalu tekan “Nyalakan kamera”.'
+                : '. Pastikan izin kamera diberikan.'), 'gagal');
+            $('btn-kamera').style.display = '';
             bunyi('gagal');
+        } finally {
+            menyalakan = false;
         }
     }
+    // Penjaga kamera beku: track bisa tetap "live" tapi gambarnya berhenti (Chrome membisukan kamera
+    // saat di latar belakang dan kadang tak pulih). Bila waktu video tak bergerak ±6 dtk → nyalakan ulang.
+    const beku = {waktu: -1, n: 0};
+    setInterval(() => {
+        if (document.visibilityState !== 'visible' || !kameraHidup() || menyalakan) { beku.n = 0; return; }
+        const t = $('pratinjau').currentTime;
+        beku.n = (t === beku.waktu || trackKamera.muted) ? beku.n + 1 : 0;
+        beku.waktu = t;
+        if (beku.n >= 3) { beku.n = 0; tampilPesan('Kamera macet — dinyalakan ulang otomatis.', 'info'); nyalakanKamera(true); }
+    }, 2000);
     async function daftarKamera() {
         const sel = $('pilih-kamera');
         const semua = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
@@ -265,11 +298,17 @@
         try { if ('wakeLock' in navigator) kunciLayar = await navigator.wakeLock.request('screen'); } catch (e) {}
     }
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState !== 'visible') return;
+        if (document.visibilityState !== 'visible') {
+            // Ditinggal ke latar belakang: lepas kamera (kecuali sedang merekam) supaya tak beku/berebut.
+            if (!rekam) lepasKamera();
+            return;
+        }
         pegangLayar(); muat();
-        // Kamera pernah dinyalakan tapi mati selama di latar belakang → nyalakan lagi sendiri.
-        if (streamKamera && !kameraHidup() && !rekam) nyalakanKamera();
+        // Kamera pernah dinyalakan tapi kini mati (dilepas / diputus HP) → nyalakan lagi sendiri.
+        if (streamKamera && !kameraHidup()) nyalakanKamera(true);
     });
+    window.addEventListener('pagehide', lepasKamera);
+    window.addEventListener('pageshow', e => { if (e.persisted && streamKamera && !kameraHidup()) nyalakanKamera(true); });
     $('btn-kamera').addEventListener('click', nyalakanKamera);
 
     // ---- Perekam: gambar kamera + stempel waktu digambar ke kanvas, kanvas yang direkam ----
