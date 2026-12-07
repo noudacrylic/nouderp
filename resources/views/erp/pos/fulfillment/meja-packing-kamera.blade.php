@@ -92,6 +92,7 @@
             <button type="button" id="btn-salah" class="kecil" style="display:none">✕ Salah scan</button>
             <button type="button" id="btn-ketik" class="kecil">⌨ Ketik manual</button>
             <button type="button" id="btn-baca" class="kecil">📷 Baca resi</button>
+            <button type="button" id="btn-muat" class="kecil">⟳ Muat ulang</button>
         </div>
         <form id="manual"><input id="kode-manual" placeholder="Resi / nomor pesanan" autocomplete="off"><button class="biru">Kirim</button></form>
     </div>
@@ -177,10 +178,9 @@
         if (rekam) { tampilPesan('Kamera tidak bisa diganti saat merekam. Selesaikan paket dulu.', 'gagal'); return; }
         try {
             audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-            if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-                await document.documentElement.requestFullscreen().catch(() => {});
-                if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
-            }
+            // SENGAJA tanpa requestFullscreen (7 Des): layar penuh menyembunyikan tombol Back/Home
+            // Samsung A07 sehingga aplikasi sulit ditutup. Orientasi landscape cukup dari manifest.
+            if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
             if (streamKamera) streamKamera.getTracks().forEach(t => t.stop());
             const id = ambil('packing.kamera.id');
             const dasar = {width: {ideal: 1920}, height: {ideal: 1080}, frameRate: {ideal: FPS}};
@@ -618,6 +618,11 @@
             buangId(id);
             tampilPesan(j.pesan, 'info'); tampil(j);
         } catch (e) { tampilPesan(e.message, 'gagal'); }
+    });
+    // Muat ulang halaman tanpa perlu keluar aplikasi (mis. setelah login habis / kamera macet).
+    $('btn-muat').addEventListener('click', () => {
+        if (rekam || antre.length) { tampilPesan('Tunggu paket selesai & video terkirim dulu, baru muat ulang.', 'gagal'); return; }
+        location.reload();
     });
     $('btn-ketik').addEventListener('click', () => { const f = $('manual'); f.style.display = f.style.display === 'flex' ? 'none' : 'flex'; if (f.style.display === 'flex') $('kode-manual').focus(); });
     $('manual').addEventListener('submit', e => {
