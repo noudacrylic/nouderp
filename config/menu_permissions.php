@@ -321,6 +321,8 @@ return [
                     ['label' => 'Harga',    'url' => '/erp/analisa/harga',          'route_patterns' => ['analisa.harga.index', 'analisa.harga.save', 'analisa.harga.push', 'analisa.harga.terapkan', 'analisa.harga.tarik', 'analisa.harga.component.*']],
                     ['label' => 'Afiliasi', 'url' => '/erp/analisa/harga/afiliasi', 'route_patterns' => ['analisa.harga.afiliasi*']],
                     ['label' => 'Grosir',   'url' => '/erp/analisa/harga/grosir',   'route_patterns' => ['analisa.harga.grosir*']],
+                    // Harga beli standar partner dropship (Sales ▸ Mitra Dropship) + saran jual Shopee partner.
+                    ['label' => 'Dropship', 'url' => '/erp/analisa/harga/dropship', 'route_patterns' => ['analisa.harga.dropship*']],
                     // Simulasi diskon: dua bentuk (keranjang & per produk) di balik satu sub-tab,
                     // karena keduanya menjawab pertanyaan yang sama dari dua arah.
                     ['label' => 'Promo',    'url' => '/erp/analisa/harga/promo',    'route_patterns' => ['analisa.harga.promo*']],

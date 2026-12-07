@@ -1816,6 +1816,7 @@ Route::prefix('erp/analisa')->name('analisa.')->group(function () {
     // route `harga` beserta aksi-aksinya.
     Route::get('harga/afiliasi', [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'afiliasi'])->name('harga.afiliasi');
     Route::get('harga/grosir',   [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'grosir'])->name('harga.grosir');
+    Route::get('harga/dropship', [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'dropship'])->name('harga.dropship');
     Route::get('harga/promo',        [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'promo'])->name('harga.promo');
     Route::get('harga/promo/produk', [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'promoProduk'])->name('harga.promo.produk');
     Route::post('harga/promo/aktif', [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'promoAktif'])->name('harga.promo.aktif');
@@ -1826,6 +1827,7 @@ Route::prefix('erp/analisa')->name('analisa.')->group(function () {
     Route::post('harga/potongan',         [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'saveComponent'])->name('harga.component.save');
     Route::delete('harga/potongan/{id}',  [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'destroyComponent'])->whereNumber('id')->name('harga.component.destroy');
     Route::post('harga/{productId}',          [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'savePrice'])->whereNumber('productId')->name('harga.save');
+    Route::post('harga/{productId}/dropship', [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'saveDropship'])->whereNumber('productId')->name('harga.dropship.save');
     Route::post('harga/{productId}/grosir',   [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'saveGrosir'])->whereNumber('productId')->name('harga.grosir.save');
     Route::post('harga/{productId}/afiliasi', [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'saveAfiliasi'])->whereNumber('productId')->name('harga.afiliasi.save');
     Route::post('harga/{productId}/kirim',    [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'push'])->whereNumber('productId')->name('harga.push');

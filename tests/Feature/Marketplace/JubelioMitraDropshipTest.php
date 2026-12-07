@@ -557,4 +557,66 @@ class JubelioMitraDropshipTest extends TestCase
         $this->assertSame([[[86], 127331], [[86], 127339]], $sinkron->getArrayCopy(),
             'hanya toko Noud aktif, satu per satu, tak pernah tanpa storeId dan tak pernah toko mitra');
     }
+
+    /**
+     * 8 Des 2026: harga standar dari Analisa ▸ Harga ▸ Dropship berlaku untuk semua partner;
+     * harga khusus partner menimpanya. Mengetik harga khusus = standar tak membuat harga khusus.
+     */
+    public function test_harga_standar_dipakai_kecuali_ada_harga_khusus(): void
+    {
+        $svc = app(MitraDropshipService::class);
+        \App\Modules\Analysis\Models\ProductChannelPrice::create(['product_id' => $this->productId, 'channel' => 'dropship', 'price' => 18000]);
+
+        $this->assertEqualsWithDelta(18000.0, $svc->hargaBeli($this->mitra, $this->productId), 0.01);
+        $this->assertSame('standar', $svc->hargaEfektif($this->mitra)[$this->productId]['sumber']);
+
+        $this->assertSame(0, $svc->simpanHarga($this->mitra, [$this->productId => 18000], now()->toDateString()),
+            'sama dengan standar → tak perlu harga khusus');
+
+        $this->hargaBeli(16000);
+        $this->assertEqualsWithDelta(16000.0, $svc->hargaBeli($this->mitra, $this->productId), 0.01);
+        $this->assertSame('khusus', $svc->hargaEfektif($this->mitra)[$this->productId]['sumber']);
+    }
+
+    /** Pesanan partner tanpa harga khusus memakai harga standar. */
+    public function test_pesanan_mitra_memakai_harga_standar(): void
+    {
+        \App\Modules\Analysis\Models\ProductChannelPrice::create(['product_id' => $this->productId, 'channel' => 'dropship', 'price' => 18000]);
+
+        $link = $this->sync($this->pesanan())->syncOrderById(self::SO_ID);
+
+        $so = SalesOrder::with('items')->find($link->sales_order_id);
+        $this->assertEqualsWithDelta(18000.0, (float) $so->items->first()->unit_price, 0.01);
+    }
+
+    /** Katalog partner: saran jual = harga Shopee Noud, untung = saran − potongan − harga beli. */
+    public function test_katalog_partner_menampilkan_saran_shopee_dan_untung(): void
+    {
+        \App\Modules\Analysis\Models\ProductChannelPrice::create(['product_id' => $this->productId, 'channel' => 'dropship', 'price' => 18000]);
+        \App\Modules\Analysis\Models\ProductChannelPrice::create(['product_id' => $this->productId, 'channel' => 'shopee', 'price' => 30000]);
+        $this->mitra->update(['estimasi_fee_persen' => 10]);
+
+        $k = app(MitraDropshipService::class)->katalog($this->mitra->fresh())->first();
+        $this->assertEqualsWithDelta(30000.0, $k['acuan'], 0.01);
+        $this->assertEqualsWithDelta(3000.0, $k['potongan'], 0.01);
+        $this->assertEqualsWithDelta(9000.0, $k['untung'], 0.01); // 30.000 − 3.000 − 18.000
+
+        $this->actingAs($this->akunMitra());
+        $this->get('/mitra/katalog')->assertOk()->assertSee('Saran jual Shopee')->assertSee('Rp 30.000')->assertSee('Rp 9.000');
+    }
+
+    /** Analisa ▸ Harga ▸ Dropship: halaman terbuka, simpan & hapus harga standar. */
+    public function test_halaman_analisa_dropship_simpan_dan_hapus(): void
+    {
+        $this->actingAs(\App\Models\User::factory()->create(['role' => 'super_admin', 'is_active' => true]));
+        Product::find($this->productId)->update(['is_sellable' => true]);
+
+        $this->post(route('analisa.harga.dropship.save', $this->productId), ['price' => '18.500'])->assertSessionHas('success');
+        $this->assertEqualsWithDelta(18500.0, app(MitraDropshipService::class)->hargaStandar()[$this->productId], 0.01);
+
+        $this->get(route('analisa.harga.dropship'))->assertOk()->assertSee('Harga Dropship')->assertSee('Akrilik A4')->assertSee('18.500');
+
+        $this->post(route('analisa.harga.dropship.save', $this->productId), ['price' => ''])->assertSessionHas('success');
+        $this->assertSame([], app(MitraDropshipService::class)->hargaStandar());
+    }
 }

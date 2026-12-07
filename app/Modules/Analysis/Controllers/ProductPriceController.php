@@ -58,6 +58,88 @@ class ProductPriceController extends Controller
     }
 
     /**
+     * Harga dropship STANDAR — harga beli partner dropship (Sales ▸ Mitra Dropship) untuk
+     * semua partner, kecuali partner yang diberi harga khusus di halaman mitranya.
+     *
+     * Dibaca dari dua sisi: untung Noud (harga dropship − HPP, tanpa potongan kanal karena
+     * partner yang menanggung potongan marketplace) dan untung partner bila ia menjual di
+     * harga Shopee Noud (saran) setelah potongan Shopee. Potongan Shopee di sini memakai
+     * potongan toko Shopee Noud sebagai perkiraan.
+     */
+    public function dropship(Request $request)
+    {
+        $shopee = $this->pricing->channel('shopee');
+        abort_if(!$shopee, 404, 'Kanal Shopee belum dikonfigurasi.');
+        $shopee = $this->withFeeAssumption($request, $shopee);
+        $persen = (float) $shopee['fee']['percent'];
+        $tetap  = (float) $shopee['fee']['fixed'];
+
+        $standar = ProductChannelPrice::where('channel', \App\Modules\Sales\Services\MitraDropshipService::KANAL_STANDAR)
+            ->where('price', '>', 0)->pluck('price', 'product_id');
+
+        $rows = $this->pricing->rows('shopee', $this->hppFilters(), null, $shopee['fee'])
+            ->map(function ($r) use ($standar, $persen, $tetap) {
+                $harga = isset($standar[$r['product']['id']]) ? (float) $standar[$r['product']['id']] : null;
+
+                return $r + [
+                    'dropship' => $harga,
+                    'noud'     => PricingMath::scenario($r['hpp'], $harga, 0, 0),
+                    'partner'  => PricingMath::scenario($harga, $harga === null ? null : $r['price'], $r['fee_percent'] ?? $persen, $tetap),
+                ];
+            });
+
+        if ($search = trim((string) $request->input('search', ''))) {
+            $rows = $rows->filter(fn ($r) => stripos((string) $r['product']['name'], $search) !== false
+                || stripos((string) $r['product']['sku'], $search) !== false);
+        }
+        $tampil = $request->input('tampil', 'semua');
+        if ($tampil === 'ada') {
+            $rows = $rows->filter(fn ($r) => $r['dropship'] !== null);
+        } elseif ($tampil === 'kosong') {
+            $rows = $rows->filter(fn ($r) => $r['dropship'] === null);
+        }
+
+        $sort = $request->input('sort', 'nama');
+        $rows = match ($sort) {
+            'noud'    => $rows->sortBy(fn ($r) => $r['noud']['markup_percent'] ?? PHP_INT_MAX),
+            'partner' => $rows->sortBy(fn ($r) => $r['partner']['margin_percent'] ?? PHP_INT_MAX),
+            default   => $rows->sortBy(fn ($r) => $r['product']['name']),
+        };
+
+        $perPage = per_page_size();
+        $page    = LengthAwarePaginator::resolveCurrentPage();
+        $rows    = new LengthAwarePaginator($rows->forPage($page, $perPage)->values(), $rows->count(), $perPage, $page,
+            ['path' => $request->url(), 'query' => $request->query()]);
+
+        return view('erp.analisa.harga.dropship', [
+            'rows'   => $rows,
+            'shopee' => $shopee,
+            'sort'   => $sort,
+            'tampil' => $tampil,
+            'jumlahStandar' => $standar->count(),
+        ]);
+    }
+
+    public function saveDropship(Request $request, int $productId)
+    {
+        $request->validate(['price' => 'nullable|string']);
+        $product = Product::findOrFail($productId);
+        $price   = $this->rupiah($request->input('price'));
+        if ($price !== null && $price <= 0) {
+            $price = null;
+        }
+
+        ProductChannelPrice::updateOrCreate(
+            ['product_id' => $productId, 'channel' => \App\Modules\Sales\Services\MitraDropshipService::KANAL_STANDAR],
+            ['price' => $price],
+        );
+
+        return back()->with('success', $price === null
+            ? "Harga dropship {$product->name} dihapus — produk ini tidak lagi ditawarkan ke partner (kecuali yang punya harga khusus)."
+            : "Harga dropship {$product->name} disimpan: " . $this->format($price) . '. Berlaku untuk pesanan partner berikutnya.');
+    }
+
+    /**
      * Simulasi promo — keranjang belanja andaian: tambah produk, beri diskon, lihat untungnya.
      *
      * Berhitung di sisi peramban supaya angkanya berubah sambil diketik; rumusnya kembar

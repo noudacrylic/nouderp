@@ -70,7 +70,7 @@ class MitraDropshipController extends Controller
             'belumTagih'  => $this->svc->belumDitagih($mitra),
             'faktur'      => $this->svc->fakturTerbuka($mitra)->limit(50)->get(),
             'toko'        => JubelioChannelMap::where('customer_id', $mitra->customer_id)->get(),
-            'jumlahHarga' => count($this->svc->hargaBerlaku($mitra)),
+            'jumlahHarga' => count($this->svc->hargaEfektif($mitra)),
             'setoran'     => \App\Modules\Sales\Models\MitraSetoran::where('mitra_dropship_id', $mitra->id)->latest('id')->limit(20)->get(),
             'akunKas'     => \App\Core\Accounting\Account::where('type', \App\Enums\AccountTypeEnum::ASSET)
                 ->whereIn('account_category', ['cash', 'cash_equivalent'])->orderBy('code')->get(['id', 'code', 'name']),
@@ -82,7 +82,9 @@ class MitraDropshipController extends Controller
     public function harga(Request $request, int $id)
     {
         $mitra = MitraDropship::findOrFail($id);
-        $berlaku = $this->svc->hargaBerlaku($mitra);
+        $berlaku = $this->svc->hargaBerlaku($mitra);      // harga khusus partner ini
+        $standar = $this->svc->hargaStandar();            // Analisa ▸ Harga ▸ Dropship
+        $adaHarga = array_keys($berlaku + $standar);
 
         $query = Product::query()
             ->where('is_active', true)
@@ -93,17 +95,17 @@ class MitraDropshipController extends Controller
             $query->where(fn ($q) => $q->where('sku', 'like', "%$cari%")->orWhere('name', 'like', "%$cari%"));
         }
         if ($request->filter === 'kosong') {
-            $query->where('sync_to_jubelio', true)->whereNotIn('id', array_keys($berlaku));
+            $query->where('sync_to_jubelio', true)->whereNotIn('id', $adaHarga);
         } elseif ($request->filter === 'semua') {
             // semua produk dijual
         } else {
             // bawaan: produk yang tersinkron ke Jubelio (yang bisa dipesan lewat toko) + yang sudah berharga
-            $query->where(fn ($q) => $q->where('sync_to_jubelio', true)->orWhereIn('id', array_keys($berlaku)));
+            $query->where(fn ($q) => $q->where('sync_to_jubelio', true)->orWhereIn('id', $adaHarga));
         }
 
         $products = $query->orderBy('sku')->paginate(per_page_size())->withQueryString();
 
-        return view('erp.sales.mitra.harga', compact('mitra', 'berlaku', 'products'));
+        return view('erp.sales.mitra.harga', compact('mitra', 'berlaku', 'standar', 'products'));
     }
 
     public function simpanHarga(Request $request, int $id)

@@ -29,6 +29,9 @@ use Illuminate\Support\Facades\Log;
  */
 class MitraDropshipService
 {
+    /** Kanal harga (product_channel_prices.channel) tempat harga dropship standar disimpan. */
+    public const KANAL_STANDAR = 'dropship';
+
     /** Mitra aktif milik customer ini, atau null bila customer bukan mitra. */
     public function untukCustomer(?int $customerId): ?MitraDropship
     {
@@ -48,7 +51,84 @@ class MitraDropshipService
             ->orderByDesc('berlaku_mulai')
             ->value('harga');
 
-        return $harga === null ? null : (float) $harga;
+        if ($harga !== null) {
+            return (float) $harga;
+        }
+
+        // Tanpa harga khusus partner → harga dropship STANDAR (Analisa ▸ Harga ▸ Dropship).
+        return $this->hargaStandar([$productId])[$productId] ?? null;
+    }
+
+    /**
+     * Harga dropship standar untuk semua partner — diatur di Analisa ▸ Harga Produk ▸ Dropship,
+     * disimpan sebagai harga kanal `dropship`. Tanpa riwayat: harga yang sudah masuk ke SO tak
+     * ikut berubah, jadi yang berubah hanya pesanan berikutnya.
+     *
+     * @param array<int,int>|null $productIds null = semua
+     * @return array<int,float>
+     */
+    public function hargaStandar(?array $productIds = null): array
+    {
+        return \App\Modules\Analysis\Models\ProductChannelPrice::query()
+            ->where('channel', self::KANAL_STANDAR)
+            ->where('price', '>', 0)
+            ->when($productIds !== null, fn ($q) => $q->whereIn('product_id', $productIds))
+            ->pluck('price', 'product_id')
+            ->map(fn ($v) => (float) $v)
+            ->all();
+    }
+
+    /**
+     * Harga beli yang berlaku untuk partner ini per produk: harga khusus partner bila ada,
+     * selain itu harga standar. Produk tanpa keduanya tidak ditawarkan ke partner.
+     *
+     * @return array<int,array{harga:float,sumber:string,berlaku_mulai:?string}>
+     */
+    public function hargaEfektif(MitraDropship $mitra): array
+    {
+        $hasil = [];
+        foreach ($this->hargaStandar() as $pid => $harga) {
+            $hasil[$pid] = ['harga' => $harga, 'sumber' => 'standar', 'berlaku_mulai' => null];
+        }
+        foreach ($this->hargaBerlaku($mitra) as $pid => $h) {
+            $hasil[$pid] = ['harga' => $h['harga'], 'sumber' => 'khusus', 'berlaku_mulai' => $h['berlaku_mulai']];
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Saran harga jual partner di Shopee = harga produk itu di toko Shopee Noud (harga kanal
+     * Shopee di Analisa, atau harga dasar bila kanal Shopee tak punya harga sendiri). Hanya
+     * saran — partner bebas menentukan harga tokonya.
+     *
+     * @param array<int,int> $productIds
+     * @return array<int,float>
+     */
+    public function saranHargaShopee(array $productIds): array
+    {
+        if (!$productIds) {
+            return [];
+        }
+        $kanal = \App\Modules\Analysis\Models\ProductChannelPrice::query()
+            ->where('channel', 'shopee')->where('price', '>', 0)
+            ->whereIn('product_id', $productIds)
+            ->pluck('price', 'product_id');
+        $master = DB::table('product_prices')->where('channel', 'default')
+            ->whereIn('product_id', $productIds)->orderBy('id')
+            ->get(['product_id', 'price'])->groupBy('product_id')
+            ->map(fn ($r) => (float) $r->first()->price);
+        $dasar = DB::table('products')->whereIn('id', $productIds)->pluck('base_price', 'id');
+
+        $hasil = [];
+        foreach ($productIds as $pid) {
+            $harga = (float) ($kanal[$pid] ?? 0) ?: ((float) ($master[$pid] ?? 0) ?: (float) ($dasar[$pid] ?? 0));
+            if ($harga > 0) {
+                $hasil[(int) $pid] = $harga;
+            }
+        }
+
+        return $hasil;
     }
 
     /**
@@ -83,15 +163,19 @@ class MitraDropshipService
     {
         $berlakuMulai = Carbon::parse($berlakuMulai)->toDateString();
         $sekarang = $this->hargaBerlaku($mitra, $berlakuMulai);
+        $standar = $this->hargaStandar(array_map('intval', array_keys($harga)));
         $berubah = 0;
 
-        DB::transaction(function () use ($mitra, $harga, $berlakuMulai, $sekarang, $userId, &$berubah) {
+        DB::transaction(function () use ($mitra, $harga, $berlakuMulai, $sekarang, $standar, $userId, &$berubah) {
             foreach ($harga as $productId => $nilai) {
                 $nilai = round((float) $nilai, 2);
                 if ($nilai <= 0) {
                     continue;
                 }
-                $lama = $sekarang[(int) $productId]['harga'] ?? null;
+                // Tanpa harga khusus, harga yang berlaku = standar. Mengetik angka yang sama
+                // dengan standar tak perlu jadi harga khusus — nanti malah tak ikut saat
+                // harga standar diubah.
+                $lama = $sekarang[(int) $productId]['harga'] ?? ($standar[(int) $productId] ?? null);
                 if ($lama !== null && abs($lama - $nilai) < 0.005) {
                     continue;
                 }
@@ -475,30 +559,33 @@ class MitraDropshipService
      */
     public function katalog(MitraDropship $mitra, ?string $cari = null): Collection
     {
-        $berlaku = $this->hargaBerlaku($mitra);
+        $berlaku = $this->hargaEfektif($mitra);
         if (!$berlaku) {
             return collect();
         }
         $fee = (float) $mitra->estimasi_fee_persen / 100;
+        $saran = $this->saranHargaShopee(array_keys($berlaku));
 
         return \App\Core\Inventory\Product::query()
             ->whereIn('id', array_keys($berlaku))
             ->where('is_active', true)
             ->when($cari, fn ($q) => $q->where(fn ($w) => $w->where('sku', 'like', "%$cari%")->orWhere('name', 'like', "%$cari%")))
             ->orderBy('name')
-            ->get(['id', 'sku', 'name', 'base_price'])
-            ->map(function ($p) use ($berlaku, $fee) {
+            ->get(['id', 'sku', 'name'])
+            ->map(function ($p) use ($berlaku, $fee, $saran) {
                 $beli = $berlaku[$p->id]['harga'];
-                $acuan = (float) $p->base_price;
-                $untung = $acuan > 0 ? round($acuan * (1 - $fee) - $beli) : null;
+                $jual = $saran[$p->id] ?? null;
+                $potongan = $jual !== null ? round($jual * $fee) : null;
+                $untung = $jual !== null ? round($jual - $potongan - $beli) : null;
 
                 return [
-                    'sku'     => $p->sku,
-                    'nama'    => $p->name,
-                    'beli'    => $beli,
-                    'acuan'   => $acuan > 0 ? $acuan : null,
-                    'untung'  => $untung,
-                    'margin'  => $untung !== null && $acuan > 0 ? round($untung / $acuan * 100) : null,
+                    'sku'      => $p->sku,
+                    'nama'     => $p->name,
+                    'beli'     => $beli,
+                    'acuan'    => $jual,
+                    'potongan' => $potongan,
+                    'untung'   => $untung,
+                    'margin'   => $untung !== null && $jual > 0 ? round($untung / $jual * 100) : null,
                 ];
             });
     }

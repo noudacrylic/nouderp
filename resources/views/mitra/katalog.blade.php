@@ -12,7 +12,8 @@
 </form>
 
 <p class="text-[11px] text-slate-500 mb-2 px-1">
-    Estimasi untung dihitung bila Anda menjual di <b>harga acuan Noud</b>, setelah potongan marketplace ±{{ rtrim(rtrim(number_format($mitra->estimasi_fee_persen, 2, ',', '.'), '0'), ',') }}%.
+    <b>Saran jual</b> = harga produk yang sama di toko Shopee Noud (hanya saran — harga toko Anda bebas Anda tentukan).
+    Estimasi untung = saran jual − potongan marketplace ±{{ rtrim(rtrim(number_format($mitra->estimasi_fee_persen, 2, ',', '.'), '0'), ',') }}% − harga beli.
 </p>
 
 <div class="space-y-2">
@@ -26,8 +27,9 @@
                     <p class="font-bold text-blue-800">{{ $rp($k['beli']) }}</p>
                 </div>
                 <div>
-                    <p class="text-slate-400">Harga acuan</p>
+                    <p class="text-slate-400">Saran jual Shopee</p>
                     <p class="font-semibold">{{ $k['acuan'] ? $rp($k['acuan']) : '—' }}</p>
+                    @if($k['potongan'] !== null)<p class="text-[10px] text-slate-400">potongan ±{{ $rp($k['potongan']) }}</p>@endif
                 </div>
                 <div>
                     <p class="text-slate-400">Est. untung</p>
