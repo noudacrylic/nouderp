@@ -82,6 +82,9 @@ class LepasKeAiService
             // Tanda oper pengganti admin tak berlaku lagi: chatnya kini milik AI.
             'dioper_dari_user_id'      => null,
         ])->save();
+
+        // WA yang sudah mendapat harga tapi tak dilanjutkan pembeli: dinilai AI untuk follow-up.
+        app(FollowupService::class)->jadwalkan($c);
     }
 
     /** Syarat yang bisa diperiksa di SQL; pesanan berjalan diperiksa per chat. */

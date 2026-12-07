@@ -249,6 +249,10 @@ Schedule::command('crm:tutup-otomatis')->hourly()->name('crm-tutup-otomatis')->w
 // Chat yang sepi 3 hari (pesan terakhir dari toko, tanpa pesanan berjalan) dilepas ke AI — 7 Des 2026.
 Schedule::command('crm:lepas-ke-ai')->hourly()->name('crm-lepas-ke-ai')->withoutOverlapping(60);
 
+// Follow-up penawaran AI (7 Des 2026): nilai antrean & kirim maks 1 pesan per jalan — jam, batas
+// harian, jeda acak & rem diatur FollowupService. Tiap 5 menit supaya jedanya terasa alami.
+Schedule::command('crm:followup')->everyFiveMinutes()->name('crm-followup')->withoutOverlapping(30);
+
 // Tombol "Tarik pesan tertinggal" (Pengaturan → WAHA): impor riwayat nomor utama bila diminta.
 Schedule::command('crm:tarik-tertinggal-waha')->everyMinute()->name('crm-tarik-tertinggal-waha')->withoutOverlapping(30)->runInBackground();
 Schedule::command('crm:pantau-waha')->everyFiveMinutes()->name('crm-pantau-waha')->withoutOverlapping(60);

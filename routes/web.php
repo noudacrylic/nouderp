@@ -184,6 +184,8 @@ Route::prefix('erp')->group(function () {
         // Berdiri sebelum '/agen/{agen}' supaya 'saran' tidak dibaca sebagai agen.
         Route::get ('/agen/saran',           [\App\Modules\CRM\Controllers\CrmSaranPeriksaController::class, 'index'])->name('agen.saran.index');
         Route::post('/agen/saran/{saran}/tinjau', [\App\Modules\CRM\Controllers\CrmSaranPeriksaController::class, 'tinjau'])->name('agen.saran.tinjau');
+        Route::get ('/agen/followup',        [\App\Modules\CRM\Controllers\CrmFollowupController::class, 'index'])->name('agen.followup.index');
+        Route::post('/agen/followup',        [\App\Modules\CRM\Controllers\CrmFollowupController::class, 'simpan'])->name('agen.followup.simpan');
         Route::get ('/agen/{agen}',          [\App\Modules\CRM\Controllers\CrmAgenController::class, 'edit'])->name('agen.edit');
         Route::post('/agen/{agen}',          [\App\Modules\CRM\Controllers\CrmAgenController::class, 'update'])->name('agen.update');
         Route::post('/agen/{agen}/pengetahuan', [\App\Modules\CRM\Controllers\CrmAgenController::class, 'simpanPengetahuan'])->name('agen.pengetahuan.simpan');
