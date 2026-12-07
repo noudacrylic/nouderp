@@ -15,6 +15,10 @@ use Illuminate\Database\Eloquent\Builder;
  *  3. pesan terakhir dari toko — yang belum dibalas admin tetap tanggung jawab admin.
  * Distributor & "Bukan Costumer" tidak pernah dilepas. Label tidak diubah.
  *
+ * Yang dilepas sekalian di-Close (keputusan owner 7 Des 2026): urusannya praktis selesai, dan
+ * tab "Milik AI" (chat Open) hanya berisi chat yang sedang dibalas AI. Pelanggan yang menulis
+ * lagi membuka chatnya sendiri — dan AI yang menanganinya.
+ *
  * Admin pemegangnya dicatat di pemilik_terakhir_user_id: bila pelanggan kembali melanjutkan
  * pembahasan lama (pesanan berjalan, harga yang pernah diberikan, nego, revisi), AI
  * mengembalikan chat ke admin itu (lempar_ke `admin_terakhir`, SaranAiService). Produk lain
@@ -47,12 +51,31 @@ class LepasKeAiService
             }
         });
 
+        if (! $simulasi) {
+            $this->tutupYangTerlanjurOpen();
+        }
+
         return $hasil;
+    }
+
+    /**
+     * Jalan pertama 7 Des 2026 melepas tanpa menutup: yang dilepas & belum ada pesan baru
+     * sejak itu di-Close sekarang. Yang sudah ditulisi pelanggan lagi dibiarkan Open.
+     */
+    private function tutupYangTerlanjurOpen(): void
+    {
+        CrmConversation::query()
+            ->whereNotNull('dilepas_ke_ai_at')
+            ->whereNull('owner_user_id')
+            ->where('status', CrmConversation::STATUS_AKTIF)
+            ->where('is_distributor', false)
+            ->whereRaw('COALESCE(last_message_at, created_at) <= dilepas_ke_ai_at')
+            ->update(CrmConversation::nilaiTutup());
     }
 
     public function lepas(CrmConversation $c): void
     {
-        $c->forceFill([
+        $c->forceFill(($c->terbuka() ? CrmConversation::nilaiTutup() : []) + [
             'pemilik_terakhir_user_id' => $c->owner_user_id,
             'owner_user_id'            => null,
             'dilepas_ke_ai_at'         => now(),

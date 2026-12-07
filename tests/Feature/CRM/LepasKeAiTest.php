@@ -83,6 +83,20 @@ class LepasKeAiTest extends TestCase
         $this->assertSame($munif->id, (int) $c->pemilik_terakhir_user_id);
         $this->assertNotNull($c->dilepas_ke_ai_at);
         $this->assertSame('tanya_harga', $c->queue_state, 'Label tidak diubah.');
+        $this->assertFalse($c->terbuka(), 'Dilepas sekalian di-Close.');
+    }
+
+    public function test_terlanjur_dilepas_tanpa_close_dirapikan_kecuali_sudah_ditulisi_lagi(): void
+    {
+        $diam = $this->chat($this->admin(), nomor: '6281234500020');
+        $diam->forceFill(['owner_user_id' => null, 'dilepas_ke_ai_at' => now()->subHour()])->save();
+        $ramai = $this->chat($this->admin(), nomor: '6281234500021');
+        $ramai->forceFill(['owner_user_id' => null, 'dilepas_ke_ai_at' => now()->subHour(), 'last_message_at' => now()])->save();
+
+        app(LepasKeAiService::class)->jalankan();
+
+        $this->assertFalse($diam->refresh()->terbuka());
+        $this->assertTrue($ramai->refresh()->terbuka());
     }
 
     public function test_tidak_dilepas_bila_pesan_terakhir_dari_pelanggan_atau_belum_3_hari(): void
