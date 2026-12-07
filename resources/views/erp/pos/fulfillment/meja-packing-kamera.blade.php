@@ -165,6 +165,14 @@
     // HP dengan beberapa kamera belakang (mis. Xperia: utama, ultra-wide, tele) — browser bisa memilih
     // lensa tanpa autofokus. Lensa dipilih sendiri & diingat; fokus bisa auto atau digeser manual.
     let streamKamera = null, kunciLayar = null, trackKamera = null;
+    // Track kamera bisa mati diam-diam saat aplikasi ke latar belakang / layar terkunci (7 Des:
+    // pratinjau beku, status tetap "SIAP", resi tak pernah terbaca). Jadi selalu cek readyState.
+    const kameraHidup = () => !!(streamKamera && trackKamera && trackKamera.readyState === 'live');
+    function kameraPutus() {
+        $('btn-kamera').style.display = '';
+        perbaruiStatus();
+        if (document.visibilityState === 'visible' && !rekam) setTimeout(() => { if (!kameraHidup() && !rekam) nyalakanKamera(); }, 500);
+    }
     async function nyalakanKamera() {
         if (rekam) { tampilPesan('Kamera tidak bisa diganti saat merekam. Selesaikan paket dulu.', 'gagal'); return; }
         try {
@@ -185,6 +193,7 @@
                 streamKamera = await navigator.mediaDevices.getUserMedia({audio: false, video: Object.assign({facingMode: {ideal: 'environment'}}, dasar)});
             }
             trackKamera = streamKamera.getVideoTracks()[0];
+            trackKamera.addEventListener('ended', kameraPutus);
             $('pratinjau').srcObject = streamKamera;
             await $('pratinjau').play().catch(() => {});
             $('btn-kamera').style.display = 'none';
@@ -255,7 +264,12 @@
     async function pegangLayar() {
         try { if ('wakeLock' in navigator) kunciLayar = await navigator.wakeLock.request('screen'); } catch (e) {}
     }
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pegangLayar(); muat(); } });
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        pegangLayar(); muat();
+        // Kamera pernah dinyalakan tapi mati selama di latar belakang → nyalakan lagi sendiri.
+        if (streamKamera && !kameraHidup() && !rekam) nyalakanKamera();
+    });
     $('btn-kamera').addEventListener('click', nyalakanKamera);
 
     // ---- Perekam: gambar kamera + stempel waktu digambar ke kanvas, kanvas yang direkam ----
@@ -341,6 +355,7 @@
                     r = await fetch(URL_DASAR + it.id + '/video?seq=' + it.seq + '&mime=' + encodeURIComponent(it.mime), {method: 'POST',
                         headers: {'Content-Type': 'application/octet-stream', 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF}, body: it.blob});
                 }
+                if (r.status === 401 || r.status === 419) tandaiSesiHabis();   // potongan tetap ditahan & dicoba ulang
                 if (r.status === 410 || r.status === 404) { buangId(it.id); gagalBeruntun = 0; continue; }
                 if (r.status === 409) {
                     const j = await r.json().catch(() => ({}));
@@ -375,7 +390,12 @@
     }
     function perbaruiStatus() {
         const s = $('status');
-        if (!streamKamera) { s.className = ''; s.innerHTML = 'Tekan “Nyalakan kamera”<small>Lalu pilih meja &amp; petugas</small>'; return; }
+        if (sesiHabis) { s.className = 'rekam'; s.innerHTML = 'SESI LOGIN HABIS<small>Scan tidak terkirim — ketuk “Login ulang”</small>'; return; }
+        if (!kameraHidup()) {
+            s.className = '';
+            s.innerHTML = streamKamera ? 'Kamera mati<small>Tekan “Nyalakan kamera” lagi</small>' : 'Tekan “Nyalakan kamera”<small>Lalu pilih meja &amp; petugas</small>';
+            return;
+        }
         if (rekam && rekam.ekor) {
             s.className = 'rekam';
             s.innerHTML = '■ MENUTUP VIDEO…<small>Tahan paket di depan kamera sampai terdengar “Selesai”</small>';
@@ -417,11 +437,24 @@
         perbaruiStatus();
     }
 
+    // Sesi login habis (HP lama di latar belakang > SESSION_LIFETIME): dulu 401 diabaikan diam-diam,
+    // layar tetap "SIAP" padahal tak ada yang tercatat. Sekarang diumumkan + muat ulang ke login.
+    var sesiHabis = false;   // var: perbaruiStatus() bisa terpanggil sebelum baris ini
+    function tandaiSesiHabis() {
+        if (sesiHabis) return;
+        sesiHabis = true;
+        tampilPesan('Sesi login habis — scan tidak tercatat. Login ulang dulu (centang “Ingat saya”).', 'blokir',
+            '<button type="button" data-login="1" class="hijau">Login ulang</button>');
+        bunyi('gagal'); bicara('Sesi login habis. Login ulang dulu.');
+        perbaruiStatus();
+        // Tak ada video yang menunggu → langsung ke halaman login (kembali ke sini setelah login).
+        setTimeout(() => { if (!rekam && !antre.length) location.reload(); }, 4000);
+    }
     async function kirim(url, data) {
         const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF},
             body: JSON.stringify(Object.assign({meja: meja()}, data))});
         const j = await r.json().catch(() => ({}));
-        if (r.status === 419) throw new Error('Sesi habis — muat ulang halaman.');
+        if (r.status === 401 || r.status === 419) { tandaiSesiHabis(); throw new Error('Sesi login habis — login ulang dulu.'); }
         if (!r.ok) throw new Error(j.message || ('Gagal (' + r.status + ')'));
         return j;
     }
@@ -429,6 +462,7 @@
         if (!meja()) return;
         try {
             const r = await fetch(URL_KEADAAN + '?meja=' + meja(), {headers: {'Accept': 'application/json'}});
+            if (r.status === 401 || r.status === 419) { tandaiSesiHabis(); return; }
             if (r.ok) tampil(await r.json());
         } catch (e) {}
     }
@@ -525,7 +559,7 @@
     }
     async function bacaSekali() {
         const v = $('pratinjau');
-        if (!pembaca || !streamKamera || !bacaKameraNyala() || sibuk || v.readyState < 2) return;
+        if (!pembaca || !kameraHidup() || sesiHabis || !bacaKameraNyala() || sibuk || v.readyState < 2) return;
         let hasil;
         try { hasil = await pembaca.detect(v); } catch (e) { return; }
         const kini = Date.now();
@@ -568,6 +602,7 @@
         const t = e.target.closest('button'); if (!t) return;
         if (t.dataset.ulang) scan({so_id: parseInt(t.dataset.ulang, 10), ulang: true});
         else if (t.dataset.so) scan({so_id: parseInt(t.dataset.so, 10)});
+        else if (t.dataset.login) location.reload();
         else { tunda = null; tampilPesan(null); }
     });
     $('btn-selesai').addEventListener('click', async () => {
