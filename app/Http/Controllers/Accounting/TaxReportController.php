@@ -45,6 +45,55 @@ class TaxReportController extends Controller
         ]);
     }
 
+    /** Simulasi: seandainya Noud memakai pajak normal (PT Perorangan) dengan data ERP saat ini. */
+    public function simulasi(Request $request, \App\Modules\Finance\Services\SimulasiPajakNormalService $sim)
+    {
+        $awalData = $sim->bulanAwalData();
+        $bulanLalu = now()->subMonthNoOverflow()->startOfMonth();
+        $dari = $request->filled('dari') ? Carbon::createFromFormat('Y-m', $request->input('dari'))->startOfMonth() : $awalData->copy();
+        $sampai = $request->filled('sampai') ? Carbon::createFromFormat('Y-m', $request->input('sampai'))->startOfMonth() : $bulanLalu->copy();
+        if ($dari->lt($bulanLalu->copy()->subMonths(11)) && !$request->filled('dari')) {
+            $dari = $bulanLalu->copy()->subMonths(11);
+        }
+        if ($sampai->lt($dari)) {
+            [$dari, $sampai] = [$sampai, $dari];
+        }
+
+        $ptkpKode = array_key_exists($request->input('ptkp'), $sim::PTKP) ? $request->input('ptkp') : 'K/2';
+        $opsi = [
+            'ptkp'           => (float) $sim::PTKP[$ptkpKode],
+            'pakai_31e'      => $request->input('pasal31e', '1') === '1',
+            'investasi'      => $request->input('investasi', '0') === '1',
+            'ppn'            => in_array($request->input('ppn'), ['tidak', 'harga_tetap', 'harga_naik'], true) ? $request->input('ppn') : 'tidak',
+            'masukan_persen' => (float) str_replace(',', '.', (string) $request->input('masukan', '0')),
+        ];
+
+        $bulanan = $sim->dataBulanan($dari, $sampai);
+        $n = max(1, count($bulanan));
+        $jumlah = fn (string $k) => array_sum(array_column($bulanan, $k));
+        $faktor = 12 / $n;
+        $tahunan = [
+            'omzet'              => $jumlah('omzet') * $faktor,
+            'laba_sebelum_pajak' => $jumlah('laba_sebelum_pajak') * $faktor,
+            'hpp'                => $jumlah('hpp') * $faktor,
+            'prive'              => $jumlah('prive') * $faktor,
+        ];
+
+        $cari = $sim::cariGaji($tahunan, $opsi);
+        $gajiBulan = $request->filled('gaji') ? max(0.0, (float) clean_number($request->input('gaji'))) : $cari['terbaik']['gaji_bulan'];
+        $pilihan = $sim::skenario($tahunan, $gajiBulan, $opsi);
+        $tanpaGaji = $sim::skenario($tahunan, 0, $opsi);
+        $sekarang = $sim::pphFinalSekarang($tahunan['omzet']);
+
+        return view('erp.accounting.reports.pajak.simulasi', [
+            'dari' => $dari, 'sampai' => $sampai, 'awalData' => $awalData, 'n' => $n,
+            'ptkpKode' => $ptkpKode, 'opsi' => $opsi, 'gajiDiisi' => $request->filled('gaji'),
+            'bulanan' => $bulanan, 'tahunan' => $tahunan, 'sekarang' => $sekarang,
+            'pilihan' => $pilihan, 'tanpaGaji' => $tanpaGaji, 'terbaik' => $cari['terbaik'],
+            'grid' => array_values(array_filter($cari['baris'], fn ($s) => fmod($s['gaji_bulan'], 5_000_000) == 0.0)),
+        ]);
+    }
+
     public function masa(Request $request, int $tahun, int $bulan)
     {
         abort_unless($bulan >= 1 && $bulan <= 12, 404);

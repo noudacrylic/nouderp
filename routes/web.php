@@ -727,6 +727,7 @@ Route::prefix('erp/accounting')->group(function () {
         // Laporan Pajak — PPh Final UMKM 0,5%
         Route::prefix('pajak')->name('pajak.')->controller(\App\Http\Controllers\Accounting\TaxReportController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/simulasi', 'simulasi')->name('simulasi');
             Route::get('/{tahun}/{bulan}', 'masa')->whereNumber('tahun')->whereNumber('bulan')->name('masa');
             Route::get('/{tahun}/{bulan}/excel', 'excel')->whereNumber('tahun')->whereNumber('bulan')->name('excel');
             Route::post('/setoran', 'storeSetoran')->name('setoran.store');

@@ -24,6 +24,7 @@
         </div>
     </div>
     <form method="GET" class="flex items-end gap-2 print:hidden">
+        <a href="{{ route('accounting.reports.pajak.simulasi') }}" class="border rounded px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50">Simulasi pajak normal</a>
         <div>
             <label class="block text-xs text-gray-500 mb-1">Tahun</label>
             <select name="tahun" class="filter-auto border rounded px-2 py-1.5 text-sm">
