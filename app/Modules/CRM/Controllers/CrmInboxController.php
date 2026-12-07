@@ -3156,8 +3156,9 @@ class CrmInboxController extends Controller
 
     /**
      * Tandai / cabut distributor. Sifat KONTAK, jadi labelnya ikut dipasang:
-     * distributor selalu kembali ke pemilik terakhir dan tutup sendiri
-     * setelah sepi 3 hari (lihat model & TutupOtomatisService).
+     * distributor selalu kembali ke pemilik terakhir dan TIDAK PERNAH ditutup
+     * otomatis — "biar terbuka saja" (keputusan owner 7 Des 2026), jadi
+     * menandainya ikut membuka chat yang sedang Close.
      */
     public function distributor(CrmConversation $conversation)
     {
@@ -3166,6 +3167,9 @@ class CrmInboxController extends Controller
 
         if ($nyala) {
             $ubah['queue_state'] = CrmConversation::LABEL_DISTRIBUTOR;
+            if (! $conversation->terbuka()) {
+                $ubah += ['status' => CrmConversation::STATUS_AKTIF, 'closed_at' => null];
+            }
         } elseif ($conversation->queue_state === CrmConversation::LABEL_DISTRIBUTOR) {
             $ubah['queue_state'] = $conversation->labelAwal();
         }
@@ -3181,7 +3185,7 @@ class CrmInboxController extends Controller
         $n = $tutup->jalankan();
 
         return back()->with('success', $n
-            ? "{$n} chat Selesai/Tanya Harga/distributor yang sepi " . CrmConversation::HARI_TUTUP_OTOMATIS . ' hari ditutup.'
+            ? "{$n} chat Selesai/Tanya Harga yang sepi " . CrmConversation::HARI_TUTUP_OTOMATIS . ' hari ditutup.'
             : 'Tidak ada chat yang perlu ditutup.');
     }
 

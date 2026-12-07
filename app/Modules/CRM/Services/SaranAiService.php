@@ -164,7 +164,11 @@ class SaranAiService
         }
 
         $teks   = trim((string) ($usul['teks'] ?? ''));
-        $lempar = in_array($usul['lempar_ke'] ?? null, ['admin', 'desain', 'owner'], true) ? $usul['lempar_ke'] : null;
+        $lempar = in_array($usul['lempar_ke'] ?? null, ['admin', 'desain', 'owner', 'admin_terakhir'], true) ? $usul['lempar_ke'] : null;
+        // Admin terakhir hanya ada pada chat yang dilepas ke AI (LepasKeAiService); tanpa itu = admin layanan.
+        if ($lempar === 'admin_terakhir' && !$c->pemilik_terakhir_user_id) {
+            $lempar = 'admin';
+        }
         $butir  = mb_substr(trim((string) ($usul['butir'] ?? '')), 0, 10) ?: null;
 
         // Pesanan yang lolos pagar `buat_pesanan` (WA): masukannya disimpan, SO dibuat nanti.
@@ -418,14 +422,23 @@ class SaranAiService
      */
     private function arahkanKePeran(CrmConversation $c, ?string $lempar): void
     {
+        // Chat yang dilepas ke AI kembali ke admin yang dulu memegangnya (keputusan owner 7 Des 2026):
+        // pelanggan melanjutkan pembahasan lama. Admin itu tak lagi punya akses CRM → Admin Layanan.
+        $penerima = $lempar === 'admin_terakhir' ? $this->adminTerakhir($c) : null;
+        if ($lempar === 'admin_terakhir' && !$penerima) {
+            $lempar = 'admin';
+        }
+
         // WhatsApp ikut dioper dengan pola yang sama sejak 21 Nov 2026 (keputusan owner).
         $peran = ['desain' => 'desain', 'admin' => 'layanan', 'owner' => 'owner'][$lempar] ?? null;
-        if (!$peran) {
+        if (!$peran && !$penerima) {
             return;
         }
 
-        $penerimaId = app(MejaKerjaService::class)->pilihPengerja($peran);
-        $penerima   = $penerimaId ? User::bisaChatCrm()->find($penerimaId) : null;
+        if (!$penerima) {
+            $penerimaId = app(MejaKerjaService::class)->pilihPengerja($peran);
+            $penerima   = $penerimaId ? User::bisaChatCrm()->find($penerimaId) : null;
+        }
         $pemegang   = $c->owner_user_id ? (int) $c->owner_user_id : null;
         if (!$penerima || $pemegang === $penerima->id) {
             return;
@@ -443,6 +456,19 @@ class SaranAiService
         ])->save();
 
         app(NotifikasiChatService::class)->dioper($c, $penerima);
+    }
+
+    /**
+     * Admin yang memegang chat sebelum dilepas ke AI, bila masih punya akses CRM. Kehadirannya
+     * tidak diperiksa di sini: admin yang tidak berangkat sudah diurus PenggantiAdminService
+     * (chatnya dioper ke cadangan lalu dikembalikan) — memeriksanya malam/hari libur justru
+     * menganggap semua admin off dan chatnya lari dari admin yang memberi harga.
+     */
+    private function adminTerakhir(CrmConversation $c): ?User
+    {
+        $id = (int) $c->pemilik_terakhir_user_id;
+
+        return $id ? User::bisaChatCrm()->find($id) : null;
     }
 
     /** Saran yang sedang berlaku untuk ditampilkan di layar chat. */

@@ -104,6 +104,16 @@ class AgenPrompt
                 : 'Status: belum terdaftar sebagai pelanggan (lead).';
         }
 
+        // Dilepas ke AI setelah sepi 3 hari (keputusan owner 7 Des 2026, LepasKeAiService).
+        if ($percakapan?->dilepas_ke_ai_at && ! $percakapan->owner_user_id && $percakapan->pemilik_terakhir_user_id) {
+            $baris[] = 'Chat ini dulu dipegang admin ' . ($percakapan->pemilikTerakhir?->name ?? 'kami')
+                . ', lalu dilepas ke kamu karena sepi sejak ' . $percakapan->dilepas_ke_ai_at->translatedFormat('d M Y') . '. '
+                . 'Pembeli MELANJUTKAN pembahasan lama dengan admin itu (pesanan yang masih berjalan, harga/penawaran yang '
+                . 'pernah diberikan, jadi order, nego, revisi, komplain pesanan lama) → lempar_ke = admin_terakhir, jangan '
+                . 'menjawab isinya. Produk lain / pesanan baru → tangani seperti chat baru (profiling). '
+                . 'Hanya terima kasih / ok / stiker → balas penutup singkat, tidak dilempar.';
+        }
+
         if ($percakapan?->shopee() && ($fokus = self::fokusProduk($percakapan))) {
             $baris[] = $fokus;
         }

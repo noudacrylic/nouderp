@@ -39,6 +39,7 @@
             <option value="desain" @selected(request('lempar') === 'desain')>Admin desain</option>
             <option value="admin" @selected(request('lempar') === 'admin')>Admin layanan</option>
             <option value="owner" @selected(request('lempar') === 'owner')>Owner</option>
+            <option value="admin_terakhir" @selected(request('lempar') === 'admin_terakhir')>Admin terakhir</option>
         </select>
     </div>
     <div>
@@ -64,7 +65,7 @@
                     <span class="px-1.5 rounded text-[11px] {{ $s->conversation?->shopee() ? 'bg-orange-100 text-orange-700' : 'bg-green-100 text-green-700' }}">{{ $s->conversation?->shopee() ? 'Shopee' : 'WhatsApp' }}</span>
                     <span>{{ $s->created_at?->format('d/m H:i') }}</span>
                     @if($s->butir)<span class="px-1.5 rounded bg-gray-100">butir {{ $s->butir }}</span>@endif
-                    @if($s->lempar_ke)<span class="px-1.5 rounded bg-amber-100 text-amber-800 font-semibold">perlu {{ ['admin' => 'admin layanan', 'desain' => 'admin desain', 'owner' => 'owner'][$s->lempar_ke] ?? $s->lempar_ke }}</span>@endif
+                    @if($s->lempar_ke)<span class="px-1.5 rounded bg-amber-100 text-amber-800 font-semibold">perlu {{ ['admin' => 'admin layanan', 'desain' => 'admin desain', 'owner' => 'owner', 'admin_terakhir' => 'admin terakhir'][$s->lempar_ke] ?? $s->lempar_ke }}</span>@endif
                     <span class="px-1.5 rounded bg-gray-100">{{ $s->status }}</span>
                     @if($s->otomatis === 'terkirim')<span class="px-1.5 rounded bg-violet-100 text-violet-800 font-semibold" title="Dikirim sendiri oleh AI di luar jam kerja">🤖 terkirim AI</span>
                     @elseif($s->otomatis === 'bayangan')<span class="px-1.5 rounded bg-violet-50 text-violet-700" title="Mode bayangan: akan terkirim bila mode Otomatis">🤖 bayangan</span>

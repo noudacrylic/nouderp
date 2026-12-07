@@ -141,7 +141,8 @@ class OpenCloseTest extends TestCase
 
     /* ----------------------------------------------------- tutup otomatis */
 
-    public function test_tutup_otomatis_selesai_dan_distributor_yang_sepi_3_hari(): void
+    /** Distributor TIDAK PERNAH di-Close otomatis (keputusan owner 7 Des 2026). */
+    public function test_tutup_otomatis_selesai_yang_sepi_3_hari_distributor_tidak(): void
     {
         $selesai     = $this->chat('628111000001', ['queue_state' => CrmConversation::LABEL_SELESAI, 'last_message_at' => now()->subDays(4)]);
         $distributor = $this->chat('628111000002', ['is_distributor' => true, 'last_message_at' => now()->subDays(4)]);
@@ -151,10 +152,10 @@ class OpenCloseTest extends TestCase
         $tanyaHarga  = $this->chat('628111000005', ['queue_state' => 'tanya_harga', 'last_message_at' => now()->subDays(4)]);
         $tanyaBaru   = $this->chat('628111000006', ['queue_state' => 'tanya_harga', 'last_message_at' => now()->subDays(2)]);
 
-        $this->assertSame(3, app(TutupOtomatisService::class)->jalankan());
+        $this->assertSame(2, app(TutupOtomatisService::class)->jalankan());
 
         $this->assertFalse($selesai->fresh()->terbuka());
-        $this->assertFalse($distributor->fresh()->terbuka());
+        $this->assertTrue($distributor->fresh()->terbuka());
         $this->assertFalse($tanyaHarga->fresh()->terbuka());
         $this->assertTrue($tanyaBaru->fresh()->terbuka());
         $this->assertTrue($masihRamai->fresh()->terbuka());

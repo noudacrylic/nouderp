@@ -12,8 +12,9 @@ use App\Modules\CRM\Models\CrmConversation;
  *  - chat berlabel Tanya Harga — penanya yang tak melanjutkan (ditambahkan
  *    8 Okt 2026). Kalau ia menulis lagi < 30 hari, chatnya kembali ke
  *    pemilik & label terakhirnya, jadi tak ada yang hilang;
- *  - chat distributor — langganan yang datang dan pergi; begitu ia menulis
- *    lagi, chatnya kembali ke pemilik terakhirnya (lihat model).
+ *
+ * Chat distributor TIDAK PERNAH ditutup otomatis (keputusan owner 7 Des 2026:
+ * "biar terbuka saja") — langganan yang terus berjalan, bukan percakapan selesai.
  *
  * "Sepi" dihitung dari pesan terakhir, bukan dari saat label dipasang:
  * pelanggan yang masih mengirim ucapan terima kasih atau foto barang yang
@@ -28,9 +29,8 @@ class TutupOtomatisService
     {
         return CrmConversation::query()
             ->where('status', CrmConversation::STATUS_AKTIF)
-            ->where(fn ($q) => $q
-                ->whereIn('queue_state', CrmConversation::LABEL_TUTUP_OTOMATIS)
-                ->orWhere('is_distributor', true))
+            ->whereIn('queue_state', CrmConversation::LABEL_TUTUP_OTOMATIS)
+            ->where('is_distributor', false)
             ->whereRaw('COALESCE(last_message_at, created_at) <= ?', [now()->subDays(CrmConversation::HARI_TUTUP_OTOMATIS)])
             ->update(CrmConversation::nilaiTutup());
     }

@@ -58,8 +58,14 @@ class CrmConversation extends Model
      */
     public const HARI_KEMBALI_KE_PEMILIK = 30;
 
-    /** Chat berlabel di bawah ini & chat distributor tutup sendiri setelah sepi sekian hari. */
+    /** Chat berlabel di bawah ini tutup sendiri setelah sepi sekian hari (distributor tidak pernah). */
     public const HARI_TUTUP_OTOMATIS = 3;
+
+    /**
+     * Chat yang dipegang admin dilepas ke AI setelah sepi sekian hari — bila pesan terakhirnya
+     * dari toko & tak ada pesanan berjalan (keputusan owner 7 Des 2026, LepasKeAiService).
+     */
+    public const HARI_LEPAS_KE_AI = 3;
 
     /** Label yang ikut Close otomatis (Tanya Harga ditambahkan 8 Okt 2026). */
     public const LABEL_TUTUP_OTOMATIS = [self::LABEL_SELESAI, 'tanya_harga'];
@@ -116,6 +122,7 @@ class CrmConversation extends Model
         'unread_count'      => 'integer',
         'menunggu_admin_at' => 'datetime',
         'ai_diserahkan_at'  => 'datetime',
+        'dilepas_ke_ai_at'  => 'datetime',
         'closed_at'         => 'datetime',
         'is_distributor'    => 'boolean',
         'selalu_tutup'      => 'boolean',
@@ -136,6 +143,11 @@ class CrmConversation extends Model
         static::saving(function (self $p) {
             if ($p->owner_user_id && $p->ai_diserahkan_at) {
                 $p->ai_diserahkan_at = null;
+            }
+            // Dilepas ke AI (sepi 3 hari) juga gugur begitu dipegang manusia lagi. Pemilik
+            // terakhirnya tetap dicatat — riwayat, dan tujuan bila nanti dilepas lagi.
+            if ($p->owner_user_id && $p->dilepas_ke_ai_at) {
+                $p->dilepas_ke_ai_at = null;
             }
         });
 
@@ -222,6 +234,12 @@ class CrmConversation extends Model
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_user_id');
+    }
+
+    /** Admin yang memegang chat sebelum dilepas ke AI (LepasKeAiService). */
+    public function pemilikTerakhir(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'pemilik_terakhir_user_id');
     }
 
     /**
@@ -468,7 +486,8 @@ class CrmConversation extends Model
      *
      *  - masih Open             → tidak ada yang berubah;
      *  - nomor "selalu tutup"   → tetap Close (pesannya tetap tercatat);
-     *  - distributor            → Open, SELALU kembali ke pemilik terakhir;
+     *  - distributor            → tidak pernah di-Close otomatis (7 Des 2026); bila
+     *                             di-Close manual, Open & SELALU kembali ke pemiliknya;
      *  - ditutup < 30 hari      → Open, pemilik & label tetap (jam berapa pun);
      *  - ditutup ≥ 30 hari      → Open sebagai pesanan baru: tanpa pemilik,
      *                             label kembali ke label awal.

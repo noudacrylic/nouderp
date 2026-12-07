@@ -30,7 +30,7 @@ class CrmSaranPeriksaController extends Controller
             ->when(in_array($periksa, [CrmSaranAi::TEPAT, CrmSaranAi::SALAH], true), fn ($q) => $q->where('tinjauan', $periksa))
             ->when($butir !== '', fn ($q) => $q->where('butir', 'like', $butir . '%'))
             ->when($lempar === 'tidak', fn ($q) => $q->whereNull('lempar_ke'))
-            ->when(in_array($lempar, ['admin', 'desain', 'owner'], true), fn ($q) => $q->where('lempar_ke', $lempar))
+            ->when(in_array($lempar, ['admin', 'desain', 'owner', 'admin_terakhir'], true), fn ($q) => $q->where('lempar_ke', $lempar))
             ->when(in_array($oto, [CrmSaranAi::OTO_TERKIRIM, CrmSaranAi::OTO_BAYANGAN, CrmSaranAi::OTO_GAGAL], true), fn ($q) => $q->where('otomatis', $oto))
             ->orderByDesc('id')
             ->paginate(per_page_size())

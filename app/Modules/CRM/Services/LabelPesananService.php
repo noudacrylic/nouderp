@@ -293,6 +293,35 @@ class LabelPesananService
             ->all();
     }
 
+    /** Pesanan yang dihitung untuk "masih berjalan": dibuat dalam sekian hari terakhir. */
+    public const HARI_PESANAN_BERJALAN = 90;
+
+    /**
+     * Chat ini masih punya pesanan yang belum tuntas? Dipakai LepasKeAiService: chat dengan
+     * pesanan berjalan tetap dipegang admin, tidak dilepas ke AI (keputusan owner 7 Des 2026).
+     *
+     * Berjalan = belum batal dan labelnya (labelUntuk — sumber yang sama dengan label chat)
+     * bukan Selesai: menunggu bayar, desain, print, produksi, menunggu dikirim/pelunasan.
+     * Pesanan = yang tertaut ke chat, plus milik pelanggan ERP-nya (chat WA). Chat Shopee
+     * tak punya customer_id — cukup yang tertaut.
+     */
+    public function adaPesananBerjalan(CrmConversation $chat): bool
+    {
+        $tertaut = $this->idTertaut($chat);
+        if (! $tertaut && ! $chat->customer_id) {
+            return false;
+        }
+
+        return SalesOrder::query()
+            ->where(fn ($q) => $q
+                ->whereIn('id', $tertaut ?: [0])
+                ->when($chat->customer_id, fn ($w) => $w->orWhere('customer_id', $chat->customer_id)))
+            ->whereNotIn('status', ['void', 'cancelled'])
+            ->where('order_date', '>=', now()->subDays(self::HARI_PESANAN_BERJALAN)->toDateString())
+            ->get()
+            ->contains(fn (SalesOrder $so) => ! in_array($this->labelUntuk($so), [null, self::SELESAI], true));
+    }
+
     /**
      * Dipanggil observer setiap kali SO, pembayaran, OP, surat jalan, atau
      * status marketplace berubah. TIDAK PERNAH melempar: label chat adalah

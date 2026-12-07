@@ -243,8 +243,11 @@ Schedule::command('crm:tagih-pembayaran')->dailyAt('09:15')->name('crm-tagih-pem
 // terkirim, dan yang terkirim lima menit sebelum tutup hampir pasti mubazir.
 Schedule::command('crm:pancing-jendela')->everyFifteenMinutes()->name('crm-pancing-jendela')->withoutOverlapping(60);
 
-// Close otomatis chat Selesai, Tanya Harga & distributor yang sepi 3 hari. Ada tombol manualnya di layar CRM > Label.
+// Close otomatis chat Selesai & Tanya Harga yang sepi 3 hari (distributor tidak pernah). Ada tombol manualnya di layar CRM > Label.
 Schedule::command('crm:tutup-otomatis')->hourly()->name('crm-tutup-otomatis')->withoutOverlapping(60);
+
+// Chat yang sepi 3 hari (pesan terakhir dari toko, tanpa pesanan berjalan) dilepas ke AI — 7 Des 2026.
+Schedule::command('crm:lepas-ke-ai')->hourly()->name('crm-lepas-ke-ai')->withoutOverlapping(60);
 
 // Tombol "Tarik pesan tertinggal" (Pengaturan → WAHA): impor riwayat nomor utama bila diminta.
 Schedule::command('crm:tarik-tertinggal-waha')->everyMinute()->name('crm-tarik-tertinggal-waha')->withoutOverlapping(30)->runInBackground();

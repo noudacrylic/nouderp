@@ -569,7 +569,7 @@
                             <span class="font-semibold">💡 Saran AI</span>
                             <span x-show="saran?.butir" class="px-1.5 rounded bg-white border border-violet-200" x-text="'butir ' + (saran?.butir ?? '')"></span>
                             <span x-show="saran?.lempar_ke" class="px-1.5 rounded bg-amber-100 text-amber-800 font-semibold"
-                                  x-text="'🙋 perlu ' + (saran?.lempar_ke === 'owner' ? 'owner' : (saran?.lempar_ke === 'desain' ? 'admin desain' : 'admin'))"></span>
+                                  x-text="'🙋 perlu ' + ({owner: 'owner', desain: 'admin desain', admin_terakhir: 'admin terakhir'}[saran?.lempar_ke] || 'admin')"></span>
                             <span class="text-violet-500" x-text="saran?.alasan ?? ''"></span>
                         </div>
                         <div x-show="saran?.teks" class="mt-1 whitespace-pre-line text-gray-800" x-text="saran?.teks ?? ''"></div>
