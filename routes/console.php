@@ -253,6 +253,10 @@ Schedule::command('crm:lepas-ke-ai')->hourly()->name('crm-lepas-ke-ai')->without
 // harian, jeda acak & rem diatur FollowupService. Tiap 5 menit supaya jedanya terasa alami.
 Schedule::command('crm:followup')->everyFiveMinutes()->name('crm-followup')->withoutOverlapping(30);
 
+// Sapaan request nama instansi (7 Des 2026): pesanan Shopee KS/BC tanpa catatan & tanpa chat
+// disapa; tanpa balasan sampai jam 12.00 → kartu Desain jadi stiker standar. SapaDesainService.
+Schedule::command('crm:sapa-desain')->everyFiveMinutes()->name('crm-sapa-desain')->withoutOverlapping(30);
+
 // Tombol "Tarik pesan tertinggal" (Pengaturan → WAHA): impor riwayat nomor utama bila diminta.
 Schedule::command('crm:tarik-tertinggal-waha')->everyMinute()->name('crm-tarik-tertinggal-waha')->withoutOverlapping(30)->runInBackground();
 Schedule::command('crm:pantau-waha')->everyFiveMinutes()->name('crm-pantau-waha')->withoutOverlapping(60);

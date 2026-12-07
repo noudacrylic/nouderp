@@ -700,6 +700,12 @@ class MejaKerjaService
         return round($bobot * $urgensi, 2);
     }
 
+    /** Catatan riwayat kartu dari sistem (mis. sapaan otomatis CRM) tanpa mengubah status. */
+    public function catatRiwayat(Task $t, string $ringkas): void
+    {
+        $this->catat($t, null, 'catatan', $ringkas);
+    }
+
     private function catat(Task $t, ?User $u, string $aksi, string $ringkas): void
     {
         TaskHistory::create(['task_id' => $t->id, 'user_id' => $u?->id, 'action' => mb_substr($aksi, 0, 50), 'summary' => mb_substr($ringkas, 0, 255), 'created_at' => now()]);

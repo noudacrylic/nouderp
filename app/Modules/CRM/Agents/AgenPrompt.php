@@ -197,7 +197,7 @@ class AgenPrompt
         return (bool) preg_match('/\bjam\s*\d{1,2}([.:]\d{2})?\b/iu', $teks);
     }
 
-    private static function hariLibur(CarbonInterface $hari): bool
+    public static function hariLibur(CarbonInterface $hari): bool
     {
         return $hari->isSunday() || NationalHoliday::isLibur($hari->toDateString());
     }

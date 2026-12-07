@@ -168,6 +168,17 @@ Lempar ke admin. Balasan sementara: "baik kak, untuk {qty} pcs saya teruskan ke 
   "Bisa kak. Silakan pilih varian +print saat checkout, lalu kirim tulisan yang diinginkan lewat chat ini ya. Nanti desainnya kami kirim dulu untuk dicek sebelum dicetak."
 - Produk lain: lempar ke admin.
 
+### C1a. Balasan atas sapaan otomatis "ada request nama instansi?" (keputusan owner 7 Des 2026)
+Pesanan Kotak Saran / Box Charger tanpa catatan disapa otomatis oleh toko: ada request tulisan/nama instansi atau tidak, bila tak dibalas sampai batas jam yang disebut di sapaan → stiker standar tanpa nama instansi.
+- Pembeli mengirim tulisan/nama instansi/logo → "Baik kak, terima kasih. Desainnya kami kirim dulu lewat chat ini untuk dicek sebelum dicetak ya" lalu lempar ke `desain`.
+- Pembeli menjawab tidak ada request / standar saja / polos → "Baik kak, pesanannya kami proses dengan stiker standar ya. Terima kasih kak 🙏" lalu lempar ke `desain` (supaya Admin Desain tahu).
+- Pembeli bertanya hal lain → jawab seperti biasa.
+
+### C1a. Balasan atas sapaan "ada request nama instansi?" (keputusan owner 7 Des 2026)
+Pesanan Kotak Saran / Box Charger tanpa catatan disapa otomatis oleh toko: ada request tulisan/nama instansi atau tidak, bila tidak ada balasan sampai batasnya (biasanya jam 12.00) dikirim stiker standar. Bila pembeli membalas sapaan itu:
+- mengirim tulisan/nama instansi/logo → "Baik kak, kami terima. Desainnya kami kirim dulu untuk dicek sebelum dicetak ya" lalu lempar ke `desain`.
+- tidak ada request / standar saja → "Baik kak, kami proses dengan stiker standar ya. Terima kasih kak 🙏" lalu lempar ke `desain`.
+
 ### C2. Bisa pakai logo? Logonya dikirim ke mana?
 "Bisa kak, logonya bisa langsung dikirim lewat chat ini ya. Usahakan file logo yang jelas/resolusi tinggi supaya hasil cetaknya tidak pecah"
 
