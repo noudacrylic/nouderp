@@ -116,7 +116,7 @@ class SapaDesainTest extends TestCase
 
     public function test_lewat_batas_tanpa_balasan_kartu_jadi_stiker_standar(): void
     {
-        $so = $this->so('BC-2x1');
+        $so = $this->so();
         $t = $this->kartu($so);
         $this->jalan();
 
@@ -133,7 +133,59 @@ class SapaDesainTest extends TestCase
         $this->assertStringStartsWith('Stiker standar — ', $t->title);
         $this->assertStringContainsString('STIKER STANDAR', $t->description);
         $this->assertSame(CrmSapaDesain::STANDAR, CrmSapaDesain::firstOrFail()->status);
-        $this->assertStringContainsString('Box Charger', $this->terkirim[0]);
+    }
+
+    /** Box Charger preorder (keputusan owner 8 Des 2026): sapaan awal tanpa tenggat, tenggat saat barang siap. */
+    public function test_bc_dua_pesan_tenggat_setelah_barang_siap(): void
+    {
+        $so = $this->so('BC-2x1', [], now()->addDays(6));
+        $t = $this->kartu($so);
+        $c = $this->chatPembeli($so);
+        $this->jalan();
+
+        $s = CrmSapaDesain::firstOrFail();
+        $this->assertSame(CrmSapaDesain::TUNGGU_STOK, $s->status);
+        $this->assertNull($s->batas_at);
+        $this->assertStringContainsString('Box Charger', $this->terkirim[0] ?? $s->teks);
+        $this->assertStringNotContainsString('jam 12', $s->teks, 'Sapaan pertama tanpa tenggat.');
+
+        // Hari berikutnya, barang belum ada → tak ada sapaan kedua, kartu tak berubah.
+        $this->travelTo(now()->addDay()->setTime(13, 0));
+        $this->jalan();
+        $this->assertSame(CrmSapaDesain::TUNGGU_STOK, $s->fresh()->status);
+        $this->assertSame(1, CrmMessage::where('conversation_id', $c->id)->count(), 'Hanya sapaan pertama (chat lama).');
+
+        // Barang selesai diproduksi → sapaan kedua dengan tenggat 12.00 hari kerja berikutnya.
+        DB::table('product_stocks')->insert(['product_id' => $so->items->first()->product_id, 'warehouse_id' => $so->warehouse_id,
+            'qty_on_hand' => 5, 'created_at' => now(), 'updated_at' => now()]);
+        $this->travelTo(now()->setTime(9, 0)->addDay());
+        $this->jalan();
+
+        $s->refresh();
+        $this->assertSame(CrmSapaDesain::DISAPA, $s->status);
+        $this->assertSame(now()->addDay()->setTime(12, 0)->format('Y-m-d H:i'), $s->batas_at->format('Y-m-d H:i'));
+        $kedua = CrmMessage::where('conversation_id', $c->id)->latest('id')->firstOrFail();
+        $this->assertStringContainsString('besok jam 12.00', $kedua->content);
+        $this->assertNull($t->fresh()->meta['tahap'] ?? null);
+
+        $this->travelTo($s->batas_at);
+        $this->assertSame(1, $this->jalan()['standar']);
+        $this->assertSame('cetak', $t->fresh()->meta['tahap']);
+    }
+
+    public function test_bc_dibalas_sebelum_barang_siap_berhenti(): void
+    {
+        $so = $this->so(['KS-K1-M3', 'BC-2x1']);
+        $c = $this->chatPembeli($so);
+        $this->jalan();
+        $this->assertSame(CrmSapaDesain::TUNGGU_STOK, CrmSapaDesain::firstOrFail()->status, 'Campur KS+BC ikut alur BC.');
+        $this->travel(2)->hours();
+        CrmMessage::create(['conversation_id' => $c->id, 'direction' => CrmMessage::MASUK, 'message_type' => 'text',
+            'content' => 'polos saja kak', 'sent_at' => now()]);
+
+        $this->jalan();
+
+        $this->assertSame(CrmSapaDesain::DIBALAS, CrmSapaDesain::firstOrFail()->status);
     }
 
     public function test_pembeli_membalas_otomasi_berhenti(): void

@@ -12,6 +12,8 @@ class CrmSapaDesain extends Model
     protected $table = 'crm_sapa_desain';
 
     public const DISAPA   = 'disapa';
+    /** BC preorder: sudah disapa tanpa tenggat, menunggu barang siap untuk sapaan kedua. */
+    public const TUNGGU_STOK = 'tunggu_stok';
     public const DIBALAS  = 'dibalas';
     public const STANDAR  = 'standar';
     public const DILEWATI = 'dilewati';

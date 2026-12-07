@@ -10,6 +10,7 @@ use App\Modules\CRM\Models\CrmSapaDesain;
 use App\Modules\Marketplace\Shopee\Services\ShopeeSapaPembeliService;
 use App\Modules\POS\Services\FulfillmentReadinessService;
 use App\Modules\Sales\Models\SalesOrder;
+use App\Modules\Sales\Services\SalesOrderStockCheck;
 use App\Modules\Tasks\MejaKerja\MejaKerjaService;
 use App\Modules\Tasks\MejaKerja\Skills\DesainSkill;
 use App\Modules\Tasks\Models\Task;
@@ -31,7 +32,12 @@ use Illuminate\Support\Facades\DB;
  *  - pesanan berisi produk desain lain (NM +print, FF foto — keputusan owner: manual);
  *  - Tokopedia/TikTok/Lazada: tak bisa menyapa lewat API.
  *
- * Batas (keputusan owner 7 Des 2026): disapa sebelum 10.00 → 12.00 hari itu; 10.00–12.00 →
+ * Box Charger PREORDER (keputusan owner 8 Des 2026) — dua pesan: saat order disapa TANPA tenggat
+ * (status tunggu_stok); begitu barangnya siap (stok ada / produksi selesai — gerbang packing
+ * SalesOrderStockCheck::shortagesForFulfillment) disapa lagi dengan tenggat jam 12.00 hari kerja
+ * berikutnya. Pesanan campur KS+BC ikut alur BC (dikirim bersama). Batas di bawah hanya KS.
+ *
+ * Batas KS (keputusan owner 7 Des 2026): disapa sebelum 10.00 → 12.00 hari itu; 10.00–12.00 →
  * 14.00 hari itu; sesudah 12.00 (atau di hari libur) → 12.00 hari kerja berikutnya. Batas kirim Shopee yang lebih awal memajukannya (JAM_CADANGAN jam
  * sebelum batas kirim). Pembeli membalas → otomasi berhenti, chatnya ditangani Saran AI &
  * Admin Desain seperti biasa. Tidak ada pesan susulan setelah batas (sudah disebut di sapaan).
@@ -75,7 +81,7 @@ class SapaDesainService
             if ($this->proses($so)) $hasil['disapa']++;
         }
 
-        CrmSapaDesain::where('status', CrmSapaDesain::DISAPA)->orderBy('id')->get()
+        CrmSapaDesain::whereIn('status', [CrmSapaDesain::DISAPA, CrmSapaDesain::TUNGGU_STOK])->orderBy('id')->get()
             ->each(function (CrmSapaDesain $s) use (&$hasil) {
                 $akhir = $this->periksa($s);
                 if ($akhir === CrmSapaDesain::DIBALAS) $hasil['dibalas']++;
@@ -134,8 +140,9 @@ class SapaDesainService
         }
 
         $disapa = now();
-        $batas = $this->batas($disapa, $this->batasKirim($so));
-        $teks = $this->teks($so, $batas, $disapa);
+        $bc = $this->adaBc($so);
+        $batas = $bc ? null : $this->batas($disapa, $this->batasKirim($so));
+        $teks = $bc ? $this->teksBcAwal() : $this->teks($so, $batas, $disapa);
 
         $kirim = $chat ? $this->kirimKeChatLama($chat, $teks) : $this->sapa->sapa($sn, $teks);
         if ($kirim['error']) {
@@ -148,13 +155,14 @@ class SapaDesainService
         CrmSapaDesain::create([
             'sales_order_id'  => $so->id,
             'conversation_id' => $kirim['conversation_id'] ?? $cid,
-            'status'          => CrmSapaDesain::DISAPA,
+            'status'          => $bc ? CrmSapaDesain::TUNGGU_STOK : CrmSapaDesain::DISAPA,
             'teks'            => $teks,
             'disapa_at'       => $disapa,
             'batas_at'        => $batas,
         ]);
-        $this->catatKartu($so->id, 'Disapa otomatis: ada request nama instansi? Batas balasan ' . $batas->format('d/m H:i')
-            . ', lewat itu stiker standar.');
+        $this->catatKartu($so->id, $bc
+            ? 'Disapa otomatis (Box Charger preorder): ada request nama instansi? Tanpa tenggat — tenggat dikirim saat barang siap.'
+            : 'Disapa otomatis: ada request nama instansi? Batas balasan ' . $batas->format('d/m H:i') . ', lewat itu stiker standar.');
 
         return true;
     }
@@ -224,6 +232,66 @@ class SapaDesainService
         return $batas;
     }
 
+    /** Batas BC: jam JAM_BATAS hari kerja berikutnya setelah barang siap, dimajukan oleh batas kirim. */
+    public function batasBc(Carbon $siap, ?Carbon $batasKirim): Carbon
+    {
+        $hari = $siap->copy()->startOfDay();
+        do {
+            $hari->addDay();
+        } while (AgenPrompt::hariLibur($hari) && $hari->lt($siap->copy()->addDays(14)));
+        $batas = $hari->setTime(self::JAM_BATAS, 0);
+
+        if ($batasKirim && $batas->gt($aman = $batasKirim->copy()->subHours(self::JAM_CADANGAN))) {
+            $batas = $aman->max($siap->copy()->addHour())->startOfMinute();
+        }
+
+        return $batas;
+    }
+
+    private function adaBc(SalesOrder $so): bool
+    {
+        return $so->items->contains(fn ($i) => str_starts_with((string) $i->product?->sku, 'BC-'));
+    }
+
+    /** Barang BC sudah ada (gerbang packing): stok cukup atau produksi selesai. */
+    private function barangSiap(SalesOrder $so): bool
+    {
+        $so->loadMissing('items.product');
+
+        return empty(app(SalesOrderStockCheck::class)->shortagesForFulfillment([$so])[$so->id] ?? []);
+    }
+
+    /** Pesan kedua BC: barang siap → tanya lagi dengan tenggat. */
+    private function sapaBcSiap(CrmSapaDesain $s, SalesOrder $so, ?int $cid): void
+    {
+        if (!$this->barangSiap($so)) return;
+        $chat = $cid ? CrmConversation::find($cid) : null;
+        if (!$chat) return;   // percakapan belum tersalin dari Shopee — coba lagi jalan berikutnya
+
+        $siap = now();
+        $batas = $this->batasBc($siap, $this->batasKirim($so));
+        $teks = 'Halo kak, pesanan Box Charger kakak sudah siap kami proses. Apakah ada request tulisan atau nama instansi? '
+            . 'Kalau ada, silakan kirim lewat chat ini ya. Bila sampai ' . $this->kapan($batas, $siap)
+            . ' belum ada balasan, pesanan kami proses dengan stiker standar tanpa nama instansi. Terima kasih kak 🙏';
+
+        $kirim = $this->kirimKeChatLama($chat, $teks);
+        if ($kirim['error']) {
+            $this->akhiri($s, CrmSapaDesain::GAGAL, 'Sapaan kedua (barang siap) gagal: ' . $kirim['error']);
+            $this->catatKartu($so->id, 'Sapaan kedua Box Charger GAGAL terkirim — tanyakan request nama instansi manual. ' . $kirim['error']);
+
+            return;
+        }
+
+        $s->update(['status' => CrmSapaDesain::DISAPA, 'batas_at' => $batas, 'teks' => trim($s->teks . "\n---\n" . $teks)]);
+        $this->catatKartu($so->id, 'Barang siap — disapa lagi: batas balasan ' . $batas->format('d/m H:i') . ', lewat itu stiker standar.');
+    }
+
+    public function teksBcAwal(): string
+    {
+        return 'Halo kak, terima kasih sudah order Box Charger di Noud Acrylic. Pesanan ini sudah gratis request tulisan/nama instansi. '
+            . 'Kalau ingin request tulisan atau nama instansi, silakan kirim lewat chat ini ya. Terima kasih kak 🙏';
+    }
+
     private function batasKirim(SalesOrder $so): ?Carbon
     {
         $d = app(FulfillmentReadinessService::class)->batasKirim(collect([$so]))[$so->id]['deadline'] ?? null;
@@ -239,16 +307,22 @@ class SapaDesainService
             $sku->contains(fn ($s) => str_starts_with($s, 'BC-')) ? 'Box Charger' : null,
         ])->filter()->implode(' dan ');
 
-        $jam = 'jam ' . $batas->format('H.i');
-        $kapan = match (true) {
-            $batas->isSameDay($disapa)                 => "$jam hari ini",
-            $batas->isSameDay($disapa->copy()->addDay()) => "besok $jam",
-            default                                    => 'hari ' . $batas->locale('id')->translatedFormat('l') . " $jam",
-        };
+        $kapan = $this->kapan($batas, $disapa);
 
         return "Halo kak, terima kasih sudah order $produk di Noud Acrylic. Pesanan ini sudah gratis request tulisan/nama instansi. "
             . 'Apakah kakak ingin request tulisan atau nama instansi? Kalau ada, silakan kirim lewat chat ini ya. '
             . "Bila sampai $kapan belum ada balasan, pesanan kami proses dengan stiker standar tanpa nama instansi. Terima kasih kak 🙏";
+    }
+
+    private function kapan(Carbon $batas, Carbon $dari): string
+    {
+        $jam = 'jam ' . $batas->format('H.i');
+
+        return match (true) {
+            $batas->isSameDay($dari)                 => "$jam hari ini",
+            $batas->isSameDay($dari->copy()->addDay()) => "besok $jam",
+            default                                  => 'hari ' . $batas->locale('id')->translatedFormat('l') . " $jam",
+        };
     }
 
     /* ------------------------------------------------------------ menunggu balasan */
@@ -271,6 +345,12 @@ class SapaDesainService
         }
         if (trim((string) $so->notes) !== '') {
             return $this->akhiri($s, CrmSapaDesain::DIBALAS, 'Catatan pembeli terisi setelah disapa.');
+        }
+
+        if ($s->status === CrmSapaDesain::TUNGGU_STOK) {
+            $this->sapaBcSiap($s, $so, $cid);
+
+            return null;
         }
 
         if ($s->batas_at->isFuture()) return null;
