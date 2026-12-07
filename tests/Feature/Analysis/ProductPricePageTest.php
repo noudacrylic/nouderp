@@ -821,7 +821,7 @@ class ProductPricePageTest extends TestCase
             /** @var array<int,array<int,int>> groupIds tiap permintaan sinkron ke marketplace */
             public static array $sinkron = [];
 
-            public function syncPricesToChannels(array $groupIds): array
+            public function syncPricesToChannels(array $groupIds, ?int $storeId = null): array
             {
                 static::$sinkron[] = $groupIds;
 

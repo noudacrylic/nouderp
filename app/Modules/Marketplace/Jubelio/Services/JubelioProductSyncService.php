@@ -272,29 +272,91 @@ class JubelioProductSyncService
      *
      * @return string catatan singkat untuk ditempel ke pesan hasil
      */
-    private function teruskanKeMarketplace(Product $product): string
+    private function teruskanKeMarketplace(Product $product, ?array $storeIds = null): string
     {
-        $resp = $this->client->syncPricesToChannels([(int) $product->jubelio_item_group_id]);
+        // Per toko, bukan "semua toko": toko mitra dropship tersambung ke Jubelio yang sama
+        // dan harganya urusan partner. Yang dituju hanya toko Noud yang terpetakan (daftar
+        // putih) — toko baru yang belum dipetakan juga tidak ikut tersentuh.
+        $toko = $this->tokoSinkronHarga($storeIds);
+        if (empty($toko)) {
+            JubelioSyncLog::record(JubelioSyncLog::TYPE_PRICE, JubelioSyncLog::SKIP, $product->name, [
+                'reference'  => $product->sku,
+                'product_id' => $product->id,
+                'message'    => 'Sinkron harga ke marketplace dilewati: belum ada toko Noud yang dipetakan (Settings ▸ Jubelio).',
+            ]);
 
-        if ($resp['success']) {
+            return 'Belum diteruskan ke marketplace — belum ada toko Noud yang dipetakan.';
+        }
+
+        $gagal = [];
+        foreach ($toko as $storeId) {
+            $resp = $this->client->syncPricesToChannels([(int) $product->jubelio_item_group_id], $storeId);
+            if (!$resp['success']) {
+                $gagal[$storeId] = $resp['error'] ?: 'tanpa keterangan';
+            }
+        }
+
+        if (empty($gagal)) {
             JubelioSyncLog::record(JubelioSyncLog::TYPE_PRICE, JubelioSyncLog::OK, $product->name, [
                 'reference'  => $product->sku,
                 'product_id' => $product->id,
-                'message'    => 'Sinkron harga ke marketplace diminta. Penolakan per toko (mis. sedang promo) muncul di Jubelio ▸ Harga ▸ Gagal Sinkron.',
+                'message'    => 'Sinkron harga ke marketplace diminta untuk toko ' . implode(', ', $toko)
+                    . '. Penolakan per toko (mis. sedang promo) muncul di Jubelio ▸ Harga ▸ Gagal Sinkron.',
+                'meta'       => ['store_ids' => $toko],
             ]);
 
             return 'Diteruskan ke marketplace.';
         }
 
-        Log::warning('Jubelio harga: sinkron ke marketplace gagal', ['product' => $product->id, 'error' => $resp['error']]);
+        Log::warning('Jubelio harga: sinkron ke marketplace gagal', ['product' => $product->id, 'error' => $gagal]);
         JubelioSyncLog::record(JubelioSyncLog::TYPE_PRICE, JubelioSyncLog::FAIL, $product->name, [
             'reference'  => $product->sku,
             'product_id' => $product->id,
-            'message'    => 'Harga sudah di Jubelio, tapi permintaan sinkron ke marketplace gagal: '
-                . ($resp['error'] ?: 'tanpa keterangan') . '. Tekan "Sync Harga ke Online" di Jubelio.',
+            'message'    => 'Harga sudah di Jubelio, tapi permintaan sinkron ke marketplace gagal untuk toko '
+                . implode(', ', array_keys($gagal)) . ': ' . implode('; ', array_unique($gagal))
+                . '. Tekan "Sync Harga ke Online" di Jubelio (pilih toko Noud saja).',
+            'meta'       => ['store_ids' => $toko, 'gagal' => $gagal],
         ]);
 
-        return 'Belum diteruskan ke marketplace — tekan "Sync Harga ke Online" di Jubelio.';
+        return 'Belum diteruskan ke marketplace untuk toko ' . implode(', ', array_keys($gagal))
+            . ' — tekan "Sync Harga ke Online" di Jubelio.';
+    }
+
+    /**
+     * store_id Jubelio milik mitra dropship — harga jualnya urusan partner, ERP tak boleh
+     * menulis maupun memicu sinkron harga ke toko ini.
+     *
+     * @return array<int,int>
+     */
+    private function tokoMitra(): array
+    {
+        return \App\Modules\Marketplace\Jubelio\Models\JubelioChannelMap::query()
+            ->whereIn('customer_id', \App\Modules\Sales\Models\MitraDropship::query()->select('customer_id'))
+            ->pluck('store')
+            ->filter(fn ($s) => ctype_digit((string) $s))
+            ->map(fn ($s) => (int) $s)
+            ->all();
+    }
+
+    /**
+     * Toko tujuan sinkron harga: yang diminta, atau (harga dasar) semua toko aktif yang
+     * terpetakan dengan store_id — dikurangi toko mitra.
+     *
+     * @param array<int,int>|null $storeIds
+     * @return array<int,int>
+     */
+    private function tokoSinkronHarga(?array $storeIds): array
+    {
+        $toko = $storeIds ?? \App\Modules\Marketplace\Jubelio\Models\JubelioChannelMap::query()
+            ->where('is_active', true)
+            ->pluck('store')
+            ->filter(fn ($s) => ctype_digit((string) $s))
+            ->all();
+
+        $toko = array_values(array_unique(array_filter(array_map('intval', $toko))));
+        sort($toko);
+
+        return array_values(array_diff($toko, $this->tokoMitra()));
     }
 
     /**
@@ -371,15 +433,9 @@ class JubelioProductSyncService
         $storeIds = array_values(array_unique(array_filter(array_map('intval', $storeIds))));
 
         // Toko mitra dropship milik partner: harga jualnya urusan partner, ERP tak boleh
-        // menimpanya. (Harga DASAR store_id -1 tak bisa dikecualikan dari sini — matikan
-        // sinkron harga toko itu di pengaturan toko Jubelio.)
-        $tokoMitra = \App\Modules\Marketplace\Jubelio\Models\JubelioChannelMap::query()
-            ->whereIn('customer_id', \App\Modules\Sales\Models\MitraDropship::query()->select('customer_id'))
-            ->pluck('store')
-            ->filter(fn ($s) => ctype_digit((string) $s))
-            ->map(fn ($s) => (int) $s)
-            ->all();
-        $storeIds = array_values(array_diff($storeIds, $tokoMitra));
+        // menimpanya. Harga DASAR (store_id -1) tetap ditulis, tapi sinkron ke marketplace
+        // hanya diminta per toko Noud (teruskanKeMarketplace), jadi tak sampai ke toko mitra.
+        $storeIds = array_values(array_diff($storeIds, $this->tokoMitra()));
 
         if (empty($storeIds)) {
             return ['ok' => false, 'message' => 'Kanal ini belum punya toko Jubelio yang dipetakan.'];
@@ -447,7 +503,7 @@ class JubelioProductSyncService
                 return [
                     'ok'      => true,
                     'message' => 'Harga ' . number_format($price, 0, ',', '.') . ' terkirim ke toko '
-                        . implode(', ', $storeIds) . '. ' . $catatan . ' ' . $this->teruskanKeMarketplace($product),
+                        . implode(', ', $storeIds) . '. ' . $catatan . ' ' . $this->teruskanKeMarketplace($product, $storeIds),
                 ];
             }
 
@@ -470,7 +526,7 @@ class JubelioProductSyncService
         ]);
 
         return ['ok' => true, 'message' => 'Harga ' . number_format($price, 0, ',', '.') . ' terkirim ke toko ' . $stores . '. '
-            . $this->teruskanKeMarketplace($product)];
+            . $this->teruskanKeMarketplace($product, $storeIds)];
     }
 
     /**

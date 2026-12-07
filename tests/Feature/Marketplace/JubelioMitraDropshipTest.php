@@ -524,4 +524,37 @@ class JubelioMitraDropshipTest extends TestCase
         $this->assertFalse($hasil['ok']);
         $this->assertStringContainsString('belum punya toko', $hasil['message']);
     }
+
+    /**
+     * Harga dasar (store_id -1) tetap ditulis, tapi "Sync Harga ke Online" diminta PER TOKO
+     * Noud yang terpetakan — tanpa storeId Jubelio meneruskan ke semua toko, termasuk toko
+     * partner (7 Des 2026). Toko yang belum dipetakan juga tidak ikut.
+     */
+    public function test_sinkron_harga_dasar_hanya_ke_toko_noud(): void
+    {
+        JubelioChannelMap::create(['store' => '127331', 'customer_id' => JubelioSetting::find(1)->default_customer_id, 'is_active' => true]);
+        JubelioChannelMap::create(['store' => '127339', 'customer_id' => JubelioSetting::find(1)->default_customer_id, 'is_active' => true]);
+        JubelioChannelMap::create(['store' => '127000', 'customer_id' => JubelioSetting::find(1)->default_customer_id, 'is_active' => false]);
+
+        $produk = Product::find($this->productId);
+        $produk->forceFill(['jubelio_item_group_id' => 86, 'sync_to_jubelio' => true])->save();
+        \App\Models\ProductPrice::create(['product_id' => $produk->id, 'unit_name' => 'pcs', 'channel' => 'default', 'price' => 30000]);
+
+        $sinkron = new \ArrayObject();
+        $client = Mockery::mock(JubelioClient::class);
+        $client->shouldReceive('isReady')->andReturn(true);
+        $client->shouldReceive('updatePrices')->andReturn(['success' => true, 'error' => null, 'data' => []]);
+        $client->shouldReceive('syncPricesToChannels')->andReturnUsing(function (array $groups, ?int $storeId = null) use ($sinkron) {
+            $sinkron[] = [$groups, $storeId];
+
+            return ['success' => true, 'error' => null, 'data' => ['status' => 'ok']];
+        });
+        $this->app->instance(JubelioClient::class, $client);
+
+        $hasil = app(JubelioProductSyncService::class)->pushPrice($produk->fresh());
+
+        $this->assertSame('pushed', $hasil);
+        $this->assertSame([[[86], 127331], [[86], 127339]], $sinkron->getArrayCopy(),
+            'hanya toko Noud aktif, satu per satu, tak pernah tanpa storeId dan tak pernah toko mitra');
+    }
 }

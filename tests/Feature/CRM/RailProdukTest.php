@@ -665,7 +665,7 @@ class RailProdukTest extends TestCase
                 return ['success' => true, 'error' => null, 'data' => []];
             }
 
-            public function syncPricesToChannels(array $groupIds): array
+            public function syncPricesToChannels(array $groupIds, ?int $storeId = null): array
             {
                 return ['success' => true, 'error' => null, 'data' => ['status' => 'ok']];
             }

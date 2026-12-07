@@ -418,13 +418,22 @@ class JubelioClient
      * diterima" — penolakan per toko (mis. produk sedang promo) muncul belakangan di
      * tab "Gagal Sinkron" Jubelio, bukan di sini.
      *
+     * Tanpa storeId Jubelio meneruskan ke SEMUA toko yang tersambung — termasuk toko
+     * mitra dropship milik partner (7 Des 2026). Karena itu pemanggil selalu mengisi
+     * storeId per toko; parameter ini dipetik dari aplikasi web Jubelio (tab Daftar Harga
+     * Multiwarehouse dengan filter toko), bentuk body {"groupIds":[..],"storeId":..}.
+     *
      * @param array<int,int> $groupIds item_group_id Jubelio
      */
-    public function syncPricesToChannels(array $groupIds): array
+    public function syncPricesToChannels(array $groupIds, ?int $storeId = null): array
     {
         $groupIds = array_values(array_unique(array_filter(array_map('intval', $groupIds))));
+        $body     = ['groupIds' => $groupIds];
+        if ($storeId) {
+            $body['storeId'] = $storeId;
+        }
 
-        return $this->post('marketplace/update-price', ['groupIds' => $groupIds]);
+        return $this->post('marketplace/update-price', $body);
     }
 
     /**
