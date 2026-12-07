@@ -187,9 +187,11 @@ class SapaDesainTest extends TestCase
         $senin = now()->startOfDay();
 
         $this->assertSame($senin->copy()->setTime(12, 0)->toDateTimeString(), $svc->batas($senin->copy()->setTime(9, 59), null)->toDateTimeString());
-        $this->assertSame($senin->copy()->addDay()->setTime(12, 0)->toDateTimeString(), $svc->batas($senin->copy()->setTime(10, 0), null)->toDateTimeString());
+        $this->assertSame($senin->copy()->setTime(14, 0)->toDateTimeString(), $svc->batas($senin->copy()->setTime(10, 0), null)->toDateTimeString(), '10.00–12.00 → 14.00.');
+        $this->assertSame($senin->copy()->setTime(14, 0)->toDateTimeString(), $svc->batas($senin->copy()->setTime(11, 59), null)->toDateTimeString());
+        $this->assertSame($senin->copy()->addDay()->setTime(12, 0)->toDateTimeString(), $svc->batas($senin->copy()->setTime(12, 0), null)->toDateTimeString(), 'Sesudah 12.00 → besok 12.00.');
         $this->assertSame($senin->copy()->addDays(7)->setTime(12, 0)->toDateTimeString(),
-            $svc->batas($senin->copy()->addDays(5)->setTime(11, 0), null)->toDateTimeString(), 'Sabtu siang → Senin, Minggu libur.');
+            $svc->batas($senin->copy()->addDays(5)->setTime(13, 0), null)->toDateTimeString(), 'Sabtu siang → Senin, Minggu libur.');
         $this->assertSame($senin->copy()->addDays(7)->setTime(12, 0)->toDateTimeString(),
             $svc->batas($senin->copy()->addDays(6)->setTime(9, 0), null)->toDateTimeString(), 'Minggu pagi → Senin.');
         $this->assertSame($senin->copy()->addDay()->setTime(8, 0)->toDateTimeString(),

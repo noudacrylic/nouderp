@@ -31,8 +31,8 @@ use Illuminate\Support\Facades\DB;
  *  - pesanan berisi produk desain lain (NM +print, FF foto — keputusan owner: manual);
  *  - Tokopedia/TikTok/Lazada: tak bisa menyapa lewat API.
  *
- * Batas: disapa sebelum JAM_SAPA_AKHIR → jam JAM_BATAS hari itu; sesudahnya → jam JAM_BATAS
- * hari kerja berikutnya. Batas kirim Shopee yang lebih awal memajukannya (JAM_CADANGAN jam
+ * Batas (keputusan owner 7 Des 2026): disapa sebelum 10.00 → 12.00 hari itu; 10.00–12.00 →
+ * 14.00 hari itu; sesudah 12.00 (atau di hari libur) → 12.00 hari kerja berikutnya. Batas kirim Shopee yang lebih awal memajukannya (JAM_CADANGAN jam
  * sebelum batas kirim). Pembeli membalas → otomasi berhenti, chatnya ditangani Saran AI &
  * Admin Desain seperti biasa. Tidak ada pesan susulan setelah batas (sudah disebut di sapaan).
  *
@@ -42,6 +42,8 @@ class SapaDesainService
 {
     public const JAM_BATAS       = 12;
     public const JAM_SAPA_AKHIR  = 10;
+    /** Disapa JAM_SAPA_AKHIR–JAM_BATAS → batasnya jam ini, hari yang sama. */
+    public const JAM_BATAS_SIANG = 14;
     public const JAM_CADANGAN    = 2;
     public const HARI_CHAT_SEBELUM = 14;
     /** Pesanan setua ini tak disapa lagi (mis. ID pembeli tak kunjung tertarik). */
@@ -201,12 +203,19 @@ class SapaDesainService
     public function batas(Carbon $disapa, ?Carbon $batasKirim): Carbon
     {
         $hari = $disapa->copy()->startOfDay();
-        if (AgenPrompt::hariLibur($hari) || (int) $disapa->format('H') >= self::JAM_SAPA_AKHIR) {
+        $jam = (int) $disapa->format('H');
+        $libur = AgenPrompt::hariLibur($hari);
+
+        if (!$libur && $jam < self::JAM_SAPA_AKHIR) {
+            $batas = $hari->setTime(self::JAM_BATAS, 0);
+        } elseif (!$libur && $jam < self::JAM_BATAS) {
+            $batas = $hari->setTime(self::JAM_BATAS_SIANG, 0);
+        } else {
             do {
                 $hari->addDay();
             } while (AgenPrompt::hariLibur($hari) && $hari->lt($disapa->copy()->addDays(14)));
+            $batas = $hari->setTime(self::JAM_BATAS, 0);
         }
-        $batas = $hari->setTime(self::JAM_BATAS, 0);
 
         if ($batasKirim && $batas->gt($aman = $batasKirim->copy()->subHours(self::JAM_CADANGAN))) {
             $batas = $aman->max($disapa->copy()->addHour())->startOfMinute();
