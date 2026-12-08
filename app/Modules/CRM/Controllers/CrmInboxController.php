@@ -287,6 +287,8 @@ class CrmInboxController extends Controller
 
         $data = [
             'percakapan'        => $percakapan,
+            'cuplikanCari'      => $request->filled('search')
+                ? self::cuplikanIsi((string) $request->search, $percakapan->pluck('id')->all()) : [],
             'muat'              => $muat,
             'adaLagi'           => $percakapan->total() > $percakapan->count(),
             'jumlah'            => $this->jumlahPerLabel($dasar),
@@ -567,11 +569,77 @@ class CrmInboxController extends Controller
                     // mengulangnya tiap baris chat dan pencarian menggantung (>25 detik, 2 Nov 2026).
                     ->when($this->pembeliShopeeDariNomor($cari), fn ($s, $pembeli) => $s->orWhere(fn ($k) => $k
                         ->where('channel', CrmConversation::KANAL_SHOPEE)
-                        ->whereIn('contact_key', $pembeli))));
+                        ->whereIn('contact_key', $pembeli)))
+                    // Isi pesan (permintaan owner 8 Des 2026): "30x40 bening", "gantungan". ID dulu,
+                    // bukan subquery — alasan yang sama dengan pembeli Shopee di atas.
+                    ->when(self::percakapanDariIsiPesan($cari), fn ($s, $ids) => $s->orWhereIn('id', $ids)));
             })
             // Yang belum pernah ada pesannya pun harus muncul; ORDER BY kolom
             // nullable menaruhnya di ujung, jadi dipakai created_at sebagai jaring.
             ->orderByRaw('COALESCE(last_message_at, created_at) DESC');
+    }
+
+    /** Pencarian isi pesan: minimal sekian huruf, chat terbaru dulu, paling banyak sekian chat. */
+    private const CARI_ISI_MIN   = 3;
+    private const CARI_ISI_MAKS  = 200;
+
+    /**
+     * Chat yang isi pesannya memuat kata yang dicari — terbaru dulu. ±0,3–0,7 detik di 175 ribu
+     * pesan (diukur 8 Des 2026, tanpa indeks FULLTEXT); daftar disegarkan tiap 8 detik, jadi
+     * hasilnya disimpan sebentar.
+     *
+     * @return int[]
+     */
+    public static function percakapanDariIsiPesan(string $cari): array
+    {
+        $cari = trim($cari);
+        if (mb_strlen($cari) < self::CARI_ISI_MIN) {
+            return [];
+        }
+
+        return \Illuminate\Support\Facades\Cache::remember('crm-cari-isi:' . md5(mb_strtolower($cari)), 60, fn () => DB::table('crm_messages')
+            ->where('content', 'like', '%' . addcslashes($cari, '%_\\') . '%')
+            ->groupBy('conversation_id')
+            ->orderByRaw('MAX(id) DESC')
+            ->limit(self::CARI_ISI_MAKS)
+            ->pluck('conversation_id')
+            ->map(fn ($id) => (int) $id)->all());
+    }
+
+    /**
+     * Cuplikan pesan yang cocok dengan pencarian, per chat yang tampil — ditampilkan di daftar
+     * menggantikan pesan terakhir, supaya terlihat KENAPA chat itu muncul.
+     *
+     * @param  int[]  $ids
+     * @return array<int, array{teks:string, keluar:bool}>
+     */
+    public static function cuplikanIsi(string $cari, array $ids): array
+    {
+        $cari = trim($cari);
+        if (mb_strlen($cari) < self::CARI_ISI_MIN || ! $ids) {
+            return [];
+        }
+
+        $pesan = DB::table('crm_messages')
+            ->whereIn('conversation_id', $ids)
+            ->where('content', 'like', '%' . addcslashes($cari, '%_\\') . '%')
+            ->orderByDesc('id')
+            ->get(['conversation_id', 'content', 'direction'])
+            ->unique('conversation_id');
+
+        $hasil = [];
+        foreach ($pesan as $m) {
+            $isi = trim(preg_replace('/\s+/u', ' ', (string) $m->content));
+            $pos = mb_stripos($isi, $cari) ?: 0;
+            $awal = max(0, $pos - 25);
+            $teks = mb_substr($isi, $awal, 70);
+            $hasil[(int) $m->conversation_id] = [
+                'teks'   => ($awal > 0 ? '…' : '') . $teks . (mb_strlen($isi) > $awal + 70 ? '…' : ''),
+                'keluar' => $m->direction === CrmMessage::KELUAR,
+            ];
+        }
+
+        return $hasil;
     }
 
     /**

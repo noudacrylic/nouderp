@@ -214,6 +214,26 @@ class LabelDanSaringanTest extends TestCase
             ->assertDontSee('Orang Lain');
     }
 
+    /** Permintaan owner 8 Des 2026: kolom cari juga mencari isi pesan, cuplikannya tampil di daftar. */
+    public function test_pencarian_menemukan_isi_pesan_dan_menampilkan_cuplikan(): void
+    {
+        $cocok = $this->chat('628111000001', ['display_name' => 'Gudang Pigura']);
+        $lain  = $this->chat('628111000002', ['display_name' => 'Orang Lain']);
+        foreach ([[$cocok, 'Mau pesan frame akrilik 30x40 bening 20'], [$cocok, 'oke kak'], [$lain, 'kotak saran a4']] as [$c, $isi]) {
+            \App\Modules\CRM\Models\CrmMessage::create(['conversation_id' => $c->id, 'direction' => 'masuk',
+                'message_type' => 'text', 'content' => $isi, 'sent_at' => now()]);
+        }
+
+        $this->actingAs($this->admin())
+            ->get('/erp/crm?pemilik=semua&search=' . urlencode('30x40 bening'))
+            ->assertOk()
+            ->assertSee('Gudang Pigura')
+            ->assertSee('30x40 bening 20')
+            ->assertDontSee('Orang Lain');
+
+        $this->assertSame([], \App\Modules\CRM\Controllers\CrmInboxController::percakapanDariIsiPesan('ok'), 'Kurang dari 3 huruf tak mencari isi.');
+    }
+
     public function test_angka_label_mengikuti_saringan_pemilik(): void
     {
         $admin = $this->admin();

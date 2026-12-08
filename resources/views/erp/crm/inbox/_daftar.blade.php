@@ -171,7 +171,7 @@
         <input type="hidden" name="pemilik" value="{{ request('pemilik') }}">
         <input type="hidden" name="kanal" value="{{ request('kanal') }}">
         <input type="text" name="search" value="{{ request('search') }}"
-               placeholder="Cari nama, nomor, atau nomor pesanan…"
+               placeholder="Cari nama, nomor, pesanan, atau isi chat…"
                class="border rounded px-2 py-1.5 text-sm w-full">
         @if(request('search'))
             <a href="{{ $tautanSaring(['search' => null]) }}"
@@ -422,7 +422,12 @@
                                 @endif
                             </div>
                             <div class="text-xs truncate {{ $belum ? 'text-gray-800 font-semibold' : 'text-gray-500' }}">
-                                @if($p->pesanTerakhir)
+                                @if($cari = ($cuplikanCari ?? [])[$p->id] ?? null)
+                                    {{-- Pencarian isi pesan: tampilkan pesan yang cocok, bukan pesan terakhir. --}}
+                                    <span title="Cocok dengan pencarian">🔍</span>
+                                    @if($cari['keluar'])<span class="text-gray-400">Kami:</span>@endif
+                                    {{ $cari['teks'] }}
+                                @elseif($p->pesanTerakhir)
                                     {{-- Siapa yang bicara terakhir menentukan apakah
                                          bola ada di kita; tanpa penanda ini cuplikan
                                          balasan sendiri terbaca seperti pertanyaan
