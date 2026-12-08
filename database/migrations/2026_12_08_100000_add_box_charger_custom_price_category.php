@@ -7,6 +7,10 @@ use Illuminate\Support\Facades\DB;
  * Kategori Harga Custom "Box Charger" (8 Des 2026) — BC ukuran & jumlah kotak custom.
  * Setting Rp50.000, markup 50%, sisa 15%; bahan bawaan sama dengan BC ready: body 3 mm putih
  * kapur, pintu 3 mm bening. Pemilik menyesuaikan dari layar Hitung.
+ *
+ * Faktor CNC manual 1,45: rumus hanya menghitung keliling luar panel, padahal BC penuh lubang stop
+ * kontak, slot sambungan, dan lubang baut/engsel/kunci. 6 OP BC-2x2 (Nov–Des 2026): timer CNC
+ * ±43 mnt vs rumus 30 mnt.
  */
 return new class extends Migration
 {
@@ -27,6 +31,7 @@ return new class extends Migration
             'markup_percent'         => 50,
             'waste_percent'          => 15,
             'min_order_enabled'      => false,
+            'cnc_factor_manual'      => 1.45,
             'params'                 => $bawaan ? json_encode(['form_default' => $bawaan]) : null,
             'cnc_department_id'      => DB::table('production_departments')->where('name', 'like', '%CNC%')->value('id'),
             'assembly_department_id' => DB::table('production_departments')->where('name', 'like', '%ssembl%')->value('id'),
