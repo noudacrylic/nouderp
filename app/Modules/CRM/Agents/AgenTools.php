@@ -326,7 +326,9 @@ class AgenTools
 
     private const CATATAN_SEBAGIAN = 'Cocok SEBAGIAN dengan sebutan pembeli (ukuran disebut terbalik, atau tidak semua kata ada di nama produk). '
         . 'WAJIB konfirmasi dulu: kirim link produknya dan tanya "apakah produk yang dimaksud yang ini kak?" — '
-        . 'baru lanjut stok/harga/checkout setelah pembeli mengiyakan.';
+        . 'baru lanjut stok/harga/checkout setelah pembeli mengiyakan. KECUALI produk ini sudah jelas di chat ini '
+        . '(kamu/admin sudah menyebut produk itu dan pembeli sudah memilih variannya/mengiyakan) — jangan kirim link '
+        . 'lagi, langsung lanjut (keputusan owner 8 Des 2026).';
 
     /**
      * SKU listing/halaman yang namanya memuat SEMUA kata dalam sebutan pembeli. Tak ada → yang
