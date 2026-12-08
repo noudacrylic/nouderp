@@ -1,0 +1,192 @@
+<?php
+
+namespace App\Modules\Analysis\CustomPrice\Recipes;
+
+use App\Modules\Analysis\CustomPrice\Recipe;
+
+/**
+ * Box Charger (BC-{kolom}x{baris}) ukuran custom: lemari kotak-kotak berpintu, tiap kotak satu
+ * stop kontak, satu engsel, satu kunci.
+ *
+ * Susunan dari sheet pemilik (8 Des 2026), contoh 2 kesamping × 4 kebawah, kotak 20×15×15,
+ * tebal 0,3 → luar 40,9 × 20,3 × 78:
+ *   W (lebar luar)    = K·p + (K+1)·s            = 40,9
+ *   H (tumpukan kotak) = B·t + (B+1)·s            = 61,5
+ *   D (dalam sekat)    = l + s                     = 15,3
+ *   Dl (dalam luar)    = D + ruang kabel 5         = 20,3  (stop kontak & kabel di belakang sekat)
+ *   Tinggi             = kaki 1,5 + H + branding 15 = 78
+ *
+ *   Samping            Tinggi × Dl      × 2
+ *   Sekat V            H × D            × (K−1)
+ *   Sekat H            W × D            × (B−1)
+ *   Atas dan bawah     W × Dl           × 2
+ *   Tempat stop kontak H × W            × 1
+ *   Belakang           (H + kaki) × W   × 1
+ *   Tempat branding    W × 15           × 1
+ *   Penahan depan      Dl × 1,5         × B
+ *   Penahan pintu      H × 1,5          × jumlah kotak
+ *   Penahan belakang   W × 2 dan H × 2  × 2 masing-masing
+ *   Ganjel pintu       4 × 3            × 3 per pintu
+ *   Pintu              (p−2) × (t−1,5)  × jumlah kotak   — bahan sendiri (ready: 3 mm bening)
+ * Aksesoris per kotak: stop kontak, engsel, kunci huben; steker 1; kabel 3 + 0,4 m per kotak;
+ * baut 6 + 4 per kotak (rumus sheet pemilik).
+ *
+ * Lem (PERKIRAAN, belum dicocokkan ke timer): tiap sambungan dimiliki dua panel, jadi panjang
+ * lem ≈ separuh keliling semua panel yang dilem (p + l per panel). Pintu tidak dilem (engsel).
+ */
+class BoxChargerRecipe implements Recipe
+{
+    public const SKU_STOP_KONTAK = 'PRD00001';
+    public const SKU_STEKER      = 'PRD00002';
+    public const SKU_KABEL       = 'PRD00003';
+    public const SKU_KUNCI       = 'PRD00004';
+    public const SKU_ENGSEL      = 'PRD00005';
+
+    public function code(): string
+    {
+        return 'box_charger';
+    }
+
+    public function label(): string
+    {
+        return 'Box Charger';
+    }
+
+    public function formView(): string
+    {
+        return 'erp.analisa.harga-custom.resep.box-charger';
+    }
+
+    public function params(): array
+    {
+        return [
+            'ruang_kabel'       => ['label' => 'Ruang kabel di belakang sekat',  'default' => 5,   'unit' => 'cm'],
+            'kaki'              => ['label' => 'Tinggi kaki',                    'default' => 1.5, 'unit' => 'cm'],
+            'branding_tinggi'   => ['label' => 'Tinggi tempat branding',         'default' => 15,  'unit' => 'cm'],
+            'penahan_lebar'     => ['label' => 'Lebar penahan depan & pintu',    'default' => 1.5, 'unit' => 'cm'],
+            'penahan_blk_lebar' => ['label' => 'Lebar penahan belakang',         'default' => 2,   'unit' => 'cm'],
+            'pintu_kurang_p'    => ['label' => 'Pintu: panjang kotak dikurangi', 'default' => 2,   'unit' => 'cm'],
+            'pintu_kurang_t'    => ['label' => 'Pintu: tinggi kotak dikurangi',  'default' => 1.5, 'unit' => 'cm'],
+            'ganjel_per_pintu'  => ['label' => 'Ganjel per pintu (4×3 cm)',      'default' => 3,   'unit' => 'pcs'],
+            'kabel_dasar'       => ['label' => 'Kabel: dasar',                   'default' => 3,   'unit' => 'm'],
+            'kabel_per_kotak'   => ['label' => 'Kabel: tambahan per kotak',      'default' => 0.4, 'unit' => 'm'],
+            'baut_dasar'        => ['label' => 'Baut: dasar',                    'default' => 6,   'unit' => 'pcs'],
+            'baut_per_kotak'    => ['label' => 'Baut: tambahan per kotak',       'default' => 4,   'unit' => 'pcs'],
+            'harga_baut'        => ['label' => 'Harga baut',                     'default' => 300, 'unit' => 'Rp'],
+        ];
+    }
+
+    public function materialRoles(): array
+    {
+        return ['pintu' => 'Pintu'];
+    }
+
+    public function normalize(array $raw): array
+    {
+        $n = fn ($k) => max(0.0, (float) clean_number($raw[$k] ?? 0));
+        $isi = fn ($k) => isset($raw[$k]) && trim((string) $raw[$k]) !== '';
+
+        return [
+            'kolom' => (int) round($n('kolom')),
+            'baris' => (int) round($n('baris')),
+            'p'     => $n('p'),
+            'l'     => $n('l'),
+            't'     => $n('t'),
+            'tebal' => $isi('tebal') ? $n('tebal') : 3.0, // mm
+        ];
+    }
+
+    public function validate(array $input): array
+    {
+        $err = [];
+        if ($input['kolom'] < 1 || $input['baris'] < 1) {
+            $err[] = 'Jumlah kotak kesamping dan kebawah minimal 1.';
+        }
+        if ($input['p'] <= 0 || $input['l'] <= 0 || $input['t'] <= 0) {
+            $err[] = 'Panjang, lebar, dan tinggi kotak wajib diisi.';
+        }
+        if ($input['tebal'] <= 0) {
+            $err[] = 'Tebal akrilik wajib diisi.';
+        }
+
+        return $err;
+    }
+
+    public function build(array $input, array $params): array
+    {
+        $K = $input['kolom'];
+        $B = $input['baris'];
+        $p = $input['p'];
+        $l = $input['l'];
+        $t = $input['t'];
+        $s = $input['tebal'] / 10; // mm → cm
+
+        $kaki     = (float) $params['kaki'];
+        $penahan  = (float) $params['penahan_lebar'];
+        $penBlk   = (float) $params['penahan_blk_lebar'];
+        $kotak    = $K * $B;
+
+        $W      = $K * $p + ($K + 1) * $s;
+        $H      = $B * $t + ($B + 1) * $s;
+        $D      = $l + $s;
+        $Dl     = $D + (float) $params['ruang_kabel'];
+        $tinggi = $kaki + $H + (float) $params['branding_tinggi'];
+
+        $panels = [
+            ['bagian' => 'Samping',                   'role' => 'utama', 'p' => $tinggi,   'l' => $Dl,      'qty' => 2.0],
+            ['bagian' => 'Sekat V',                   'role' => 'utama', 'p' => $H,        'l' => $D,       'qty' => (float) ($K - 1)],
+            ['bagian' => 'Sekat H',                   'role' => 'utama', 'p' => $W,        'l' => $D,       'qty' => (float) ($B - 1)],
+            ['bagian' => 'Atas dan bawah',            'role' => 'utama', 'p' => $W,        'l' => $Dl,      'qty' => 2.0],
+            ['bagian' => 'Tempat stop kontak',        'role' => 'utama', 'p' => $H,        'l' => $W,       'qty' => 1.0],
+            ['bagian' => 'Belakang',                  'role' => 'utama', 'p' => $H + $kaki, 'l' => $W,      'qty' => 1.0],
+            ['bagian' => 'Tempat branding',           'role' => 'utama', 'p' => $W,        'l' => (float) $params['branding_tinggi'], 'qty' => 1.0],
+            ['bagian' => 'Penahan depan',             'role' => 'utama', 'p' => $Dl,       'l' => $penahan, 'qty' => (float) $B],
+            ['bagian' => 'Penahan pintu',             'role' => 'utama', 'p' => $H,        'l' => $penahan, 'qty' => (float) $kotak],
+            ['bagian' => 'Penahan belakang melintang', 'role' => 'utama', 'p' => $W,       'l' => $penBlk,  'qty' => 2.0],
+            ['bagian' => 'Penahan belakang tegak',    'role' => 'utama', 'p' => $H,        'l' => $penBlk,  'qty' => 2.0],
+            ['bagian' => 'Ganjel pintu',              'role' => 'utama', 'p' => 4.0,       'l' => 3.0,      'qty' => (float) $params['ganjel_per_pintu'] * $kotak],
+            ['bagian' => 'Pintu',                     'role' => 'pintu', 'p' => $p - (float) $params['pintu_kurang_p'], 'l' => $t - (float) $params['pintu_kurang_t'], 'qty' => (float) $kotak],
+        ];
+        $panels = array_values(array_filter($panels, fn ($pn) => $pn['qty'] > 0 && $pn['p'] > 0 && $pn['l'] > 0));
+
+        $komponen = 0.0;
+        $lem      = 0.0;
+        foreach ($panels as $pn) {
+            if ($pn['role'] !== 'pintu') {
+                $komponen += $pn['qty'];
+                $lem      += ($pn['p'] + $pn['l']) * $pn['qty'];
+            }
+        }
+
+        $acc = [
+            ['name' => 'Stop kontak', 'qty' => (float) $kotak, 'unit_price' => null, 'product_id' => null, 'sku' => self::SKU_STOP_KONTAK],
+            ['name' => 'Engsel',      'qty' => (float) $kotak, 'unit_price' => null, 'product_id' => null, 'sku' => self::SKU_ENGSEL],
+            ['name' => 'Kunci huben', 'qty' => (float) $kotak, 'unit_price' => null, 'product_id' => null, 'sku' => self::SKU_KUNCI],
+            ['name' => 'Steker',      'qty' => 1.0,            'unit_price' => null, 'product_id' => null, 'sku' => self::SKU_STEKER],
+            ['name' => 'Kabel (m)',   'qty' => (float) $params['kabel_dasar'] + (float) $params['kabel_per_kotak'] * $kotak, 'unit_price' => null, 'product_id' => null, 'sku' => self::SKU_KABEL],
+            ['name' => 'Baut',        'qty' => (float) $params['baut_dasar'] + (float) $params['baut_per_kotak'] * $kotak, 'unit_price' => (float) $params['harga_baut'], 'product_id' => null],
+        ];
+
+        return [
+            'panels'          => $panels,
+            'accessories'     => $acc,
+            'lem_cm'          => $lem,
+            'komponen'        => $komponen,
+            // Dipasang satu-satu: stop kontak, engsel, kunci per kotak + steker. Kabel & baut ikut di dalamnya.
+            'accessory_count' => (float) (3 * $kotak + 1),
+            'outer'           => ['p' => $W, 'l' => $Dl, 't' => $tinggi],
+            'description'     => "{$K} x {$B} kotak @ " . $this->fmt($p) . ' x ' . $this->fmt($l) . ' x ' . $this->fmt($t)
+                . ' cm (luar ' . $this->fmt($W) . ' x ' . $this->fmt($Dl) . ' x ' . $this->fmt($tinggi) . ' cm)',
+        ];
+    }
+
+    public function readySkus(array $input): array
+    {
+        return [];
+    }
+
+    private function fmt(float $v): string
+    {
+        return rtrim(rtrim(number_format($v, 1, ',', ''), '0'), ',');
+    }
+}

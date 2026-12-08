@@ -3,6 +3,7 @@
 namespace App\Modules\Analysis\Services;
 
 use App\Modules\Analysis\CustomPrice\Recipe;
+use App\Modules\Analysis\CustomPrice\Recipes\BoxChargerRecipe;
 use App\Modules\Analysis\CustomPrice\Recipes\FramePosterRecipe;
 use App\Modules\Analysis\CustomPrice\Recipes\KotakRecipe;
 use App\Modules\Analysis\CustomPrice\Recipes\MaharRecipe;
@@ -131,7 +132,7 @@ class CustomPriceService
     public function recipes(): array
     {
         $out = [];
-        foreach ([new MaharRecipe(), new TempatObatRecipe(), new TutupSeserahanRecipe(), new FramePosterRecipe(), new NamaMejaRecipe(), new KotakRecipe()] as $r) {
+        foreach ([new MaharRecipe(), new TempatObatRecipe(), new TutupSeserahanRecipe(), new FramePosterRecipe(), new NamaMejaRecipe(), new BoxChargerRecipe(), new KotakRecipe()] as $r) {
             $out[$r->code()] = $r;
         }
 

@@ -855,4 +855,57 @@ class CustomPriceServiceTest extends TestCase
         $this->actingAs($user)->get(route('analisa.harga-custom.index', ['kategori' => 'nama_meja', 'p' => '25', 'sisi' => '2', 'bahan' => ['utama' => $this->bahan]]))
             ->assertOk()->assertSee('Waktu tekuk')->assertSee('3 tekukan')->assertSee('7 x 25 cm 2 sisi');
     }
+
+    public function test_box_charger_2x4_sama_dengan_sheet_pemilik(): void
+    {
+        $user = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        foreach (['PRD00001' => 15_000, 'PRD00002' => 5_000, 'PRD00003' => 2_500, 'PRD00004' => 5_000, 'PRD00005' => 1_000] as $sku => $harga) {
+            DB::table('products')->insert(['sku' => $sku, 'name' => $sku, 'last_cost' => $harga, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $bc = CustomPriceCategory::where('code', 'box_charger')->firstOrFail();
+        $bc->update(['cnc_department_id' => $this->cnc, 'assembly_department_id' => $this->asm]);
+        $svc = app(CustomPriceService::class);
+
+        $in  = ['kolom' => '2', 'baris' => '4', 'p' => '20', 'l' => '15', 't' => '15', 'tebal' => '3', 'bahan' => ['utama' => $this->bahan]];
+        $geo = $svc->geometry($bc->fresh(), $in);
+        $this->assertTrue($geo['ok'], implode(' ', $geo['errors'] ?? []));
+
+        // Luas per bagian = kolom Luas × Jumlah di sheet (atas-bawah dikoreksi pemilik: 40,9 × 20,3).
+        $sheet = [
+            'Samping' => 1583.4 * 2, 'Sekat V' => 940.95, 'Sekat H' => 625.77 * 3, 'Atas dan bawah' => 40.9 * 20.3 * 2,
+            'Tempat stop kontak' => 2515.35, 'Belakang' => 2576.7, 'Tempat branding' => 613.5, 'Penahan depan' => 30.45 * 4,
+            'Penahan pintu' => 92.25 * 8, 'Penahan belakang melintang' => 81.8 * 2, 'Penahan belakang tegak' => 123 * 2,
+            'Ganjel pintu' => 12 * 24, 'Pintu' => 243 * 8,
+        ];
+        $luas = [];
+        foreach ($geo['panels'] as $pn) {
+            $luas[$pn['bagian']] = ($luas[$pn['bagian']] ?? 0) + $pn['p'] * $pn['l'] * $pn['qty'];
+        }
+        foreach ($sheet as $bagian => $harap) {
+            $this->assertEqualsWithDelta($harap, $luas[$bagian] ?? 0, 0.01, $bagian);
+        }
+        $this->assertEqualsWithDelta(array_sum($sheet), $geo['area_total'], 0.05);
+
+        // Aksesoris = total sheet Rp199.900 (kabel 3 + 0,4×8 = 6,2 m; baut 6 + 4×8 = 38).
+        $this->assertEqualsWithDelta(199_900, $geo['accessory_cost'], 0.01);
+        $this->assertSame('2 x 4 kotak @ 20 x 15 x 15 cm (luar 40,9 x 20,3 x 78 cm)', $geo['description']);
+
+        // Rakit: 51 komponen dilem (pintu tidak), 25 aksesoris dipasang (3 per kotak + steker).
+        $lem = 0.0;
+        foreach ($geo['panels'] as $pn) {
+            if ($pn['bagian'] !== 'Pintu') {
+                $lem += ($pn['p'] + $pn['l']) * $pn['qty'];
+            }
+        }
+        $this->assertEqualsWithDelta(51 * 15 + $lem * 2.2 + 25 * 60, $geo['asm_base_sec'], 0.01);
+
+        // 1 kolom: tanpa sekat V.
+        $satu = $svc->geometry($bc->fresh(), ['kolom' => '1', 'baris' => '2', 'p' => '20', 'l' => '15', 't' => '15', 'bahan' => ['utama' => $this->bahan]]);
+        $this->assertNotContains('Sekat V', array_column($satu['panels'], 'bagian'));
+
+        $this->actingAs($user)->get(route('analisa.harga-custom.index', ['kategori' => 'box_charger'] + $in))
+            ->assertOk()->assertSee('Kotak kesamping')->assertSee('luar 40,9 x 20,3 x 78 cm');
+        $this->actingAs($user)->getJson(route('crm.inbox.harga-custom.hitung', ['kategori' => 'box_charger'] + $in))
+            ->assertOk()->assertJson(['ok' => true]);
+    }
 }
