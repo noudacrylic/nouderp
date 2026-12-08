@@ -608,10 +608,12 @@ class CrmInboxController extends Controller
 
     /**
      * Cuplikan pesan yang cocok dengan pencarian, per chat yang tampil — ditampilkan di daftar
-     * menggantikan pesan terakhir, supaya terlihat KENAPA chat itu muncul.
+     * menggantikan pesan terakhir, supaya terlihat KENAPA chat itu muncul. Kata yang dicari
+     * dipisah (awal/cocok/akhir) supaya view bisa menebalkannya tanpa HTML mentah; satu pesan
+     * sebelumnya ikut sebagai konteks percakapan (permintaan owner 8 Des 2026).
      *
      * @param  int[]  $ids
-     * @return array<int, array{teks:string, keluar:bool}>
+     * @return array<int, array{awal:string, cocok:string, akhir:string, keluar:bool, sebelum:?array{teks:string, keluar:bool}}>
      */
     public static function cuplikanIsi(string $cari, array $ids): array
     {
@@ -624,18 +626,32 @@ class CrmInboxController extends Controller
             ->whereIn('conversation_id', $ids)
             ->where('content', 'like', '%' . addcslashes($cari, '%_\\') . '%')
             ->orderByDesc('id')
-            ->get(['conversation_id', 'content', 'direction'])
+            ->get(['id', 'conversation_id', 'content', 'direction'])
             ->unique('conversation_id');
 
+        $rapikan = fn ($t) => trim(preg_replace('/\s+/u', ' ', (string) $t));
         $hasil = [];
         foreach ($pesan as $m) {
-            $isi = trim(preg_replace('/\s+/u', ' ', (string) $m->content));
-            $pos = mb_stripos($isi, $cari) ?: 0;
-            $awal = max(0, $pos - 25);
-            $teks = mb_substr($isi, $awal, 70);
+            $isi = $rapikan($m->content);
+            $pos = mb_stripos($isi, $cari);
+            $pos = $pos === false ? 0 : $pos;
+            $panjang = mb_strlen($cari);
+            $mulai = max(0, $pos - 60);
+            $selesai = min(mb_strlen($isi), $pos + $panjang + 100);
+
+            $sebelum = DB::table('crm_messages')->where('conversation_id', $m->conversation_id)
+                ->where('id', '<', $m->id)->whereNotNull('content')->where('content', '!=', '')
+                ->orderByDesc('id')->first(['content', 'direction']);
+
             $hasil[(int) $m->conversation_id] = [
-                'teks'   => ($awal > 0 ? '…' : '') . $teks . (mb_strlen($isi) > $awal + 70 ? '…' : ''),
-                'keluar' => $m->direction === CrmMessage::KELUAR,
+                'awal'    => ($mulai > 0 ? '…' : '') . mb_substr($isi, $mulai, $pos - $mulai),
+                'cocok'   => mb_substr($isi, $pos, $panjang),
+                'akhir'   => mb_substr($isi, $pos + $panjang, $selesai - $pos - $panjang) . ($selesai < mb_strlen($isi) ? '…' : ''),
+                'keluar'  => $m->direction === CrmMessage::KELUAR,
+                'sebelum' => $sebelum ? [
+                    'teks'   => \Illuminate\Support\Str::limit($rapikan($sebelum->content), 80),
+                    'keluar' => $sebelum->direction === CrmMessage::KELUAR,
+                ] : null,
             ];
         }
 

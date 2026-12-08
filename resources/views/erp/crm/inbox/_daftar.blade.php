@@ -421,13 +421,21 @@
                                           title="Chat WhatsApp{{ $p->customer_id ? '' : ' — belum tertaut pelanggan di ERP' }}">WhatsApp</span>
                                 @endif
                             </div>
+                            @if($cari = ($cuplikanCari ?? [])[$p->id] ?? null)
+                                {{-- Pencarian isi pesan: pesan yang cocok (≤3 baris, kata dicari ditebalkan) +
+                                     satu pesan sebelumnya sebagai konteks. Gaya inline: daftar ini juga dipakai
+                                     PWA /cs yang CSS-nya dibuild (kelas baru tak otomatis ada). --}}
+                                @if($cari['sebelum'])
+                                    <div class="text-[11px] text-gray-400 truncate">{{ $cari['sebelum']['keluar'] ? 'Kami: ' : '' }}{{ $cari['sebelum']['teks'] }}</div>
+                                @endif
+                                <div class="text-xs text-gray-600" title="Cocok dengan pencarian"
+                                     style="display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word">
+                                    🔍 @if($cari['keluar'])<span class="text-gray-400">Kami:</span>@endif
+                                    {{ $cari['awal'] }}<b style="background:#fef08a;color:#111827;border-radius:2px">{{ $cari['cocok'] }}</b>{{ $cari['akhir'] }}
+                                </div>
+                            @else
                             <div class="text-xs truncate {{ $belum ? 'text-gray-800 font-semibold' : 'text-gray-500' }}">
-                                @if($cari = ($cuplikanCari ?? [])[$p->id] ?? null)
-                                    {{-- Pencarian isi pesan: tampilkan pesan yang cocok, bukan pesan terakhir. --}}
-                                    <span title="Cocok dengan pencarian">🔍</span>
-                                    @if($cari['keluar'])<span class="text-gray-400">Kami:</span>@endif
-                                    {{ $cari['teks'] }}
-                                @elseif($p->pesanTerakhir)
+                                @if($p->pesanTerakhir)
                                     {{-- Siapa yang bicara terakhir menentukan apakah
                                          bola ada di kita; tanpa penanda ini cuplikan
                                          balasan sendiri terbaca seperti pertanyaan
@@ -440,6 +448,7 @@
                                     <span class="text-gray-400">Belum ada pesan</span>
                                 @endif
                             </div>
+                            @endif
                         </div>
                         {{-- Ruang kanan disisakan buat tombol titik tiga supaya jam
                              kirim tidak tertimpa olehnya di kolom sesempit ini. --}}

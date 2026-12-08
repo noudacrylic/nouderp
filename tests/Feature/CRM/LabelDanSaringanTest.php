@@ -228,7 +228,8 @@ class LabelDanSaringanTest extends TestCase
             ->get('/erp/crm?pemilik=semua&search=' . urlencode('30x40 bening'))
             ->assertOk()
             ->assertSee('Gudang Pigura')
-            ->assertSee('30x40 bening 20')
+            ->assertSee('<b style="background:#fef08a;color:#111827;border-radius:2px">30x40 bening</b> 20', false)
+            ->assertSee('Mau pesan frame akrilik')
             ->assertDontSee('Orang Lain');
 
         $this->assertSame([], \App\Modules\CRM\Controllers\CrmInboxController::percakapanDariIsiPesan('ok'), 'Kurang dari 3 huruf tak mencari isi.');
