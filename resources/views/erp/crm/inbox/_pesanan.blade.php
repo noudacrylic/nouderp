@@ -903,9 +903,24 @@
         // tidak boleh lenyap hanya karena halaman dimuat ulang.
         const awal = @json($draftPesanan ?: new stdClass);
 
+        // Key baris HARUS unik: key kembar membuat x-for Alpine tak menggambar
+        // daftarnya sama sekali — produk lenyap dari layar padahal total tetap
+        // terhitung (8 Des, keranjang Pigoera Frame). Dulu penghitung dimulai dari
+        // JUMLAH baris tersimpan, jadi setelah ada baris yang dibuang key baru
+        // bisa bertabrakan dengan yang lama. Kini mulai dari key terbesar, dan
+        // keranjang lama yang terlanjur kembar dirapikan saat dibuka.
+        const barisAwal = Array.isArray(awal.baris) ? awal.baris : [];
+        const kunciTerpakai = new Set();
+        let kunciMaks = barisAwal.reduce((m, b) => Math.max(m, Number(b.key) || 0), 0);
+        barisAwal.forEach(b => {
+            const k = Number(b.key) || 0;
+            if (!k || kunciTerpakai.has(k)) b.key = ++kunciMaks;
+            kunciTerpakai.add(Number(b.key));
+        });
+
         return {
             namaPelanggan: awal.namaPelanggan ?? '',
-            cari: '', hasil: [], baris: awal.baris ?? [], nomor: (awal.baris ?? []).length,
+            cari: '', hasil: [], baris: barisAwal, nomor: kunciMaks,
             diskonBelanja: awal.diskonBelanja ?? '',
             diskonBelanjaJenis: awal.diskonBelanjaJenis ?? 'nominal',
             diskonBelanjaManual: awal.diskonBelanjaManual ?? false,
@@ -983,7 +998,7 @@
             // KECUALI chat ini sudah punya pesanan/penawaran: keranjang sisa
             // (mis. SO-nya akhirnya diketik di Sales) tak boleh menutupi daftar
             // — keranjangnya tetap terbaca di tombol "Lanjutkan Keranjang".
-            mode: (awal.baris ?? []).length ? 'buat' : 'daftar',
+            mode: barisAwal.length ? 'buat' : 'daftar',
 
             buka: { pelanggan: true, produk: true, ongkir: false, catatan: false, lain: false, ringkas: true, desain: false },
 
