@@ -31,8 +31,13 @@ use App\Modules\Analysis\CustomPrice\Recipe;
  * Aksesoris per kotak: stop kontak, engsel, kunci huben; steker 1; kabel 3 + 0,4 m per kotak;
  * baut 6 + 4 per kotak (rumus sheet pemilik).
  *
- * Lem (PERKIRAAN, belum dicocokkan ke timer): tiap sambungan dimiliki dua panel, jadi panjang
- * lem ≈ separuh keliling semua panel yang dilem (p + l per panel). Pintu tidak dilem (engsel).
+ * Lem: tiap sambungan dimiliki dua panel, jadi panjang lem ≈ separuh keliling semua panel yang
+ * dilem (p + l per panel). Pintu tidak dilem (engsel). Untuk BC-2x2 rumus body = 43 mnt; di
+ * CCTV sisa waktu di luar aksesoris 49 mnt — cocok.
+ *
+ * Waktu pasang aksesoris dari CCTV (pemilik, 1 Des 2026, Reza, BC-2x2 = 4 kotak):
+ *   stop kontak 23 mnt (5,75/kotak) · kabel + steker 15 mnt (3,75/kotak) · pintu + engsel 25 mnt
+ *   (6,25/kotak). Kunci huben TIDAK dipasang (dipasang pelanggan) — tetap ikut harga bahan.
  */
 class BoxChargerRecipe implements Recipe
 {
@@ -73,6 +78,10 @@ class BoxChargerRecipe implements Recipe
             'baut_dasar'        => ['label' => 'Baut: dasar',                    'default' => 6,   'unit' => 'pcs'],
             'baut_per_kotak'    => ['label' => 'Baut: tambahan per kotak',       'default' => 4,   'unit' => 'pcs'],
             'harga_baut'        => ['label' => 'Harga baut',                     'default' => 300, 'unit' => 'Rp'],
+            'detik_stop_kontak' => ['label' => 'Rakit: pasang stop kontak per kotak',       'default' => 345, 'unit' => 'detik'],
+            'detik_kabel'       => ['label' => 'Rakit: kabel & steker per kotak',          'default' => 225, 'unit' => 'detik'],
+            'detik_pintu'       => ['label' => 'Rakit: pasang pintu + engsel per kotak',   'default' => 375, 'unit' => 'detik'],
+            'detik_kunci'       => ['label' => 'Rakit: pasang kunci per kotak (0 = pelanggan)', 'default' => 0, 'unit' => 'detik'],
         ];
     }
 
@@ -172,8 +181,10 @@ class BoxChargerRecipe implements Recipe
             'accessories'     => $acc,
             'lem_cm'          => $lem,
             'komponen'        => $komponen,
-            // Dipasang satu-satu: stop kontak, engsel, kunci per kotak + steker. Kabel & baut ikut di dalamnya.
-            'accessory_count' => (float) (3 * $kotak + 1),
+            // Dipasang: stop kontak & pintu+engsel per kotak + steker (kunci dipasang pelanggan).
+            'accessory_count' => (float) (2 * $kotak + 1),
+            'aksesoris_detik' => $kotak * ((float) $params['detik_stop_kontak'] + (float) $params['detik_kabel']
+                + (float) $params['detik_pintu'] + (float) $params['detik_kunci']),
             'outer'           => ['p' => $W, 'l' => $Dl, 't' => $tinggi],
             'description'     => "{$K} x {$B} kotak @ " . $this->fmt($p) . ' x ' . $this->fmt($l) . ' x ' . $this->fmt($t)
                 . ' cm (luar ' . $this->fmt($W) . ' x ' . $this->fmt($Dl) . ' x ' . $this->fmt($tinggi) . ' cm)',

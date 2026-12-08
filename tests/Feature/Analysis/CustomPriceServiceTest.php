@@ -890,14 +890,20 @@ class CustomPriceServiceTest extends TestCase
         $this->assertEqualsWithDelta(199_900, $geo['accessory_cost'], 0.01);
         $this->assertSame('2 x 4 kotak @ 20 x 15 x 15 cm (luar 40,9 x 20,3 x 78 cm)', $geo['description']);
 
-        // Rakit: 51 komponen dilem (pintu tidak), 25 aksesoris dipasang (3 per kotak + steker).
+        // Rakit: 51 komponen dilem (pintu tidak) + aksesoris dari CCTV per kotak
+        // (stop kontak 345 + kabel 225 + pintu-engsel 375 dtk; kunci dipasang pelanggan).
         $lem = 0.0;
         foreach ($geo['panels'] as $pn) {
             if ($pn['bagian'] !== 'Pintu') {
                 $lem += ($pn['p'] + $pn['l']) * $pn['qty'];
             }
         }
-        $this->assertEqualsWithDelta(51 * 15 + $lem * 2.2 + 25 * 60, $geo['asm_base_sec'], 0.01);
+        $this->assertEqualsWithDelta(51 * 15 + $lem * 2.2 + 8 * (345 + 225 + 375), $geo['asm_base_sec'], 0.01);
+        $this->assertEqualsWithDelta(8 * 945, $geo['aksesoris_detik'], 0.01);
+
+        // BC-2x2: aksesoris = 63 mnt seperti CCTV (23 + 15 + 25).
+        $dua = $svc->geometry($bc->fresh(), ['kolom' => '2', 'baris' => '2', 'p' => '20', 'l' => '15', 't' => '15', 'bahan' => ['utama' => $this->bahan]]);
+        $this->assertEqualsWithDelta(63 * 60, $dua['aksesoris_detik'], 0.01);
 
         // 1 kolom: tanpa sekat V.
         $satu = $svc->geometry($bc->fresh(), ['kolom' => '1', 'baris' => '2', 'p' => '20', 'l' => '15', 't' => '15', 'bahan' => ['utama' => $this->bahan]]);

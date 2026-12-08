@@ -288,7 +288,7 @@
                                         @if(($r['tekuk']['jumlah'] ?? 0) > 0)&middot; {{ $angka($r['tekuk']['jumlah'], 0) }} tekukan &middot; garis tekuk {{ $angka($r['tekuk']['cm'], 0) }} cm
                                             @if(($r['tekuk']['faktor'] ?? 1) != 1)&middot; &times;{{ $angka($r['tekuk']['faktor'], 1) }} bahan {{ $angka($r['tekuk']['tebal'], 1) }} mm @endif
                                         @endif
-                                        @if($r['accessory_count'] > 0)&middot; {{ $angka($r['accessory_count'], 0) }} aksesoris @endif
+                                        @if($r['accessory_count'] > 0)&middot; {{ $angka($r['accessory_count'], 0) }} aksesoris @if(($r['aksesoris_detik'] ?? null) !== null)({{ $menit($r['aksesoris_detik']) }}) @endif @endif
                                         @if($r['factors']['assembly']['effective'] != 1)&middot; faktor {{ $angka($r['factors']['assembly']['effective'], 2) }} ({{ $r['factors']['assembly']['source'] }})@endif
                                     </div>
                                 </td>

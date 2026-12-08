@@ -404,7 +404,9 @@ class CustomPriceService
         $cncBase = $cncPotong + $cncSiap;
         $asmBase = $komponen * $params['rakit_detik_per_komponen']
             + $built['lem_cm'] * $params['rakit_detik_per_cm_lem']
-            + $built['accessory_count'] * $params['rakit_detik_per_aksesoris'];
+            // Resep boleh membawa waktu pasang aksesorisnya sendiri (Box Charger, dari CCTV 1 Des 2026);
+            // selain itu pakai angka umum per aksesoris.
+            + ($built['aksesoris_detik'] ?? $built['accessory_count'] * $params['rakit_detik_per_aksesoris']);
         $tekuk = $built['tekuk'] ?? ['jumlah' => 0.0, 'cm' => 0.0];
         $tekuk['faktor'] = 1.0;
         if ($tekuk['jumlah'] > 0) {
@@ -439,6 +441,7 @@ class CustomPriceService
             'lem_cm'          => $built['lem_cm'],
             'komponen'        => $komponen,
             'accessory_count' => $built['accessory_count'],
+            'aksesoris_detik' => isset($built['aksesoris_detik']) ? (float) $built['aksesoris_detik'] : null,
             'setup_extra'     => (float) ($built['setup_extra'] ?? 0),
             'cnc_potong_sec'  => $cncPotong,
             'cnc_siap_sec'    => $cncSiap,
