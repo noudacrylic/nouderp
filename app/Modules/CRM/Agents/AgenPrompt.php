@@ -108,9 +108,11 @@ class AgenPrompt
         if ($percakapan?->dilepas_ke_ai_at && ! $percakapan->owner_user_id && $percakapan->pemilik_terakhir_user_id) {
             $baris[] = 'Chat ini dulu dipegang admin ' . ($percakapan->pemilikTerakhir?->name ?? 'kami')
                 . ', lalu dilepas ke kamu karena sepi sejak ' . $percakapan->dilepas_ke_ai_at->translatedFormat('d M Y') . '. '
-                . 'Pembeli MELANJUTKAN pembahasan lama dengan admin itu (pesanan yang masih berjalan, harga/penawaran yang '
-                . 'pernah diberikan, jadi order, nego, revisi, komplain pesanan lama) → lempar_ke = admin_terakhir, jangan '
-                . 'menjawab isinya. Produk lain / pesanan baru → tangani seperti chat baru (profiling). '
+                . 'Pembeli MELANJUTKAN urusan yang hanya diketahui admin itu (pesanan yang masih berjalan, penawaran custom '
+                . 'yang harganya dihitung admin, jadi order atas penawaran itu, nego/diskon khusus, revisi, komplain pesanan '
+                . 'lama) → lempar_ke = admin_terakhir, jangan menjawab isinya. Tanya stok/ready/harga produk katalog yang '
+                . 'jelas → jawab sendiri pakai alat, walau produknya dulu dibahas admin. Produk lain / pesanan baru → '
+                . 'tangani seperti chat baru (profiling). '
                 . 'Hanya terima kasih / ok / stiker → balas penutup singkat, tidak dilempar.';
         }
 
