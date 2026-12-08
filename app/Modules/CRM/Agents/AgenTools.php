@@ -704,7 +704,7 @@ class AgenTools
     {
         return [
             'name'        => 'buat_pesanan',
-            'description' => 'Siapkan pesanan produk katalog READY setelah pembeli MENYETUJUI ringkasan (produk × jumlah, '
+            'description' => 'Siapkan pesanan produk katalog READY setelah pembeli MENYETUJUI pesan konfirmasi ("pesanannya ini ya kak, mohon dicek kembali": produk × jumlah, '
                 . 'harga, ongkir, total). Sistem memeriksa stok, harga ERP, ongkir, dan batas total; bila lolos, nota + '
                 . 'tautan bayar ditambahkan sistem di bawah balasanmu. Jangan dipakai untuk custom, pre-order, grosir, '
                 . 'atau nego.',
