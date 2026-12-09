@@ -26,7 +26,7 @@
     // Tujuan sama dengan yang dipasang tab Ongkir: draft chat, atau wilayah
     // tersimpan pelanggan bila draft belum ada (Customer::tujuanOngkirTersimpan).
     $tujuanDraft = (array) ($draftOngkir['tujuan'] ?? []);
-    if (! array_filter($tujuanDraft) && $pelangganChat) {
+    if (! array_filter((array) ($tujuanDraft['ids'] ?? [])) && $pelangganChat) {
         $provUtama = collect(['jubelio_shipment', 'biteship', 'kiriminaja'])
             ->first(fn ($k) => \App\Models\ShippingSetting::for($k)->is_enabled);
         $tujuanDraft = $pelangganChat->tujuanOngkirTersimpan($provUtama);

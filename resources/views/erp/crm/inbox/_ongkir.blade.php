@@ -38,7 +38,7 @@
     // Belum ada tujuan di chat ini tapi pelanggannya pernah memesan → wilayah
     // kirim dari master pelanggan langsung terpasang (permintaan owner 9 Des 2026).
     $pelangganOngkir = $terpilih?->customer;
-    if (! array_filter($tujuan) && $pelangganOngkir) {
+    if (! array_filter((array) ($tujuan['ids'] ?? [])) && $pelangganOngkir) {
         $tujuan = $pelangganOngkir->tujuanOngkirTersimpan(array_key_first($areaProviders));
     }
     $alamatTersimpan = ! empty($tujuan['dari_pelanggan'])

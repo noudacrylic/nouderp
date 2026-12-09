@@ -94,6 +94,18 @@ class OngkirRailTest extends TestCase
             ->assertSee('value="3172021006"', false)
             ->assertSee('Dari alamat pesanan sebelumnya');
 
+        // Draft ongkir yang tujuannya kosong (hanya provider tersimpan, kasus chat
+        // PT Roda 9 Des) tidak boleh menghalangi alamat pelanggan.
+        $p->forceFill(['order_draft' => ['ongkir' => [
+            'berat' => 2000,
+            'tujuan' => ['label' => null, 'provider' => 'jubelio_shipment', 'ids' => [], 'postal' => null],
+        ]]])->save();
+        $this->actingAs($this->admin())
+            ->get(route('crm.inbox.show', $p))
+            ->assertOk()
+            ->assertSee('value="3172021006"', false)
+            ->assertSee('Dari alamat pesanan sebelumnya');
+
         // Tanpa id area: kotak dibiarkan kosong (label saja akan ditolak cek ongkir).
         $pelanggan->forceFill(['jubelio_area_id' => null])->save();
         $this->actingAs($this->admin())
