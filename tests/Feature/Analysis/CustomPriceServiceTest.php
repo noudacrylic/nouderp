@@ -383,6 +383,15 @@ class CustomPriceServiceTest extends TestCase
             ->assertSee('name="qty"', false)
             ->assertDontSee('Jadikan bawaan');
 
+        // Dibuka dari draft chat: ukuran, jumlah, dan packing kembali terisi.
+        $this->actingAs($user)->get(route('crm.inbox.harga-custom.form', [
+            'kategori' => 'mahar', 'p' => '40', 'l' => '30', 't' => '6', 'qty' => '3', 'packing' => 'kayu',
+        ]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertSee('name="p" value="40"', false)
+            ->assertSee('name="qty" value="3"', false)
+            ->assertSee('value="kayu" selected', false);
+
         // Hitung satu ukuran → harga, kanal, teks siap kirim, tautan rincian Analisa.
         $j = $this->actingAs($user)->getJson(route('crm.inbox.harga-custom.hitung', [
             'kategori' => 'mahar', 'p' => '40', 'l' => '30', 't' => '6',

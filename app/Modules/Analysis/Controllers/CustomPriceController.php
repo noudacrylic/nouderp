@@ -127,7 +127,8 @@ class CustomPriceController extends Controller
 
         // Tanpa formDefault: tombol "Jadikan bawaan" hanya di layar Analisa.
         return view('erp.analisa.harga-custom._panel-crm', array_diff_key($this->formData($category), ['formDefault' => 1]) + [
-            'raw' => $raw + ['qty' => 1, 'packing' => 'instant'],
+            // Jumlah & packing ikut dipulihkan saat isian dibuka lagi dari draft chat.
+            'raw' => $raw + ['qty' => $request->input('qty', 1), 'packing' => $request->input('packing', 'instant')],
         ]);
     }
 

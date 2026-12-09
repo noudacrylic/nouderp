@@ -1,11 +1,19 @@
 {{-- Tab "Custom": hitung harga produk custom sambil membalas chat (1 Des 2026).
      Isian dimuat dari Analisa › Harga Custom saat tab pertama dibuka (bukan saat halaman
      dimuat — kebanyakan chat tidak butuh). Hasil cukup harga + teks siap kirim; rinciannya
-     dibuka di Analisa lewat tautan "Rincian". --}}
+     dibuka di Analisa lewat tautan "Rincian".
+     Isian disimpan per chat (9 Des 2026) di order_draft['custom'] — sama dengan draft tab
+     Pesanan — jadi muat ulang / pindah perangkat tidak menghapus ukuran yang sudah diketik;
+     saat dibuka lagi isian dipulihkan dan harganya dihitung ulang (harga selalu yang terbaru).
+     Tanpa chat terpilih, isian disimpan di browser saja. --}}
 <div x-data="hargaCustomCrm()" @tab-rail.window="$event.detail.tab === 'custom' && muat()" class="space-y-3">
 
     <div x-show="memuat && !html" class="text-xs text-gray-400 px-1">Memuat…</div>
-    <div x-html="html"></div>
+    <div x-html="html" @input="simpanNanti()" @change="simpanNanti()" @click="simpanNanti()"></div>
+
+    <div x-show="html && adaDraft" x-cloak class="text-right -mt-1">
+        <button type="button" @click="kosongkan()" class="text-[11px] text-gray-400 hover:text-red-600 underline">Kosongkan isian</button>
+    </div>
 
     <template x-for="g in galat" :key="g">
         <div class="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-2 py-1.5" x-text="g"></div>
@@ -77,26 +85,85 @@
     function hargaCustomCrm() {
         return {
             html: '', kategori: '', memuat: false, sibuk: false, hasil: null, galat: [], tersalin: false,
+            // Draft isian: query string form terakhir ("kategori=...&p=...&bahan[utama]=...").
+            draf: @js(($terpilih ?? null) ? data_get($terpilih->order_draft, 'custom.q') : null),
+            urlDraf: @js(($terpilih ?? null) ? route('crm.inbox.draft-pesanan', $terpilih) : null),
+            kunciLokal: 'crm-harga-custom-draft',
+            jamSimpan: null, adaDraft: false,
 
-            async muat(kode) {
+            async muat(kode, simpanBaru = true) {
+                let q = '';
+                let pulihkan = false;
                 if (kode) {
-                    this.kategori = kode;
+                    this.kategori = kode;           // ganti produk = isian baru
+                    q = 'kategori=' + encodeURIComponent(kode);
                 } else if (this.html) {
                     return; // sudah dimuat; buka tab lagi tidak mengulang
+                } else {
+                    if (!this.urlDraf) this.draf = localStorage.getItem(this.kunciLokal);
+                    if (this.draf) {
+                        q = this.draf;
+                        pulihkan = true;
+                        this.kategori = new URLSearchParams(q).get('kategori') || '';
+                    }
                 }
                 this.memuat = true;
                 this.hasil = null;
                 this.galat = [];
                 try {
-                    const q = this.kategori ? ('?kategori=' + encodeURIComponent(this.kategori)) : '';
-                    const r = await fetch(@js(route('crm.inbox.harga-custom.form')) + q, { headers: { Accept: 'text/html', 'X-Requested-With': 'XMLHttpRequest' } });
+                    const r = await fetch(@js(route('crm.inbox.harga-custom.form')) + (q ? '?' + q : ''), { headers: { Accept: 'text/html', 'X-Requested-With': 'XMLHttpRequest' } });
                     this.html = r.ok ? await r.text() : '<p class="text-xs text-red-600">Gagal memuat isian harga custom.</p>';
                 } finally {
                     this.memuat = false;
                 }
+                this.adaDraft = pulihkan;
+                // Isian lama dipulihkan → langsung hitung ulang supaya harganya tampil lagi (harga terbaru).
+                if (pulihkan) {
+                    this.$nextTick(() => {
+                        const form = this.$el.querySelector('form');
+                        if (form) this.hitung(form, true);
+                    });
+                } else if (kode && simpanBaru) {
+                    this.$nextTick(() => this.simpan());
+                }
             },
 
-            async hitung(form) {
+            /* ---------------------------------------------- draft isian per chat */
+            simpanNanti() {
+                clearTimeout(this.jamSimpan);
+                this.jamSimpan = setTimeout(() => this.simpan(), 800);
+            },
+
+            simpan(kosong = false) {
+                const form = this.$el.querySelector('form');
+                const q = kosong || !form ? null : new URLSearchParams(new FormData(form)).toString();
+                if (q === this.draf) return;
+                this.draf = q;
+                this.adaDraft = !!q;
+                if (!this.urlDraf) {
+                    q ? localStorage.setItem(this.kunciLokal, q) : localStorage.removeItem(this.kunciLokal);
+                    return;
+                }
+                fetch(this.urlDraf, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content ?? '',
+                    },
+                    body: JSON.stringify({ bagian: 'custom', data: q ? { q } : null }),
+                // Sengaja diam saat gagal: draft cuma kenyamanan, seperti draft tab Pesanan.
+                }).catch(() => {});
+            },
+
+            kosongkan() {
+                clearTimeout(this.jamSimpan);
+                this.simpan(true);
+                this.html = '';
+                this.kategori ? this.muat(this.kategori, false) : this.muat();
+            },
+
+            async hitung(form, diam = false) {
                 this.sibuk = true;
                 this.galat = [];
                 try {
@@ -105,6 +172,9 @@
                     const j = await r.json();
                     if (j.ok) {
                         this.hasil = j;
+                        this.simpan();
+                    } else if (diam) {
+                        this.hasil = null;      // draft belum lengkap: tampilkan isiannya saja, tanpa galat
                     } else {
                         this.hasil = null;
                         this.galat = j.errors || ['Gagal menghitung.'];

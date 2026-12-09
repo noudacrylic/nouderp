@@ -2827,7 +2827,7 @@ class CrmInboxController extends Controller
     {
         $bagian = (string) $request->input('bagian');
 
-        if (! in_array($bagian, ['ongkir', 'pesanan'], true)) {
+        if (! in_array($bagian, ['ongkir', 'pesanan', 'custom'], true)) {
             return response()->json(['success' => false, 'error' => 'Bagian draft tidak dikenal.'], 422);
         }
 

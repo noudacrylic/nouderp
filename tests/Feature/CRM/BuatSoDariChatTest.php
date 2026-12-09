@@ -255,6 +255,37 @@ class BuatSoDariChatTest extends TestCase
         $this->assertSame('warna hitam', $draft['pesanan']['catatan']);
     }
 
+    public function test_draft_tab_custom_tersimpan_dan_dibawa_saat_chat_dibuka_lagi(): void
+    {
+        $percakapan = $this->percakapan();
+        $admin      = $this->admin();
+        $q = 'kategori=mahar&p=40&l=30&t=6&qty=2&packing=kayu';
+
+        $this->actingAs($admin)->postJson(route('crm.inbox.draft-pesanan', $percakapan), [
+            'bagian' => 'pesanan', 'data' => ['catatan' => 'warna hitam'],
+        ])->assertOk();
+        $this->actingAs($admin)->postJson(route('crm.inbox.draft-pesanan', $percakapan), [
+            'bagian' => 'custom', 'data' => ['q' => $q],
+        ])->assertOk();
+
+        // Digabung per bagian: draft Pesanan tetap ada.
+        $draft = $percakapan->fresh()->order_draft;
+        $this->assertSame($q, $draft['custom']['q']);
+        $this->assertSame('warna hitam', $draft['pesanan']['catatan']);
+
+        // Halaman chat membawa draft ke komponen tab Custom.
+        $this->actingAs($admin)->get(route('crm.inbox.show', $percakapan))
+            ->assertOk()->assertSee('kategori=mahar', false)->assertSee('packing=kayu', false);
+
+        // Kosongkan → bagian custom hilang, bagian lain utuh.
+        $this->actingAs($admin)->postJson(route('crm.inbox.draft-pesanan', $percakapan), [
+            'bagian' => 'custom', 'data' => null,
+        ])->assertOk();
+        $draft = $percakapan->fresh()->order_draft;
+        $this->assertArrayNotHasKey('custom', $draft);
+        $this->assertSame('warna hitam', $draft['pesanan']['catatan']);
+    }
+
     public function test_bagian_draft_yang_tidak_dikenal_ditolak(): void
     {
         $this->actingAs($this->admin())

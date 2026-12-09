@@ -37,7 +37,7 @@
             <label class="{{ $kecil }}">Packing</label>
             <select name="packing" class="{{ $kotak }}">
                 <option value="instant">Instant</option>
-                <option value="kayu">Packing kayu</option>
+                <option value="kayu" @selected(($raw['packing'] ?? 'instant') === 'kayu')>Packing kayu</option>
             </select>
         </div>
     </div>
