@@ -20,13 +20,21 @@
     // Wilayah tujuan hasil tab Ongkir (kecamatan/kota + id area kurir) — alamat
     // lengkap di segmen Ongkir melengkapinya dengan nama jalan.
     $draftOngkir  = (array) ($terpilih?->order_draft['ongkir'] ?? []);
-    $tujuanAwal   = (array) ($draftOngkir['tujuan'] ?? []) + [
+    // Pelanggan lama yang alamatnya sudah pernah diisi: jalannya dipakai lagi.
+    $pelangganChat = $terpilih?->customer;
+
+    // Tujuan sama dengan yang dipasang tab Ongkir: draft chat, atau wilayah
+    // tersimpan pelanggan bila draft belum ada (Customer::tujuanOngkirTersimpan).
+    $tujuanDraft = (array) ($draftOngkir['tujuan'] ?? []);
+    if (! array_filter($tujuanDraft) && $pelangganChat) {
+        $provUtama = collect(['jubelio_shipment', 'biteship', 'kiriminaja'])
+            ->first(fn ($k) => \App\Models\ShippingSetting::for($k)->is_enabled);
+        $tujuanDraft = $pelangganChat->tujuanOngkirTersimpan($provUtama);
+    }
+    $tujuanAwal   = $tujuanDraft + [
         'lat' => $draftOngkir['lat'] ?? null,
         'lng' => $draftOngkir['lng'] ?? null,
     ];
-
-    // Pelanggan lama yang alamatnya sudah pernah diisi: jalannya dipakai lagi.
-    $pelangganChat = $terpilih?->customer;
     $wilayahPelanggan = collect([$pelangganChat?->district, $pelangganChat?->city, $pelangganChat?->postal_code])
         ->filter()->implode(', ');
 @endphp

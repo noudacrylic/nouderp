@@ -68,6 +68,41 @@ class OngkirRailTest extends TestCase
     }
 
     /**
+     * Pelanggan yang pernah memesan: wilayah kirim tersimpan langsung terpasang
+     * di kotak Alamat Tujuan, tidak perlu dicari lagi (permintaan owner 9 Des 2026).
+     */
+    public function test_alamat_pelanggan_lama_terpasang_otomatis(): void
+    {
+        $this->gudang();
+        \App\Models\ShippingSetting::for('jubelio_shipment')->update(['is_enabled' => true]);
+
+        $pelanggan = \App\Models\Customer::create([
+            'code' => 'CUST-RR', 'name' => 'PT Roda', 'is_active' => true,
+            'shipping_address' => 'Jl. Sunter Muara Baru Blok A No. 6D',
+            'district' => 'Tanjung Priok', 'city' => 'KOTA ADM. JAKARTA UTARA',
+            'province' => 'DKI JAKARTA', 'postal_code' => '14350',
+            'jubelio_area_id' => '3172021006',
+        ]);
+        $p = $this->percakapan();
+        $p->forceFill(['customer_id' => $pelanggan->id])->save();
+
+        $this->actingAs($this->admin())
+            ->get(route('crm.inbox.show', $p))
+            ->assertOk()
+            ->assertSee('value="Tanjung Priok, KOTA ADM. JAKARTA UTARA, DKI JAKARTA. 14350"', false)
+            ->assertSee('id="crmong_jubelio_shipment_id"', false)
+            ->assertSee('value="3172021006"', false)
+            ->assertSee('Dari alamat pesanan sebelumnya');
+
+        // Tanpa id area: kotak dibiarkan kosong (label saja akan ditolak cek ongkir).
+        $pelanggan->forceFill(['jubelio_area_id' => null])->save();
+        $this->actingAs($this->admin())
+            ->get(route('crm.inbox.show', $p))
+            ->assertOk()
+            ->assertDontSee('Dari alamat pesanan sebelumnya');
+    }
+
+    /**
      * Endpoint tarif WAJIB mau menjawab JSON.
      *
      * Panel rail memanggil endpoint yang sama dengan halaman lama supaya

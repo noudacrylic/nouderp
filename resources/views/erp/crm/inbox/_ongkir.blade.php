@@ -34,6 +34,16 @@
     // saat layar dibuka lagi — bukan dimulai dari kosong.
     $draft   = (array) ($terpilih?->order_draft['ongkir'] ?? []);
     $tujuan  = (array) ($draft['tujuan'] ?? []);
+
+    // Belum ada tujuan di chat ini tapi pelanggannya pernah memesan → wilayah
+    // kirim dari master pelanggan langsung terpasang (permintaan owner 9 Des 2026).
+    $pelangganOngkir = $terpilih?->customer;
+    if (! array_filter($tujuan) && $pelangganOngkir) {
+        $tujuan = $pelangganOngkir->tujuanOngkirTersimpan(array_key_first($areaProviders));
+    }
+    $alamatTersimpan = ! empty($tujuan['dari_pelanggan'])
+        ? trim((string) ($pelangganOngkir?->shipping_address ?: $pelangganOngkir?->address))
+        : '';
     $idArea  = (array) ($tujuan['ids'] ?? []);
 @endphp
 
@@ -88,6 +98,12 @@
         <input type="hidden" id="crmong_province" value="{{ $tujuan['province'] ?? '' }}">
         <input type="hidden" id="crmong_city" value="{{ $tujuan['city'] ?? '' }}">
         <input type="hidden" id="crmong_district" value="{{ $tujuan['district'] ?? '' }}">
+        @if(! empty($tujuan['dari_pelanggan']))
+            <p class="text-[11px] text-emerald-700 mt-1">
+                Dari alamat pesanan sebelumnya{{ $alamatTersimpan !== '' ? ': ' . \Illuminate\Support\Str::limit($alamatTersimpan, 90) : '' }}.
+                Ganti bila pelanggan minta kirim ke tempat lain.
+            </p>
+        @endif
     </div>
 
     {{-- ------------------------------------------------------ titik lokasi --}}

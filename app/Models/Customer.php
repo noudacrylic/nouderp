@@ -338,4 +338,47 @@ class Customer extends Model
             ->filter()
             ->implode(', ');
     }
+
+    /**
+     * Wilayah tujuan kirim yang tersimpan, dalam bentuk draft tujuan panel Ongkir CRM
+     * (label, provider, ids per penyedia, kode pos, provinsi, kota, kecamatan).
+     *
+     * Pelanggan yang pernah memesan sudah punya kecamatan + id area kurir di master
+     * (ditulis PesananChatService::simpanAlamatPelanggan saat SO dari chat dibuat) —
+     * mencari kecamatannya lagi tiap pesanan ulang adalah kerja yang sia-sia.
+     *
+     * Kosong bila tidak ada id area untuk penyedia utama ($provider): label tanpa id
+     * hanya akan berakhir di galat "Pilih alamat tujuan dari daftar pencarian".
+     */
+    public function tujuanOngkirTersimpan(?string $provider): array
+    {
+        if ($this->is_marketplace || ! $provider) {
+            return [];
+        }
+
+        $ids = array_filter([
+            'jubelio_shipment' => (string) $this->jubelio_area_id,
+            'biteship'         => (string) $this->biteship_area_id,
+            'kiriminaja'       => (string) $this->kiriminaja_area_id,
+        ], fn ($v) => trim($v) !== '');
+
+        if (! isset($ids[$provider])) {
+            return [];
+        }
+
+        $wilayah = collect([$this->district, $this->city, $this->province])
+            ->map(fn ($v) => trim((string) $v))->filter()->implode(', ');
+        $pos = trim((string) $this->postal_code);
+
+        return [
+            'label'    => $wilayah . ($pos !== '' ? ($wilayah !== '' ? '. ' : '') . $pos : ''),
+            'provider' => $provider,
+            'ids'      => $ids,
+            'postal'   => $pos,
+            'province' => (string) $this->province,
+            'city'     => (string) $this->city,
+            'district' => (string) $this->district,
+            'dari_pelanggan' => true,
+        ];
+    }
 }
