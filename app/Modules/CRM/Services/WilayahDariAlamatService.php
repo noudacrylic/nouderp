@@ -113,12 +113,15 @@ class WilayahDariAlamatService
 
         $r = $this->claude->messages([
             'model'      => (string) config('services.anthropic.model_wilayah', 'claude-haiku-5-5'),
-            'max_tokens' => 400,
+            // Haiku berpikir dulu secara bawaan, dan pikirannya memakan jatah yang sama:
+            // dengan 400 token jatahnya habis sebelum JSON ditulis (galat 9 Des 2026).
+            'max_tokens'    => 4000,
+            'output_config' => ['effort' => 'low'],
             'system'     => "Kamu membaca alamat pengiriman Indonesia. Pecah ke komponen wilayah resmi, perluas singkatan "
                 . "(Tj. = Tanjung, Jkt = Jakarta, Smg = Semarang, Kab. = Kabupaten, Kec. = Kecamatan, Kel./Ds. = Kelurahan/Desa). "
                 . "Isi kecamatan/kota dari pengetahuanmu bila jelas dari kelurahan atau nama jalan terkenal; jangan mengarang bila ragu (null). "
                 . "Jawab HANYA JSON: {\"ditemukan\":true|false,\"alamat\":\"alamat lengkap seperti ditulis\",\"kelurahan\":...,\"kecamatan\":...,"
-                . "\"kota\":\"nama kota/kabupaten tanpa awalan\",\"provinsi\":...,\"kode_pos\":\"5 digit\"|null}. "
+                . "\"kota\":\"nama kota/kabupaten tanpa awalan\",\"provinsi\":...,\"kode_pos\":\"5 digit\"|null}. kode_pos HANYA bila tertulis di alamat — jangan ditebak. "
                 . "ditemukan=false bila tidak ada alamat atau kecamatan dan kota sama-sama tak terbaca.",
             'messages'   => [['role' => 'user', 'content' => $isi]],
         ], 30);
@@ -134,7 +137,15 @@ class WilayahDariAlamatService
         $b = strrpos($teks, '}');
         $json = ($a !== false && $b > $a) ? json_decode(substr($teks, $a, $b - $a + 1), true) : null;
 
-        return is_array($json) ? $json : null;
+        if (! is_array($json)) {
+            Log::warning('Wilayah dari alamat: jawaban AI tak terbaca', [
+                'stop' => $r['stop_reason'] ?? null, 'teks' => mb_substr($teks, 0, 500),
+            ]);
+
+            return null;
+        }
+
+        return $json;
     }
 
     /** Urutan kata cari: kelurahan paling tajam, lalu kecamatan, lalu kode pos. */
