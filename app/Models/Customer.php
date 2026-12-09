@@ -371,7 +371,7 @@ class Customer extends Model
         $pos = trim((string) $this->postal_code);
 
         return [
-            'label'    => $wilayah . ($pos !== '' ? ($wilayah !== '' ? '. ' : '') . $pos : ''),
+            'label'    => $wilayah !== '' ? $wilayah . ($pos !== '' ? '. ' . $pos : '') : 'Kode pos ' . $pos,
             'provider' => $provider,
             'ids'      => $ids,
             'postal'   => $pos,

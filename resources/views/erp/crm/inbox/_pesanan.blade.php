@@ -43,6 +43,9 @@
      @nota-pesanan-selesai.window="sibukNota = null; notaGalat = $event.detail.ok ? '' : $event.detail.error; if ($event.detail.ok) notaUntuk = null"
      @ongkir-dipilih.window="terimaDariOngkir($event.detail)"
      @tujuan-ongkir.window="tujuan = $event.detail"
+     @minta-alamat-pesanan.window="window.dispatchEvent(new CustomEvent('alamat-pesanan', { detail: alamat }))"
+     @alamat-dari-ai.window="if (!alamat.trim() && $event.detail) alamat = $event.detail"
+     @wilayah-ai-status.window="wilayahAi = $event.detail"
      @minta-keranjang-ongkir.window="baris.length && kirimKeranjangKeOngkir()">
 
     {{-- ============================================================= DAFTAR --}}
@@ -567,7 +570,7 @@
                      dipesan. --}}
                 <div class="space-y-1">
                     <label class="block text-[10px] font-bold text-gray-400 uppercase">Alamat Lengkap <span class="text-red-500">*</span></label>
-                    <textarea x-model="alamat" x-ref="alamat" rows="2" maxlength="2000" required"
+                    <textarea x-model="alamat" x-ref="alamat" rows="2" maxlength="2000" required
                               placeholder="Nama jalan, No. rumah, RT/RW, patokan…"
                               class="w-full border rounded px-1.5 py-1 text-xs"
                               :class="alamat.trim() ? 'border-gray-300' : 'border-amber-300'"></textarea>
@@ -577,6 +580,16 @@
                             <span class="text-gray-400">— ubah di tab Ongkir</span>
                         </span>
                         <span x-show="!wilayahTampil()">Wilayah (kecamatan/kota) belum dicari — isi di tab Ongkir.</span>
+                    </div>
+                    {{-- AI membaca alamat di atas (atau chat bila kosong) → wilayah kurir terpasang di tab Ongkir. --}}
+                    <div class="flex items-center gap-2 text-[11px]">
+                        <button type="button" @click="window.dispatchEvent(new CustomEvent('isi-wilayah-ai', { detail: { alamat } }))"
+                                :disabled="wilayahAi === 'sibuk'"
+                                class="px-2 py-0.5 rounded border border-violet-300 text-violet-700 hover:bg-violet-50 disabled:opacity-60">
+                            <span x-show="wilayahAi !== 'sibuk'">✨ Isi wilayah dari alamat</span>
+                            <span x-show="wilayahAi === 'sibuk'" x-cloak>AI membaca alamat…</span>
+                        </button>
+                        <span x-show="wilayahAi && wilayahAi !== 'sibuk'" x-cloak class="text-gray-600" x-text="wilayahAi"></span>
                     </div>
                 </div>
 
@@ -949,6 +962,7 @@
             // Jalan, No. rumah, patokan. Draft dulu, lalu alamat pelanggan yang
             // sudah tersimpan — alamat orang tidak berubah antar pesanan.
             alamat: awal.alamat ?? @json((string) ($pelangganChat?->shipping_address ?? '')),
+            wilayahAi: '',
             tujuan: @json($tujuanAwal ?: new stdClass),
             ongkir: awal.ongkir ?? null,
             // Sidik keranjang saat ongkir dipasang — pembanding untuk tahu

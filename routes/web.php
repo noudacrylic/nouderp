@@ -319,6 +319,7 @@ Route::prefix('erp')->group(function () {
         // Simpan keranjang setengah jadi (alamat, ongkir, produk) supaya tidak
         // hilang saat halaman dimuat ulang atau chat lain dibuka.
         Route::post('/{conversation}/draft-pesanan', [\App\Modules\CRM\Controllers\CrmInboxController::class, 'simpanDraftPesanan'])->name('inbox.draft-pesanan');
+        Route::post('/{conversation}/wilayah-dari-alamat', [\App\Modules\CRM\Controllers\CrmInboxController::class, 'wilayahDariAlamat'])->name('inbox.wilayah-dari-alamat');
         Route::get('/{conversation}/pesanan', [\App\Modules\CRM\Controllers\CrmInboxController::class, 'daftarPesanan'])->name('inbox.pesanan');
         // Promo yang berlaku untuk keranjang yang sedang disusun.
         Route::post('/{conversation}/promo', [\App\Modules\CRM\Controllers\CrmInboxController::class, 'promoKeranjang'])->name('inbox.promo');

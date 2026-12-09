@@ -2853,6 +2853,27 @@ class CrmInboxController extends Controller
     }
 
     /**
+     * "Isi dari alamat" tab Ongkir: AI membaca alamat (kolom Alamat Lengkap, atau
+     * chat terakhir bila kosong) lalu sistem memilih wilayah kurir yang cocok.
+     * Lihat WilayahDariAlamatService.
+     */
+    public function wilayahDariAlamat(Request $request, CrmConversation $conversation)
+    {
+        $data = $request->validate([
+            'alamat'   => 'nullable|string|max:1000',
+            'provider' => 'nullable|string|max:40',
+        ]);
+
+        $alamat = $data['alamat'] ?? null;
+        if (blank($alamat)) {
+            $alamat = (string) data_get($conversation->order_draft, 'pesanan.alamat', '');
+        }
+
+        return response()->json(app(\App\Modules\CRM\Services\WilayahDariAlamatService::class)
+            ->cari($conversation, $alamat, $data['provider'] ?? null));
+    }
+
+    /**
      * Buat Sales Order DRAFT dari layar chat.
      *
      * Draft, bukan langsung terkonfirmasi: pesanan yang lahir dari percakapan

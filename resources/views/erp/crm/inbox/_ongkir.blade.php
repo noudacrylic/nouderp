@@ -51,7 +51,8 @@
      @hitung-ulang-ongkir.window="hitungUlang($event.detail.produk)"
      @tab-rail.window="$event.detail.tab === 'ongkir' && ambilKeranjangPesanan()"
      @pesanan-dibuat.window="lepasSetelahJadi()"
-     @isi-titik-ongkir.window="titik = $event.detail.titik; lacak()">
+     @isi-titik-ongkir.window="titik = $event.detail.titik; lacak()"
+     @isi-wilayah-ai.window="isiDariAlamat($event.detail?.alamat)">
 
     {{-- --------------------------------------------------------------- asal --}}
     <div>
@@ -98,6 +99,14 @@
         <input type="hidden" id="crmong_province" value="{{ $tujuan['province'] ?? '' }}">
         <input type="hidden" id="crmong_city" value="{{ $tujuan['city'] ?? '' }}">
         <input type="hidden" id="crmong_district" value="{{ $tujuan['district'] ?? '' }}">
+        <div class="flex items-center gap-2 mt-1">
+            <button type="button" @click="isiDariAlamat(null)" :disabled="sibukWilayah"
+                    class="shrink-0 px-2 py-0.5 rounded border border-violet-300 text-violet-700 hover:bg-violet-50 text-[11px] disabled:opacity-60">
+                <span x-show="!sibukWilayah">✨ Isi dari alamat</span>
+                <span x-show="sibukWilayah" x-cloak>AI membaca alamat…</span>
+            </button>
+            <span class="text-[11px]" :class="wilayahGalat ? 'text-red-600' : 'text-emerald-700'" x-text="wilayahPesan"></span>
+        </div>
         @if(! empty($tujuan['dari_pelanggan']))
             <p class="text-[11px] text-emerald-700 mt-1">
                 Dari alamat pesanan sebelumnya{{ $alamatTersimpan !== '' ? ': ' . \Illuminate\Support\Str::limit($alamatTersimpan, 90) : '' }}.
@@ -317,6 +326,7 @@
             berat: awal.berat ?? 1000, p: awal.p ?? '', l: awal.l ?? '', t: awal.t ?? '',
 
             sibuk: false, sudahCek: false, tarif: [], galat: [],
+            sibukWilayah: false, wilayahPesan: '', wilayahGalat: false,
             dipilih: awal.dipilih ?? null,
             terkirim: false,
             jamSimpan: null,
@@ -568,6 +578,62 @@
                 this.titikPesan = pesan;
                 this.titikGalat = galat;
                 if (galat) { this.lat = this.lng = null; }
+            },
+
+            /*
+             * "Isi dari alamat": AI membaca Alamat Lengkap di tab Pesanan (atau
+             * chat terakhir bila kosong), server memilih wilayah kurir yang
+             * cocok. Hasilnya dipasang ke kotak yang sama dengan pilihan manual.
+             */
+            async isiDariAlamat(alamat) {
+                if (this.sibukWilayah) return;
+                if (alamat == null) {
+                    // Alamat Lengkap hidup di komponen tab Pesanan — ditanya lewat event sinkron.
+                    const tangkap = e => { alamat = e.detail; };
+                    window.addEventListener('alamat-pesanan', tangkap, { once: true });
+                    window.dispatchEvent(new CustomEvent('minta-alamat-pesanan'));
+                    window.removeEventListener('alamat-pesanan', tangkap);
+                }
+
+                this.sibukWilayah = true;
+                this.wilayahGalat = false;
+                this.wilayahPesan = '';
+                window.dispatchEvent(new CustomEvent('wilayah-ai-status', { detail: 'sibuk' }));
+                try {
+                    const r = await fetch('{{ $terpilih ? route('crm.inbox.wilayah-dari-alamat', $terpilih) : '' }}', {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content ?? '',
+                        },
+                        body: JSON.stringify({
+                            alamat: (alamat || '').trim() || null,
+                            provider: document.getElementById('crmong_provider')?.value || null,
+                        }),
+                    });
+                    const d = await r.json();
+                    if (d.alamat) window.dispatchEvent(new CustomEvent('alamat-dari-ai', { detail: d.alamat }));
+                    if (!d.ok) {
+                        this.wilayahGalat = true;
+                        this.wilayahPesan = d.pesan || 'Wilayah tidak ditemukan — cari manual.';
+                        return;
+                    }
+                    const a = d.area;
+                    this.pasangArea(a.id, a.name, a.postal_code);
+                    const isi = (id, v) => { const el = document.getElementById(id); if (el && v != null) el.value = v; };
+                    isi('crmong_province', a.province);
+                    isi('crmong_city', a.city);
+                    isi('crmong_district', a.district);
+                    this.wilayahPesan = d.yakin ? '✓ Terisi oleh AI — cek sekilas.' : '⚠ Terisi oleh AI — mohon dicek, kecocokannya kurang yakin.';
+                    this.simpanNanti();
+                } catch (e) {
+                    this.wilayahGalat = true;
+                    this.wilayahPesan = 'Jaringan bermasalah — coba lagi.';
+                } finally {
+                    this.sibukWilayah = false;
+                    window.dispatchEvent(new CustomEvent('wilayah-ai-status', { detail: this.wilayahPesan }));
+                }
             },
 
             // Partial area-search dikendalikan lewat DOM (bukan Alpine), jadi
