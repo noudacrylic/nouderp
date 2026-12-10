@@ -926,6 +926,13 @@ class CustomPriceServiceTest extends TestCase
 
         $this->assertSame('Ukuran tiap kotak (dalam): 20 x 15 x 15 cm · pintu 18 x 13,5 cm', $luar['info'][0]);
 
+        // Tanpa grosir (pemilik 10 Des): harga per pcs berapa pun jumlahnya = harga 1 pcs.
+        $satuPcs = $svc->calculate($bc->fresh(), $in, 1);
+        $limaPcs = $svc->calculate($bc->fresh(), $in, 5);
+        $this->assertFalse($limaPcs['grosir']['aktif']);
+        $this->assertEquals($satuPcs['current']['price'], $limaPcs['current']['price']);
+        $this->assertEquals($satuPcs['current']['price'] * 5, $limaPcs['current']['total']);
+
         // Tinggi header bisa diubah per pesanan: 8 cm → kotak lebih tinggi; 0 = tanpa panel branding.
         $header = $svc->geometry($bc->fresh(), ['ukuran' => 'luar', 'p' => '40,9', 'l' => '20,3', 't' => '78', 'branding' => '8'] + $in);
         $this->assertSame('Ukuran tiap kotak (dalam): 20 x 15 x 16,8 cm · pintu 18 x 15,3 cm', $header['info'][0]);

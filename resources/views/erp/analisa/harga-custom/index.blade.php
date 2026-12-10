@@ -333,7 +333,7 @@
                                                    onchange="{{ $kirim }}"
                                                    class="rupiah-input border border-amber-300 bg-white rounded-lg px-2 py-1 text-sm w-24 text-right font-semibold">
                                         @endif
-                                        <span class="text-[11px] text-slate-500">per {{ $multi ? 'ukuran' : 'pesanan' }} &divide; {{ $r['setup_qty'] ?? $r['qty'] }} pcs</span>
+                                        <span class="text-[11px] text-slate-500">@if(!$multi && !($r['grosir']['aktif'] ?? true))penuh per pcs (tanpa grosir)@else per {{ $multi ? 'ukuran' : 'pesanan' }} &divide; {{ $r['setup_qty'] ?? $r['qty'] }} pcs @endif</span>
                                     </div>
                                 </td>
                                 <td class="px-5 py-2 w-36 align-top whitespace-nowrap text-right">{{ $rp($r['current']['setup_per_unit']) }}</td>
@@ -384,7 +384,7 @@
                 </div>
 
                 {{-- Harga grosir terkunci per kelompok jumlah + untung pesanan ini (bukan untuk banyak ukuran) --}}
-                @if(!$multi)
+                @if(!$multi && ($r['grosir']['aktif'] ?? true))
                 @php $g = $r['grosir']; @endphp
                 <div class="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden">
                     <div class="px-5 py-3 border-b border-slate-100">

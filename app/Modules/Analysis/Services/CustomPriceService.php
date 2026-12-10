@@ -87,6 +87,9 @@ class CustomPriceService
      * harga dihitung pada qty grosir. Harga per kelompok TIDAK ikut berubah dengan qty pesanan.
      */
     public const GROSIR_PARAMS = [
+        // Box Charger (10 Des 2026): tanpa grosir — berapa pun jumlahnya harga per pcs = harga 1 pcs
+        // (setting dibebankan penuh tiap pcs), kotak Harga Grosir disembunyikan.
+        'grosir_aktif'         => ['label' => 'Grosir: aktif (1 = ya, 0 = harga semua jumlah = harga 1 pcs)', 'default' => 1, 'unit' => '1/0'],
         'grosir_minimal_order' => ['label' => 'Grosir: minimal order (harga normal mulai)', 'default' => 2, 'unit' => 'pcs'],
         'grosir_mulai'         => ['label' => 'Grosir: harga grosir mulai',                 'default' => 6, 'unit' => 'pcs'],
         // Mahar: di bawah minimal order = harga 1 pcs (lebih mahal). Tempat Obat: tetap harga normal.
@@ -502,6 +505,9 @@ class CustomPriceService
         }
 
         $params  = $this->params($category);
+        if (empty($params['grosir_aktif'])) {
+            $setupQty = 1;   // tanpa grosir: setting penuh per pcs → harga per pcs = harga 1 pcs
+        }
         $packing = $packing === 'kayu' ? 'kayu' : 'instant';
         // Packing kayu per pcs bergantung jumlah pesanan (ukuran & jumlah peti) → dihitung per tingkat.
         $kayuCache = [];
@@ -757,6 +763,7 @@ class CustomPriceService
         }
 
         return [
+            'aktif'         => !empty($params['grosir_aktif']),
             'minimal_order' => $min,
             'bawah_normal'  => $bawahNormal,
             'mulai'         => $mulai,
