@@ -794,8 +794,10 @@ function panelProduk(percakapanId) {
             return 'Berikut link untuk produk ' + t.nama + ':\n' + t.url;
         },
 
+        // Tanpa judul tautan & nama produk: nama produk custom macam-macam dan
+        // membingungkan pembeli (owner 10 Des 2026). Cukup linknya.
         kalimatTautan(p, t) {
-            return 'Berikut link ' + t.judul + ' untuk produk ' + p.nama + ':\n' + t.url;
+            return 'Berikut linknya :\n' + t.url;
         },
 
         /*
