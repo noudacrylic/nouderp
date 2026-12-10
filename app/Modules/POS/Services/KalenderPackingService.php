@@ -22,7 +22,8 @@ use Illuminate\Support\Facades\DB;
  *               kayu jadi). Petugas kayu = yang men-scan tahap 1; jedanya di antara tahap 1 dan
  *               tahap 2 (≥ KAYU_MIN_DETIK) = potong kayu. Berlaku walau rekannya tidak masuk.
  *               Jeda di sela packing yang ≤ PICKING_MAKS_DETIK tetap dibaca picking (potong
- *               kayu tak diselipkan di antara paket).
+ *               kayu tak diselipkan di antara paket). Potong kayu hanya dihitung SETELAH
+ *               istirahat (keputusan owner 10 Des).
  *  - Istirahat selalu dari jadwal kerja karyawan, tidak diasumsikan.
  *  - Jeda sisanya di jam kerja (≥ 5 menit) tampil sebagai "tanpa keterangan" (lubang kalender).
  */
@@ -218,6 +219,12 @@ class KalenderPackingService
         }
 
         $jendelaKayu = array_map(fn ($w) => [$w[0], $w[1]], $kayu);
+        // Potong kayu dikerjakan setelah istirahat: hanya segmen kerja sesudah istirahat pertama
+        // (tanpa istirahat di jadwal → seluruh jam kerja).
+        $urutKerja = collect($kerja)->sortBy(fn ($s) => $s[0]->timestamp)->values()->all();
+        if (count($urutKerja) > 1) {
+            $jendelaKayu = $this->potong($jendelaKayu, array_slice($urutKerja, 1));
+        }
         $sebelum = null;
         foreach ($grup as $g) {
             // 2) Jeda sebelum blok ini: potong kayu atau picking.

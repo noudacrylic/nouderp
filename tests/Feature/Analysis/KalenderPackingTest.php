@@ -97,7 +97,7 @@ class KalenderPackingTest extends TestCase
         $this->assertSame('2 paket', $packing[0]['label']);
     }
 
-    public function test_potong_kayu_antara_tahap_1_dan_2_tanpa_istirahat_walau_rekan_absen(): void
+    public function test_potong_kayu_hanya_setelah_istirahat_walau_rekan_absen(): void
     {
         $k = $this->so('SO-KAYU', '08:00');
         // Fahmi tidak masuk: hanya Danang yang men-scan. Tahap 1 pagi, tahap 2 setelah istirahat.
@@ -105,10 +105,10 @@ class KalenderPackingTest extends TestCase
         $this->scan($k, $this->danang, '13:45', '13:47', 'kayu');
 
         $row = $this->baris('Danang');
-        // 10:32–11:30 (58) + 12:30–13:45 (75) — istirahat 11:30–12:30 dari jadwal dibuang.
-        $this->assertSame(133 * 60, $row['detik_jenis']['kayu']);
+        // Potong kayu dikerjakan setelah istirahat (11:30–12:30 dari jadwal): 12:30–13:45 saja.
+        $this->assertSame(75 * 60, $row['detik_jenis']['kayu']);
         $kayu = collect($row['blocks'])->where('jenis', 'kayu')->map(fn ($b) => $b['start']->format('H:i') . '-' . $b['end']->format('H:i'))->values()->all();
-        $this->assertSame(['10:32-11:30', '12:30-13:45'], $kayu);
+        $this->assertSame(['12:30-13:45'], $kayu);
         $this->assertSame(0, $this->baris('Fahmi')['detik_jenis']['kayu']);
     }
 
@@ -125,8 +125,8 @@ class KalenderPackingTest extends TestCase
 
         $row = $this->baris('Fahmi');
         $kayu = collect($row['blocks'])->where('jenis', 'kayu')->map(fn ($x) => $x['start']->format('H:i') . '-' . $x['end']->format('H:i'))->values()->all();
-        // 09:59–10:10 & 10:32–10:46 = picking; 10:56–13:54 (dikurangi istirahat) = potong kayu.
-        $this->assertSame(['10:56-11:30', '12:30-13:54'], $kayu);
+        // 09:59–10:10 & 10:32–10:46 = picking; potong kayu hanya setelah istirahat.
+        $this->assertSame(['12:30-13:54'], $kayu);
         $this->assertSame((11 + 14) * 60, $row['detik_jenis']['picking']);
     }
 
