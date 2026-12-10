@@ -22,16 +22,27 @@ use Illuminate\Support\Facades\DB;
  * Tahap kartu (16 Nov 2026): Desain disetujui pembeli → Print & tempel stiker → Foto (hanya
  * barang wajib foto: KS, BC — lihat TahapFoto) → selesai. Otomatis selesai bila pesanan sudah
  * dikirim, batal bila SO di-void.
+ *
+ * Varian "Termasuk Print" TH/AF (SKU *-PRT, keputusan owner 10 Des 2026): desain WAJIB file final
+ * dari pembeli — kami tidak mendesain/menerima request. Pesanan yang barang desainnya semua -PRT
+ * jadi kartu "File cetak": sapaan minta file siap cetak, tahap pertama "File diterima". Pesanan
+ * campur (mis. NM + TH-PRT) tetap alur desain biasa karena tetap ada yang harus didesain.
  */
 class DesainSkill implements SkillAdmin, PunyaJawaban
 {
     use JadiSkillManajer, TahapFoto;
 
     /** Pola SKU (LIKE) bawaan sebelum admin mengubahnya. */
-    public const POLA_SKU = ['KS-%', 'BC-%', 'NM-%TXT', 'FF-%Foto%'];
+    public const POLA_SKU = ['KS-%', 'BC-%', 'NM-%TXT', 'FF-%Foto%', 'TH-%-PRT', 'AF-%-PRT'];
+
+    /** Akhiran SKU varian print dengan desain final dari pembeli (tanpa jasa desain). */
+    public const AKHIRAN_FILE_PEMBELI = '-PRT';
 
     /** Teks pembuka bawaan "Mulai Chat Shopee" (dikirim setelah kartu pesanan; admin bisa mengubah sebelum kirim). */
     public const SAPAAN = 'Halo kak, terima kasih sudah order di Noud Acrylic 🙏 Untuk desain pesanannya mau dibuat seperti apa kak? Boleh kirim logo/tulisan/contoh gambar yang diinginkan ya.';
+
+    /** Sapaan pesanan "Termasuk Print" (-PRT): minta file final, bukan menawarkan desain. */
+    public const SAPAAN_FILE = 'Halo kak, terima kasih sudah order di Noud Acrylic 🙏 Untuk varian Termasuk Print, mohon kirim file desain final yang siap cetak ya kak (PDF/JPG/PNG resolusi tinggi, sesuai ukuran pesanan). Kami cetak sesuai file tanpa perubahan desain.';
 
     public function key(): string { return 'desain'; }
 
@@ -39,7 +50,7 @@ class DesainSkill implements SkillAdmin, PunyaJawaban
 
     public function deskripsi(): string
     {
-        return 'Pesanan berisi produk yang butuh desain (daftarnya di Pengaturan: Kotak Saran, Box Charger, Nama Meja cetak, Frame Foto cetak, …) → task desain dengan tombol ke chat pembeli.';
+        return 'Pesanan berisi produk yang butuh desain (daftarnya di Pengaturan: Kotak Saran, Box Charger, Nama Meja cetak, Frame Foto cetak, Tent Holder/Frame Poster termasuk print, …) → task desain dengan tombol ke chat pembeli. Varian -PRT: minta file final dari pembeli.';
     }
 
     /** @return string[] pola SKU (LIKE) yang berlaku sekarang */
@@ -90,10 +101,11 @@ class DesainSkill implements SkillAdmin, PunyaJawaban
             $so = $baris->first();
             $barang = $baris->map(fn ($b) => ($b->qty + 0) . '× ' . $b->sku)->implode(', ');
             $chat = DB::table('crm_pesanan_chat')->where('sales_order_id', $soId)->value('conversation_id');
+            $filePembeli = self::semuaFilePembeli($baris->pluck('sku')->all());
 
             yield [
                 'kunci'         => "desain:so:$soId",
-                'judul'         => "Desain {$so->order_number} — " . $baris->pluck('sku')->unique()->implode(', '),
+                'judul'         => ($filePembeli ? 'File cetak' : 'Desain') . " {$so->order_number} — " . $baris->pluck('sku')->unique()->implode(', '),
                 'deskripsi'     => trim("Barang: $barang" . ($so->notes ? "\nCatatan pembeli: {$so->notes}" : '')),
                 'taskable_type' => SalesOrder::class,
                 'taskable_id'   => (int) $soId,
@@ -102,12 +114,26 @@ class DesainSkill implements SkillAdmin, PunyaJawaban
                     'no_marketplace' => $so->customer_po_number,
                     'crm_conversation_id' => $chat ? (int) $chat : null,
                     'batas_kirim' => true,
+                    'file_pembeli' => $filePembeli ?: null,
                 ]),
                 'dibuat_at'     => Carbon::parse($so->created_at),
                 // Target = batas kirim kartu Pemrosesan Pesanan; kosong → SLA skill.
                 'tenggat_at'    => $this->batasKirim((int) $soId),
             ];
         }
+    }
+
+    /** Semua SKU desain pesanan ini varian -PRT → cukup minta file final dari pembeli. */
+    public static function semuaFilePembeli(array $skus): bool
+    {
+        return $skus !== [] && collect($skus)->every(
+            fn ($s) => str_ends_with(strtoupper((string) $s), self::AKHIRAN_FILE_PEMBELI)
+        );
+    }
+
+    private function filePembeli(Task $task): bool
+    {
+        return !empty(($task->meta ?? [])['file_pembeli']);
     }
 
     /**
@@ -159,9 +185,9 @@ class DesainSkill implements SkillAdmin, PunyaJawaban
         if ($task->status === 'open') return [];
 
         return match ($this->tahap($task)) {
-            'cetak' => [['kunci' => 'cetak-ok', 'label' => '✓ Print & tempel selesai', 'utama' => true]],
+            'cetak' => [['kunci' => 'cetak-ok', 'label' => $this->filePembeli($task) ? '✓ Print & pasang selesai' : '✓ Print & tempel selesai', 'utama' => true]],
             'foto'  => $this->jawabanFoto(),
-            default => [['kunci' => 'desain-ok', 'label' => '✓ Desain disetujui', 'utama' => true]],
+            default => [['kunci' => 'desain-ok', 'label' => $this->filePembeli($task) ? '✓ File diterima' : '✓ Desain disetujui', 'utama' => true]],
         };
     }
 
@@ -171,9 +197,16 @@ class DesainSkill implements SkillAdmin, PunyaJawaban
 
         if ($kunci === 'desain-ok') {
             $this->keTahap($task, 'cetak');
-            return "$no: desain disetujui — lanjut print & tempel stiker.";
+            return $this->filePembeli($task)
+                ? "$no: file dari pembeli diterima — lanjut print & pasang."
+                : "$no: desain disetujui — lanjut print & tempel stiker.";
         }
         if ($kunci === 'cetak-ok') {
+            if ($this->filePembeli($task)) {
+                return $this->lanjutKeFotoAtauSelesai($task, $u, (int) $task->taskable_id, 'File diterima, print & pasang selesai')
+                    ? "$no: print & pasang selesai — tinggal foto produknya."
+                    : "$no: selesai.";
+            }
             return $this->lanjutKeFotoAtauSelesai($task, $u, (int) $task->taskable_id, 'Desain, print & tempel selesai')
                 ? "$no: print & tempel selesai — tinggal foto produknya."
                 : "$no: selesai.";
@@ -209,7 +242,7 @@ class DesainSkill implements SkillAdmin, PunyaJawaban
             $bisaSapa = $chat['bisa_sapa'];
             if ($bisaSapa) {
                 $aksi[] = ['label' => 'Mulai Chat Shopee', 'kirim' => route('tasks.meja.chat-shopee', $task->taskable_id),
-                           'teks' => self::SAPAAN, 'warna' => 'oren', 'utama' => true];
+                           'teks' => $this->filePembeli($task) ? self::SAPAAN_FILE : self::SAPAAN, 'warna' => 'oren', 'utama' => true];
             }
             $aksi[] = ['label' => $bisaSapa ? 'Seller Centre' : 'Chat di Seller Centre', 'url' => 'https://seller.shopee.co.id/portal/sale/order',
                        'salin' => substr($no, 3), 'warna' => $bisaSapa ? null : 'oren', 'utama' => !$bisaSapa];
