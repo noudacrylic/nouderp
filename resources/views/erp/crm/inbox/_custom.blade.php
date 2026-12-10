@@ -6,10 +6,10 @@
      Pesanan — jadi muat ulang / pindah perangkat tidak menghapus ukuran yang sudah diketik;
      saat dibuka lagi isian dipulihkan dan harganya dihitung ulang (harga selalu yang terbaru).
      Tanpa chat terpilih, isian disimpan di browser saja. --}}
-<div x-data="hargaCustomCrm()" @tab-rail.window="$event.detail.tab === 'custom' && muat()" class="space-y-3">
+<div x-data="hargaCustomCrm(@js(($terpilih ?? null) ? data_get($terpilih->order_draft, 'custom.q') : null), @js(($terpilih ?? null) ? route('crm.inbox.draft-pesanan', $terpilih) : null))" @tab-rail.window="$event.detail.tab === 'custom' && muat()" class="space-y-3">
 
     <div x-show="memuat && !html" class="text-xs text-gray-400 px-1">Memuat…</div>
-    <div x-html="html" @input="simpanNanti()" @change="simpanNanti()" @click="simpanNanti()"></div>
+    <div x-ref="wadah" x-html="html" @input="simpanNanti()" @change="simpanNanti()" @click="simpanNanti()"></div>
 
     <div x-show="html && adaDraft" x-cloak class="text-right -mt-1">
         <button type="button" @click="kosongkan()" class="text-[11px] text-gray-400 hover:text-red-600 underline">Kosongkan isian</button>
@@ -85,12 +85,11 @@
 {{-- Isian dimuat lewat fetch (skrip di dalamnya tidak jalan), jadi pemilih bahan dipasang di sini. --}}
 @include('erp.analisa.harga-custom._pilih-bahan-js')
 <script>
-    function hargaCustomCrm() {
+    function hargaCustomCrm(draf = null, urlDraf = null) {
         return {
             html: '', kategori: '', memuat: false, sibuk: false, hasil: null, galat: [], tersalin: false,
             // Draft isian: query string form terakhir ("kategori=...&p=...&bahan[utama]=...").
-            draf: @js(($terpilih ?? null) ? data_get($terpilih->order_draft, 'custom.q') : null),
-            urlDraf: @js(($terpilih ?? null) ? route('crm.inbox.draft-pesanan', $terpilih) : null),
+            draf, urlDraf,
             kunciLokal: 'crm-harga-custom-draft',
             jamSimpan: null, adaDraft: false,
 
@@ -123,7 +122,7 @@
                 // Isian lama dipulihkan → langsung hitung ulang supaya harganya tampil lagi (harga terbaru).
                 if (pulihkan) {
                     this.$nextTick(() => {
-                        const form = this.$el.querySelector('form');
+                        const form = this.formIsian();
                         if (form) this.hitung(form, true);
                     });
                 } else if (kode && simpanBaru) {
@@ -132,14 +131,22 @@
             },
 
             /* ---------------------------------------------- draft isian per chat */
+            // Lewat $refs, BUKAN this.$el: di Alpine 3 $el = elemen pemicu kejadian. Dari tombol
+            // "Hitung harga" $el = <form> itu sendiri → querySelector('form') null → draft
+            // tersimpan KOSONG dan isian hilang saat chat dibuka lagi (10 Des 2026).
+            formIsian() {
+                return this.$refs.wadah?.querySelector('form') ?? null;
+            },
+
             simpanNanti() {
                 clearTimeout(this.jamSimpan);
                 this.jamSimpan = setTimeout(() => this.simpan(), 800);
             },
 
             simpan(kosong = false) {
-                const form = this.$el.querySelector('form');
-                const q = kosong || !form ? null : new URLSearchParams(new FormData(form)).toString();
+                const form = this.formIsian();
+                if (!kosong && !form) return; // isian belum termuat: jangan pernah menghapus draft diam-diam
+                const q = kosong ? null : new URLSearchParams(new FormData(form)).toString();
                 if (q === this.draf) return;
                 this.draf = q;
                 this.adaDraft = !!q;
