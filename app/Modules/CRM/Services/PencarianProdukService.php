@@ -132,6 +132,7 @@ class PencarianProdukService
                 // Stok listing Shopee > 0 = link sudah diberikan ke pembeli tapi belum
                 // di-checkout (checkout menurunkan stoknya). null = tak terpeta / belum terbaca.
                 'stok_shopee' => $shopee[$p->id]['stok'] ?? null,
+                'min_beli'    => $shopee[$p->id]['min_beli'] ?? null,
                 // Umur link terbuka: link yang menggantung terlalu lama boleh dialihkan ke
                 // pembeli lain (UMUR_LINK_LAMA_HARI).
                 'terbuka_sejak' => $shopee[$p->id]['sejak'] ?? null,
@@ -188,6 +189,7 @@ class PencarianProdukService
 
         return $baris->groupBy('product_id')->map(fn ($b) => [
             'stok'  => $b->every(fn ($r) => $r->stok === null) ? null : (int) $b->sum(fn ($r) => (int) $r->stok),
+            'min_beli' => $b->max('min_beli'),
             'sejak' => $b->filter(fn ($r) => $r->stok > 0 && $r->stok_terbuka_sejak)
                 ->min('stok_terbuka_sejak')?->toIso8601String(),
         ])->all();

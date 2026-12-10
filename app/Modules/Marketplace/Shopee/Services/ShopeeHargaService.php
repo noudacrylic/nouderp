@@ -110,6 +110,9 @@ class ShopeeHargaService
                         'harga_asli'   => $p['original_price'] ?? null,
                         'stok'         => $stok[$modelId] ?? null,
                         'berat_kg'     => isset($item['weight']) ? (float) $item['weight'] : null,
+                        // Minimal beli tingkat listing; tak dikirim Shopee → null (tak diketahui).
+                        'min_beli'     => isset($item['purchase_limit_info']['min_purchase_limit'])
+                            ? (int) $item['purchase_limit_info']['min_purchase_limit'] : null,
                         'disinkron_at' => now(),
                     ]);
             }

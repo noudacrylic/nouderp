@@ -235,6 +235,7 @@ Route::prefix('erp')->group(function () {
         // stok ERP sengaja tidak ikut berubah.
         Route::post  ('/produk/{product}/stok-jubelio', [\App\Modules\CRM\Controllers\CrmInboxController::class, 'simpanStokJubelio'])->name('produk.stok-jubelio');
         Route::post  ('/produk/{product}/stok-shopee',  [\App\Modules\CRM\Controllers\CrmInboxController::class, 'simpanStokShopee'])->name('produk.stok-shopee');
+        Route::post  ('/produk/{product}/min-beli-shopee', [\App\Modules\CRM\Controllers\CrmInboxController::class, 'simpanMinBeliShopee'])->name('produk.min-beli-shopee');
         // Sub-tab Market Place: daftar nama+alamat bebas, tidak menempel ke SKU.
         Route::get   ('/pasar',           [\App\Modules\CRM\Controllers\CrmInboxController::class, 'daftarTautanPasar'])->name('pasar.index');
         Route::post  ('/pasar',           [\App\Modules\CRM\Controllers\CrmInboxController::class, 'simpanTautanPasar'])->name('pasar.store');

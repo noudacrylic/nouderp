@@ -406,6 +406,11 @@
                         </div>
                     </div>
 
+                    <div x-show="p.jalur === 'shopee' && p.min_beli > 1" x-cloak
+                         class="text-[11px] font-semibold text-violet-800 bg-violet-50 border border-violet-200 rounded px-1.5 py-0.5 inline-block">
+                        Min. beli <span x-text="p.min_beli"></span> pcs di Shopee
+                    </div>
+
                     <div class="grid grid-cols-2 gap-2 text-center">
                         <div class="rounded bg-gray-50 py-1">
                             <div class="text-[10px] text-gray-500 uppercase tracking-wide">Harga</div>
@@ -464,11 +469,28 @@
                                 <p x-show="pesanStok" x-cloak class="text-[11px] leading-snug"
                                    :class="stokGagal ? 'text-red-600' : 'text-gray-500'" x-text="pesanStok"></p>
                             </div>
+
+                            {{-- Minimal beli: harga custom disepakati untuk jumlah tertentu, jadi
+                                 pembeli tidak boleh checkout kurang dari itu (owner 10 Des 2026). --}}
+                            <div x-show="p.jalur === 'shopee'" class="border-t border-gray-200 pt-2 mt-2 space-y-1">
+                                <label class="block text-[10px] text-gray-500 uppercase tracking-wide">Minimal beli di Shopee</label>
+                                <input type="number" step="1" min="1" x-model="minBaru"
+                                       class="border rounded w-full px-2 py-1 text-xs">
+                                <p class="text-[10px] text-gray-400 leading-snug">
+                                    Pembeli tidak bisa checkout kurang dari jumlah ini. Berlaku untuk semua varian listing. 1 = bebas.
+                                </p>
+                                <button type="button" @click="kirimMinBeli(p)" :disabled="menyimpan"
+                                        class="w-full border border-emerald-600 text-emerald-700 hover:bg-emerald-50 rounded px-2 py-1 text-xs disabled:opacity-50">
+                                    Kirim minimal beli ke Shopee
+                                </button>
+                                <p x-show="pesanMin" x-cloak class="text-[11px] leading-snug"
+                                   :class="minGagal ? 'text-red-600' : 'text-gray-500'" x-text="pesanMin"></p>
+                            </div>
                         </div>
                     </template>
 
                     <button type="button" x-show="ubahHarga !== p.id"
-                            @click="ubahHarga = p.id; hargaBaru = p.harga; beratBaru = p.berat; stokBaru = 0; pesanJubelio = ''; pesanStok = ''"
+                            @click="ubahHarga = p.id; hargaBaru = p.harga; beratBaru = p.berat; stokBaru = 0; minBaru = p.min_beli || 1; pesanJubelio = ''; pesanStok = ''; pesanMin = ''"
                             class="w-full border border-gray-300 rounded px-2 py-1.5 text-xs hover:bg-gray-50">
                         Edit Harga
                     </button>
@@ -617,6 +639,7 @@ function panelProduk(percakapanId) {
         // Stok Jubelio berdiri terpisah dari harga: jalur simpannya lain, dan
         // hasilnya harus terbaca sendiri supaya tak tertukar dengan pesan harga.
         stokBaru: 0, pesanStok: '', stokGagal: false,
+        minBaru: 1, pesanMin: '', minGagal: false,
 
         pindah(key) {
             if (this.sub === key) return;
@@ -970,6 +993,29 @@ function panelProduk(percakapanId) {
             } catch (e) {
                 this.pesanStok = 'Jaringan bermasalah — stok belum dikirim.';
                 this.stokGagal = true;
+            } finally {
+                this.menyimpan = false;
+            }
+        },
+
+        async kirimMinBeli(p) {
+            this.menyimpan = true;
+            this.pesanMin = '';
+            this.minGagal = false;
+            try {
+                const min = Math.max(1, Math.floor(Number(this.minBaru || 1)));
+                const r = await fetch('{{ url('erp/crm/produk') }}/' + p.id + '/min-beli-shopee', {
+                    method: 'POST',
+                    headers: this.kepala(),
+                    body: JSON.stringify({ min_beli: min }),
+                });
+                const j = await r.json();
+                this.pesanMin = j.pesan || j.message || (r.ok ? 'Minimal beli terkirim.' : 'Minimal beli gagal dikirim.');
+                this.minGagal = ! r.ok || ! j.ok;
+                if (! this.minGagal) p.min_beli = min;
+            } catch (e) {
+                this.pesanMin = 'Jaringan bermasalah — minimal beli belum dikirim.';
+                this.minGagal = true;
             } finally {
                 this.menyimpan = false;
             }

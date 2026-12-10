@@ -62,6 +62,53 @@ class ShopeeListingService
     }
 
     /**
+     * Minimal beli per LISTING (purchase_limit_info.min_purchase_limit). Untuk produk custom:
+     * harga disepakati untuk jumlah tertentu, jadi pembeli tidak boleh checkout kurang dari
+     * itu (owner 10 Des 2026). Berlaku untuk semua varian listing — Shopee tidak punya
+     * minimal per varian. 1 = tanpa batas.
+     *
+     * @return array{ok:bool, pesan:string}
+     */
+    public function kirimMinBeli(Product $product, int $min): array
+    {
+        [$shop, $varian, $tolak] = $this->siapkan($product);
+        if ($tolak) return ['ok' => false, 'pesan' => $tolak];
+
+        $min = max(1, $min);
+        $gagal = [];
+        foreach ($varian->pluck('item_id')->unique() as $itemId) {
+            try {
+                $this->client->panggil($shop, 'POST', '/api/v2/product/update_item', [
+                    'item_id'             => (int) $itemId,
+                    'purchase_limit_info' => ['min_purchase_limit' => $min],
+                ]);
+            } catch (ShopeeException $e) {
+                $gagal[] = $e->getMessage();
+            }
+        }
+
+        $this->harga->segarkan($shop, $varian->pluck('item_id')->unique()->values()->all());
+        $terbaca = ShopeeItem::terpetaKe($shop, $product);
+        $beda = $terbaca->filter(fn ($v) => $v->min_beli !== null && (int) $v->min_beli !== $min);
+        $taktahu = $terbaca->every(fn ($v) => $v->min_beli === null);
+
+        if ($gagal) {
+            return ['ok' => false, 'pesan' => 'Minimal beli Shopee gagal — ' . implode('; ', $gagal)];
+        }
+        if ($beda->isNotEmpty()) {
+            return ['ok' => false, 'pesan' => 'Minimal beli Shopee: saat dicek balik tertulis '
+                . $beda->map(fn ($v) => (int) $v->min_beli)->unique()->implode('/') . '.'];
+        }
+        if ($taktahu) {
+            return ['ok' => true, 'pesan' => "Minimal beli {$min} terkirim ke Shopee, tapi Shopee tidak mengembalikan nilainya — cek sekali di Seller Centre."];
+        }
+
+        return ['ok' => true, 'pesan' => $min > 1
+            ? "Minimal beli Shopee kini {$min} pcs — dicek balik langsung ke Shopee."
+            : 'Minimal beli Shopee dihapus (bebas 1 pcs) — dicek balik langsung ke Shopee.'];
+    }
+
+    /**
      * Berat dikirim per LISTING (Shopee menyimpan berat di tingkat item). Hanya listing
      * tanpa varian yang disentuh: mengubah berat listing ber-varian ikut mengubah varian
      * lain yang bukan produk ini.

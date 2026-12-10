@@ -506,7 +506,7 @@ class RailProdukTest extends TestCase
         ]);
 
         $catat = new \ArrayObject();
-        $keadaan = new \ArrayObject(['harga' => 100, 'stok' => 1, 'berat' => 1.0]);
+        $keadaan = new \ArrayObject(['harga' => 100, 'stok' => 1, 'berat' => 1.0, 'min' => 1]);
         \Illuminate\Support\Facades\Http::fake(function ($req) use ($catat, $keadaan) {
             $url = $req->url();
             foreach (['update_price', 'update_stock', 'update_item'] as $aksi) {
@@ -515,7 +515,8 @@ class RailProdukTest extends TestCase
                     $d = $req->data();
                     if ($aksi === 'update_price') $keadaan['harga'] = $d['price_list'][0]['original_price'];
                     if ($aksi === 'update_stock') $keadaan['stok'] = $d['stock_list'][0]['seller_stock'][0]['stock'];
-                    if ($aksi === 'update_item') $keadaan['berat'] = $d['weight'];
+                    if ($aksi === 'update_item' && isset($d['weight'])) $keadaan['berat'] = $d['weight'];
+                    if ($aksi === 'update_item' && isset($d['purchase_limit_info'])) $keadaan['min'] = $d['purchase_limit_info']['min_purchase_limit'];
                     return \Illuminate\Support\Facades\Http::response(['response' => ['failure_list' => []], 'error' => '']);
                 }
             }
@@ -524,6 +525,7 @@ class RailProdukTest extends TestCase
                     'item_id' => 10801524933, 'has_model' => false, 'weight' => (string) $keadaan['berat'],
                     'price_info' => [['current_price' => $keadaan['harga'], 'original_price' => $keadaan['harga']]],
                     'stock_info_v2' => ['summary_info' => ['total_available_stock' => $keadaan['stok']]],
+                    'purchase_limit_info' => ['min_purchase_limit' => $keadaan['min']],
                 ]]], 'error' => '']);
             }
             return \Illuminate\Support\Facades\Http::response(['error' => 'tak_dikenal', 'message' => $url], 400);
@@ -607,6 +609,28 @@ class RailProdukTest extends TestCase
         $this->actingAs($this->admin())->postJson(route('crm.produk.stok-shopee', $cs1), ['stok' => 0])->assertOk();
         $this->assertNull($item->fresh()->stok_terbuka_sejak);
         $cari()->assertJsonPath('produk.0.terbuka_hari', null);
+    }
+
+    /** Minimal beli listing custom (owner 10 Des 2026): dikirim, dicek balik, tampil di kartu. */
+    public function test_minimal_beli_shopee_custom(): void
+    {
+        $cs5 = $this->sku('CS5', 'Produk Custom 5', ['sale_type' => 'preorder', 'made_to_order' => true, 'unit' => 'pcs']);
+        $catat = $this->shopeeCustom($cs5);
+
+        $this->actingAs($this->admin())
+            ->postJson(route('crm.produk.min-beli-shopee', $cs5), ['min_beli' => 2])
+            ->assertOk()->assertJsonPath('ok', true);
+
+        $this->assertEquals(['item_id' => 10801524933, 'purchase_limit_info' => ['min_purchase_limit' => 2]], $catat[0][1]);
+        $this->assertSame(2, \App\Modules\Marketplace\Shopee\Models\ShopeeItem::first()->min_beli);
+
+        $this->actingAs($this->admin())
+            ->getJson(route('crm.produk.cari', ['mode' => 'custom', 'q' => 'CS5']))
+            ->assertOk()->assertJsonPath('produk.0.min_beli', 2);
+
+        $this->actingAs($this->admin())
+            ->postJson(route('crm.produk.min-beli-shopee', $cs5), ['min_beli' => 0])
+            ->assertStatus(422);
     }
 
     public function test_stok_shopee_kosong_bila_tak_terpeta(): void

@@ -17,7 +17,7 @@ class ShopeeItem extends Model
 
     protected $fillable = [
         'env', 'shop_id', 'item_id', 'model_id', 'item_sku', 'model_sku', 'nama', 'nama_model',
-        'harga', 'harga_asli', 'stok', 'stok_terbuka_sejak', 'berat_kg', 'status', 'product_id', 'peta_sumber', 'disinkron_at',
+        'harga', 'harga_asli', 'stok', 'stok_terbuka_sejak', 'berat_kg', 'min_beli', 'status', 'product_id', 'peta_sumber', 'disinkron_at',
     ];
 
     protected $casts = [
@@ -28,6 +28,7 @@ class ShopeeItem extends Model
         'harga_asli'   => 'decimal:2',
         'stok'         => 'integer',
         'berat_kg'     => 'decimal:3',
+        'min_beli'     => 'integer',
         'disinkron_at' => 'datetime',
         'stok_terbuka_sejak' => 'datetime',
     ];

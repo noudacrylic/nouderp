@@ -1600,6 +1600,20 @@ class CrmInboxController extends Controller
         return response()->json(['ok' => $hasil['ok'], 'pesan' => $hasil['pesan']], $hasil['ok'] ? 200 : 422);
     }
 
+    /** Minimal beli listing Shopee produk custom (owner 10 Des 2026). */
+    public function simpanMinBeliShopee(Request $request, Product $product)
+    {
+        $data = $request->validate([
+            'min_beli' => ['required', 'integer', 'min:1', 'max:1000'],
+        ]);
+
+        abort_unless($this->jalurShopee($product), 422, 'Produk ini dipegang Jubelio — atur minimal beli di Seller Centre.');
+
+        $hasil = app(\App\Modules\Marketplace\Shopee\Services\ShopeeListingService::class)->kirimMinBeli($product, (int) $data['min_beli']);
+
+        return response()->json(['ok' => $hasil['ok'], 'pesan' => $hasil['pesan']], $hasil['ok'] ? 200 : 422);
+    }
+
     /** Produk custom yang hanya dijual di Shopee: tidak disinkron ke Jubelio. */
     private function jalurShopee(Product $product): bool
     {
