@@ -24,12 +24,18 @@
         </div>
     </div>
 
-    <div>
-        <label class="{{ $label }}">Ukuran yang diisi</label>
-        <select name="ukuran" class="{{ $input }}">
-            <option value="dalam" @selected($v('ukuran', 'dalam') !== 'luar')>Dalam — ukuran SATU kotak</option>
-            <option value="luar" @selected($v('ukuran') === 'luar')>Luar — lebar × kedalaman × tinggi total lemari</option>
-        </select>
+    <div class="grid grid-cols-3 gap-3">
+        <div class="col-span-2">
+            <label class="{{ $label }}">Ukuran yang diisi</label>
+            <select name="ukuran" class="{{ $input }}">
+                <option value="dalam" @selected($v('ukuran', 'dalam') !== 'luar')>Dalam — ukuran SATU kotak</option>
+                <option value="luar" @selected($v('ukuran') === 'luar')>Luar — lebar × kedalaman × tinggi total lemari</option>
+            </select>
+        </div>
+        <div>
+            <label class="{{ $label }}">Tinggi header (cm)</label>
+            <input type="text" inputmode="decimal" name="branding" value="{{ $v('branding', '15') }}" class="{{ $input }} text-right">
+        </div>
     </div>
 
     <div class="grid grid-cols-4 gap-3">
@@ -45,8 +51,8 @@
         </div>
     </div>
     <p class="text-[11px] text-slate-400 -mt-2">
-        Dalam: ukuran SATU kotak, mis. 2 × 4 kotak @ 20 × 15 × 15 cm, 3 mm → luar 40,9 × 20,3 × 78 cm.
-        Luar: ukuran total dari pelanggan; tinggi sudah termasuk kaki 1,5 + branding 15 cm, kedalaman termasuk ruang kabel 5 cm — ukuran kotak dihitung otomatis.
+        Tinggi header = tempat tulisan/branding di atas (bawaan 15, isi 0 bila tanpa header). Dalam: ukuran SATU kotak, mis. 2 × 4 kotak @ 20 × 15 × 15 cm, 3 mm → luar 40,9 × 20,3 × 78 cm.
+        Luar: ukuran total dari pelanggan; tinggi sudah termasuk kaki 1,5 cm + tinggi header, kedalaman termasuk ruang kabel 5 cm — ukuran kotak dihitung otomatis.
     </p>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">

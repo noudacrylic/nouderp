@@ -105,6 +105,8 @@ class BoxChargerRecipe implements Recipe
             // 'dalam' = p/l/t ukuran SATU kotak; 'luar' = lebar × kedalaman × tinggi total lemari
             // (pelanggan sering memberi ukuran luar) → ukuran kotak diturunkan di build().
             'ukuran' => ($raw['ukuran'] ?? 'dalam') === 'luar' ? 'luar' : 'dalam',
+            // Tinggi header/branding per pesanan (kosong = pengaturan, bawaan 15; 0 = tanpa header).
+            'branding' => $isi('branding') ? $n('branding') : null,
         ];
     }
 
@@ -137,13 +139,14 @@ class BoxChargerRecipe implements Recipe
         $penahan  = (float) $params['penahan_lebar'];
         $penBlk   = (float) $params['penahan_blk_lebar'];
         $kotak    = $K * $B;
+        $branding = $input['branding'] ?? (float) $params['branding_tinggi'];
 
         $dariLuar = $input['ukuran'] === 'luar';
         if ($dariLuar) {
             // Kebalikan rumus luar di bawah: p/l/t yang diisi = lebar, kedalaman, tinggi total.
             $p = ($input['p'] - ($K + 1) * $s) / $K;
             $l = $input['l'] - $s - (float) $params['ruang_kabel'];
-            $t = ($input['t'] - $kaki - (float) $params['branding_tinggi'] - ($B + 1) * $s) / $B;
+            $t = ($input['t'] - $kaki - $branding - ($B + 1) * $s) / $B;
             $min = [
                 'p' => $p - (float) $params['pintu_kurang_p'],
                 'l' => $l,
@@ -153,8 +156,8 @@ class BoxChargerRecipe implements Recipe
                 return ['errors' => [
                     'Ukuran luar terlalu kecil untuk ' . "{$K} x {$B}" . ' kotak: kotak jadi '
                     . $this->fmt($p) . ' x ' . $this->fmt($l) . ' x ' . $this->fmt($t) . ' cm'
-                    . ' (tinggi luar sudah termasuk kaki ' . $this->fmt($kaki) . ' + branding '
-                    . $this->fmt((float) $params['branding_tinggi']) . ' cm, kedalaman termasuk ruang kabel '
+                    . ' (tinggi luar sudah termasuk kaki ' . $this->fmt($kaki) . ' + header '
+                    . $this->fmt($branding) . ' cm, kedalaman termasuk ruang kabel '
                     . $this->fmt((float) $params['ruang_kabel']) . ' cm).',
                 ]];
             }
@@ -164,7 +167,7 @@ class BoxChargerRecipe implements Recipe
         $H      = $B * $t + ($B + 1) * $s;
         $D      = $l + $s;
         $Dl     = $D + (float) $params['ruang_kabel'];
-        $tinggi = $kaki + $H + (float) $params['branding_tinggi'];
+        $tinggi = $kaki + $H + $branding;
 
         $panels = [
             ['bagian' => 'Samping',                   'role' => 'utama', 'p' => $tinggi,   'l' => $Dl,      'qty' => 2.0],
@@ -173,7 +176,7 @@ class BoxChargerRecipe implements Recipe
             ['bagian' => 'Atas dan bawah',            'role' => 'utama', 'p' => $W,        'l' => $Dl,      'qty' => 2.0],
             ['bagian' => 'Tempat stop kontak',        'role' => 'utama', 'p' => $H,        'l' => $W,       'qty' => 1.0],
             ['bagian' => 'Belakang',                  'role' => 'utama', 'p' => $H + $kaki, 'l' => $W,      'qty' => 1.0],
-            ['bagian' => 'Tempat branding',           'role' => 'utama', 'p' => $W,        'l' => (float) $params['branding_tinggi'], 'qty' => 1.0],
+            ['bagian' => 'Tempat branding',           'role' => 'utama', 'p' => $W,        'l' => $branding, 'qty' => 1.0],
             ['bagian' => 'Penahan depan',             'role' => 'utama', 'p' => $Dl,       'l' => $penahan, 'qty' => (float) $B],
             ['bagian' => 'Penahan pintu',             'role' => 'utama', 'p' => $H,        'l' => $penahan, 'qty' => (float) $kotak],
             ['bagian' => 'Penahan belakang melintang', 'role' => 'utama', 'p' => $W,       'l' => $penBlk,  'qty' => 2.0],
@@ -215,7 +218,7 @@ class BoxChargerRecipe implements Recipe
                 'Ukuran tiap kotak (dalam): ' . $this->fmt($p) . ' x ' . $this->fmt($l) . ' x ' . $this->fmt($t) . ' cm'
                     . ' · pintu ' . $this->fmt($p - (float) $params['pintu_kurang_p']) . ' x ' . $this->fmt($t - (float) $params['pintu_kurang_t']) . ' cm',
                 'Ukuran luar: ' . $this->fmt($W) . ' x ' . $this->fmt($Dl) . ' x ' . $this->fmt($tinggi) . ' cm'
-                    . ' (termasuk kaki ' . $this->fmt($kaki) . ' + branding ' . $this->fmt((float) $params['branding_tinggi']) . ' cm)',
+                    . ' (termasuk kaki ' . $this->fmt($kaki) . ' + header ' . $this->fmt($branding) . ' cm)',
             ],
             'description'     => "{$K} x {$B} kotak @ " . $this->fmt($p) . ' x ' . $this->fmt($l) . ' x ' . $this->fmt($t)
                 . ' cm (luar ' . $this->fmt($W) . ' x ' . $this->fmt($Dl) . ' x ' . $this->fmt($tinggi) . ' cm'
