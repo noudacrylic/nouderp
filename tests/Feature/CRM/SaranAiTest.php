@@ -1030,7 +1030,7 @@ class SaranAiTest extends TestCase
 
         $this->artisan('crm:saran-ai')->assertSuccessful();
 
-        $this->assertSame('[pelanggan mengirim 1 lampiran]', $this->claude->diterima[0]['messages'][0]['content']);
+        $this->assertSame('[pelanggan mengirim 1 lampiran — isinya tidak terlihat olehmu; jangan mengaku sudah melihatnya]', $this->claude->diterima[0]['messages'][0]['content']);
     }
 
     public function test_saran_menunggu_lampiran_yang_masih_diunduh_maksimal_lima_menit(): void
@@ -1047,6 +1047,23 @@ class SaranAiTest extends TestCase
         $this->claude->antrekan($this->usul('-', 'baik kak'));
         $this->artisan('crm:saran-ai')->assertSuccessful();
         $this->assertSame(1, CrmSaranAi::count(), 'Unduhan macet tidak menahan saran.');
+    }
+
+    /** Chat 16349: foto dikirim, lalu teks "yg sprti ini" — saran teks itu ikut menunggu fotonya. */
+    public function test_saran_menunggu_gambar_di_pesan_sebelumnya_yang_masih_diunduh(): void
+    {
+        $c = $this->chat('Yg sprti ini');
+        $teks = $c->messages()->where('direction', CrmMessage::MASUK)->firstOrFail();
+        $foto = $this->pesan($c, CrmMessage::MASUK, '', $teks->sent_at->copy()->subSeconds(9));
+        $lampiran = CrmAttachment::create(['message_id' => $foto->id, 'source_url' => 'http://localhost:3000/api/files/x.jpeg', 'mime' => 'image/jpeg']);
+
+        $this->artisan('crm:saran-ai')->assertSuccessful();
+        $this->assertSame(0, CrmSaranAi::count(), 'Foto di pesan sebelumnya belum terunduh.');
+
+        $lampiran->forceFill(['download_error' => 'gagal'])->save();
+        $this->claude->antrekan($this->usul('-', 'baik kak'));
+        $this->artisan('crm:saran-ai')->assertSuccessful();
+        $this->assertSame(1, CrmSaranAi::count(), 'Unduhan gagal tidak menahan saran.');
     }
 
     public function test_penanda_awal_chat_hilang_hanya_bila_diawali_balasan_seller_centre(): void

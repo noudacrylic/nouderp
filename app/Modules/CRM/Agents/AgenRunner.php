@@ -215,6 +215,12 @@ class AgenRunner
                 $teks = count($gambar) === $m->attachments->count()
                     ? "[{$pengirim} mengirim gambar]"
                     : "[{$pengirim} mengirim " . $m->attachments->count() . ' lampiran]';
+
+                // Isi lampiran pelanggan tak terlihat (belum terunduh / bukan gambar): AI pernah
+                // menulis "contohnya sudah kami lihat" padahal fotonya belum ada (10 Des 2026).
+                if ($m->isInbound() && ! $gambar) {
+                    $teks = rtrim($teks, ']') . ' — isinya tidak terlihat olehmu; jangan mengaku sudah melihatnya]';
+                }
             }
 
             if ($teks === '') {

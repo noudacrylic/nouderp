@@ -7,6 +7,7 @@ use App\Modules\CRM\Agents\AgenPrompt;
 use App\Modules\CRM\Agents\AgenRunner;
 use App\Modules\CRM\Models\CrmAgent;
 use App\Modules\CRM\Models\CrmAgentRun;
+use App\Modules\CRM\Models\CrmAttachment;
 use App\Modules\CRM\Models\CrmConversation;
 use App\Modules\CRM\Models\CrmMessage;
 use App\Modules\CRM\Models\CrmSaranAi;
@@ -629,11 +630,22 @@ class SaranAiService
     /**
      * Lampiran baru diunduh penjadwal tiap menit. Saran ditunda sampai gambarnya ada, dengan
      * batas 5 menit supaya unduhan yang macet tidak menahan sarannya.
+     *
+     * Dilihat semua pesan masuk beberapa menit terakhir, bukan pesan terakhir saja: pembeli
+     * biasa mengirim gambar lalu menyusulkan teks ("yg seperti ini"), dan saran untuk teks itu
+     * yang paling butuh gambarnya (chat 16349, 10 Des 2026: AI menjawab sebelum foto tent
+     * holder terunduh lalu mengira produk custom).
      */
     private function lampiranMasihDiunduh(CrmMessage $m): bool
     {
-        return $m->sent_at?->gt(now()->subMinutes(self::TUNGGU_LAMPIRAN_MENIT))
-            && $m->attachments()->belumTerunduh()->exists();
+        $batas = now()->subMinutes(self::TUNGGU_LAMPIRAN_MENIT);
+
+        return $m->sent_at?->gt($batas)
+            && CrmAttachment::belumTerunduh()
+                ->whereHas('message', fn ($q) => $q->where('conversation_id', $m->conversation_id)
+                    ->where('direction', CrmMessage::MASUK)
+                    ->where('sent_at', '>', $batas))
+                ->exists();
     }
 
     private function rapikan(string $t): string
