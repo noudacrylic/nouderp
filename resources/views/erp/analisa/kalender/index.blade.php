@@ -31,6 +31,10 @@
     // Pita sinyal mesin (pengontrol CNC dibaca server lewat LAN).
     $sinyalWarna = ['potong' => '#10b981', 'diam' => '#f59e0b', 'gerak' => '#60a5fa', 'putus' => '#94a3b8'];
     $sinyalLabel = ['potong' => 'Memotong', 'diam' => 'Nyala, tidak memotong', 'gerak' => 'Atur posisi (bergerak tanpa memotong)', 'putus' => 'Mati / tak terjangkau'];
+
+    // Bagian Packing (dari scan resi Meja Packing) — lihat KalenderPackingService.
+    $packingWarna = ['packing' => '#2563eb', 'picking' => '#f59e0b', 'kayu' => '#92400e'];
+    $packingLabel = ['packing' => 'Packing (scan resi)', 'picking' => 'Picking (resi dicetak → di-scan)', 'kayu' => 'Potong kayu (tahap 1 → 2)'];
 @endphp
 
 @section('content')
@@ -181,6 +185,33 @@
         <div class="bg-white border border-gray-100 rounded-2xl shadow-sm mb-4 overflow-hidden">
             <div class="px-5 py-3 bg-gray-50 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
                 <div class="text-sm font-black text-gray-700 uppercase tracking-wide">{{ $dept['name'] }}</div>
+                @if(($dept['jenis'] ?? null) === 'packing')
+                    @php
+                        $pkDetik = ['packing' => 0, 'picking' => 0, 'kayu' => 0];
+                        foreach ($dept['rows'] as $r) foreach ($r['detik_jenis'] as $j => $d) $pkDetik[$j] += $d;
+                    @endphp
+                    <div class="text-[11px] text-gray-500 flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span><strong>{{ $dept['paket'] }}</strong> paket</span>
+                        @foreach($packingWarna as $j => $w)
+                            <span class="inline-flex items-center gap-1">
+                                <span class="w-3 h-2.5 rounded-sm" style="background:{{ $w }}"></span>
+                                {{ $packingLabel[$j] }} <strong>{{ $jam($pkDetik[$j]) }}</strong>
+                            </span>
+                        @endforeach
+                        <span>tanpa keterangan <strong class="text-amber-600">{{ $jam($dept['gap_seconds']) }}</strong></span>
+                        @if($dept['tanpa_scan']->isNotEmpty())
+                            <span class="text-rose-600 font-semibold" title="Surat Jalan terkirim hari ini tanpa scan Meja Packing:&#10;{{ $dept['tanpa_scan']->pluck('order_number')->implode(', ') }}">
+                                ⚠ {{ $dept['tanpa_scan']->count() }} SJ tanpa scan
+                            </span>
+                        @endif
+                        @foreach($dept['kayu_tanpa_tahap2'] as $kt)
+                            <span class="{{ $kt['menunggu'] ? 'text-gray-500' : 'text-rose-600 font-semibold' }}"
+                                  title="Paket kayu baru di-scan tahap 1 ({{ $kt['tahap1']->format('H:i') }})">
+                                🪵 {{ $kt['order_number'] }}: {{ $kt['menunggu'] ? 'menunggu tahap 2' : 'tahap 2 tidak ada' }}
+                            </span>
+                        @endforeach
+                    </div>
+                @else
                 <div class="text-[11px] text-gray-500">
                     {{ $dept['slot_count'] }} slot ·
                     kapasitas <strong>{{ $jam($dept['capacity_seconds']) }}</strong> ·
@@ -199,6 +230,7 @@
                         · <strong class="text-amber-700" title="Tercatat atas nama operator tanpa mesin — tidak masuk kapasitas">tanpa mesin {{ $jam($dept['orphan_seconds']) }}</strong>
                     @endif
                 </div>
+                @endif
             </div>
 
             <div class="overflow-x-auto">
@@ -300,6 +332,15 @@
 
                                 {{-- blok kerja --}}
                                 @foreach($row['blocks'] as $b)
+                                    @if(isset($b['jenis']))
+                                        <div class="absolute {{ $b['jenis'] === 'packing' ? 'top-2 ' . $bawah : 'top-4 bottom-4' }} rounded-md px-1.5 flex items-center overflow-hidden text-white text-[10px] font-semibold leading-tight
+                                                    {{ $b['still_open'] ? 'ring-2 ring-red-500' : '' }}"
+                                             style="left:{{ $pos($b['start']) }}%;width:{{ max(0.25, $pos($b['end']) - $pos($b['start'])) }}%;background:{{ $packingWarna[$b['jenis']] ?? '#6b7280' }}"
+                                             title="{{ $b['judul'] }}&#10;{{ $b['start']->format('H:i') }}–{{ $b['end']->format('H:i') }} ({{ $jam($b['seconds']) }})">
+                                            <span class="truncate">{{ $b['label'] }}</span>
+                                        </div>
+                                        @continue
+                                    @endif
                                     @php
                                         $left  = $pos($b['start']);
                                         $width = max(0.25, $pos($b['end']) - $left);
@@ -363,6 +404,16 @@
                                         · <span class="text-red-600 font-semibold" title="Dua langkah tercatat berjalan bersamaan di eksekutor yang sama">tumpang tindih {{ $jam($row['overlap_seconds']) }}</span>
                                     @endif
                                 </div>
+                                @if(isset($row['detik_jenis']))
+                                    <div class="text-[10px] mt-0.5">
+                                        <span class="font-semibold text-gray-600">{{ $row['paket'] }} paket</span>
+                                        · <span style="color:{{ $packingWarna['packing'] }}">pack {{ $jam($row['detik_jenis']['packing']) }}</span>
+                                        · <span style="color:#b45309">pick {{ $jam($row['detik_jenis']['picking']) }}</span>
+                                        @if($row['detik_jenis']['kayu'] > 0)
+                                            · <span style="color:{{ $packingWarna['kayu'] }}">kayu {{ $jam($row['detik_jenis']['kayu']) }}</span>
+                                        @endif
+                                    </div>
+                                @endif
                                 @if($adaSinyal)
                                     <div class="text-[10px] mt-0.5" title="Dari sinyal mesin, sepanjang hari">
                                         @if($sin)
@@ -386,6 +437,8 @@
     @php
         $semuaLubang = [];
         foreach ($data['departments'] as $d) {
+            // Jeda Packing = "tanpa keterangan", bukan lubang kapasitas produksi.
+            if (($d['jenis'] ?? null) === 'packing') continue;
             foreach ($d['rows'] as $r) {
                 // Baris bukan-slot tidak punya kapasitas, jadi celahnya bukan lubang kapasitas.
                 if (!$r['counts_as_slot']) continue;

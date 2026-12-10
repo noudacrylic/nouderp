@@ -103,7 +103,7 @@ class ProductionCalendarService
      *   departments: array<int,array>, totals: array, has_data: bool, generated_at: Carbon
      * }
      */
-    public function build(Carbon $date): array
+    public function build(Carbon $date, bool $denganPacking = false): array
     {
         $dayStart = $date->copy()->startOfDay();
         $dayEnd   = $date->copy()->endOfDay();
@@ -114,6 +114,13 @@ class ProductionCalendarService
         $downtimes        = $this->downtimesFor($dayStart, $dayEnd);
         $pendings         = $this->pendingsFor($dayStart, $dayEnd, $now);
         $departments      = $this->rows($date, $blocksByExecutor, $holiday, $downtimes, $pendings);
+
+        // Packing bukan slot kapasitas produksi: bagiannya hanya ikut digambar di halaman
+        // Kalender (Kuota Produksi memanggil build() tanpa opsi ini) dan tidak masuk total.
+        $produksi = $departments;
+        if ($denganPacking && ($packing = app(\App\Modules\POS\Services\KalenderPackingService::class)->bagian($date, $this))) {
+            $departments['packing'] = $packing;
+        }
 
         [$winStart, $winEnd] = $this->window($date, $departments);
 
@@ -128,16 +135,58 @@ class ProductionCalendarService
         }
         unset($dept);
 
+        $produksi = array_intersect_key($departments, $produksi);
+
         return [
             'date'         => $date->copy(),
             'is_today'     => $date->isSameDay($now),
             'holiday'      => $holiday,
             'window'       => ['start' => $winStart, 'end' => $winEnd],
             'departments'  => array_values($departments),
-            'totals'       => $this->grandTotals($departments),
+            'totals'       => $this->grandTotals($produksi),
             'has_data'     => collect($departments)->contains(fn ($d) => $d['busy_seconds'] > 0),
             'generated_at' => $now,
         ];
+    }
+
+    /**
+     * Jam kerja + keterangan absensi untuk karyawan yang BUKAN eksekutor produksi (mis. Packing),
+     * memakai resolver & aturan yang sama dengan baris produksi: tanggal merah, tukar hari,
+     * istirahat dari jadwal masing-masing.
+     *
+     * Catatan: ingatan hangatkan() hanya memuat karyawan produksi — jangan dipanggil setelah
+     * hangatkan() (Kuota Produksi), atau absensi orang lain terbaca kosong.
+     *
+     * @param  int[]  $karyawanIds
+     * @return array<int,array{shift: array, absence: ?array}>
+     */
+    public function jadwalKaryawan(Carbon $date, array $karyawanIds): array
+    {
+        if (!$karyawanIds) {
+            return [];
+        }
+
+        $semu = collect($karyawanIds)->map(fn ($k) => (object) [
+            'id' => (int) $k, 'karyawan_id' => (int) $k, 'parent_executor_id' => null, 'department_id' => 0,
+        ]);
+        $shifts   = $this->shifts($date, $semu, $this->holidayFor($date));
+        $absences = $this->absences($date, $semu);
+
+        $out = [];
+        foreach ($karyawanIds as $k) {
+            $out[(int) $k] = [
+                'shift'   => $shifts[(int) $k],
+                'absence' => $this->absenceLabel($absences[(int) $k] ?? null, $shifts[(int) $k]),
+            ];
+        }
+
+        return $out;
+    }
+
+    /** Segmen jam kerja (tanpa istirahat) — dipakai Kalender Packing. */
+    public function segmenKerja(array $shift): array
+    {
+        return $this->workSegments($shift);
     }
 
     /** Tanggal terakhir yang punya aktivitas produksi — untuk tombol "lompat ke hari terakhir". */

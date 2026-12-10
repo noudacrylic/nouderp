@@ -27,7 +27,8 @@ class ProductionCalendarController extends Controller
         $date = $this->resolveDate($request->query('date'));
 
         return view('erp.analisa.kalender.index', [
-            'data'       => $this->service->build($date),
+            // denganPacking: baris petugas Packing dari scan resi (bukan slot kapasitas produksi).
+            'data'       => $this->service->build($date, true),
             'lastActive' => $this->service->lastActiveDate(),
             'executors'  => DepartmentExecutor::selectable()->with('department')->orderBy('department_id')->orderBy('name')->get(),
             'reasons'    => MachineDowntime::REASONS,
