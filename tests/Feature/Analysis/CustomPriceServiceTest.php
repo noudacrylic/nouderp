@@ -940,6 +940,46 @@ class CustomPriceServiceTest extends TestCase
         $this->assertNotContains('Tempat branding', array_column($tanpa['panels'], 'bagian'));
         $this->assertEqualsWithDelta(63, $tanpa['outer']['t'], 0.01);
 
+        // Varian sheet pemilik 10 Des: 3 x 3 kotak @ 30 x 21 x 13.
+        $tiga = ['kolom' => '3', 'baris' => '3', 'p' => '30', 'l' => '21', 't' => '13', 'tebal' => '3', 'bahan' => ['utama' => $this->bahan]];
+        $luasDari = function (array $g) {
+            $out = [];
+            foreach ($g['panels'] as $pn) {
+                $out[$pn['bagian']] = round($pn['p'] * $pn['l'] * $pn['qty'], 2);
+            }
+
+            return $out;
+        };
+        $aks = fn (array $g) => collect($g['accessories'])->mapWithKeys(fn ($a) => [$a['name'] => (float) $a['qty']])->all();
+
+        // Tanpa colokan: tanpa ruang kabel (samping 56,7 x 21,3), tanpa tempat stop kontak/steker/kabel.
+        $tc = $svc->geometry($bc->fresh(), ['colokan' => 'tidak'] + $tiga);
+        $l = $luasDari($tc);
+        $this->assertEqualsWithDelta(1207.71 * 2, $l['Samping'], 0.01);
+        $this->assertEqualsWithDelta(21.3 * 1.5 * 3, $l['Penahan depan'], 0.01);
+        $this->assertEqualsWithDelta(322 * 9, $l['Pintu'], 0.01);
+        $this->assertArrayNotHasKey('Tempat stop kontak', $l);
+        $this->assertEquals(['PRD00005' => 9.0, 'PRD00004' => 9.0, 'Baut' => 42.0], $aks($tc));
+        $this->assertEqualsWithDelta(9 * 375, $tc['aksesoris_detik'], 0.01);
+        $this->assertStringContainsString('@ 30 x 21 x 13 cm, tanpa colokan (luar 91,2 x 21,3 x 56,7 cm)', $tc['description']);
+
+        // Tanpa pintu: ruang kabel tetap (26,3), tanpa penahan pintu/ganjel/pintu/engsel/kunci, baut 6.
+        $tp = $svc->geometry($bc->fresh(), ['pintu' => 'tidak'] + $tiga);
+        $l = $luasDari($tp);
+        $this->assertEqualsWithDelta(1491.21 * 2, $l['Samping'], 0.01);
+        $this->assertEqualsWithDelta(3666.24, $l['Tempat stop kontak'], 0.01);
+        $this->assertEqualsWithDelta(39.45 * 3, $l['Penahan depan'], 0.01);
+        foreach (['Penahan pintu', 'Ganjel pintu', 'Pintu'] as $b) {
+            $this->assertArrayNotHasKey($b, $l);
+        }
+        $this->assertEquals(['PRD00001' => 9.0, 'PRD00002' => 1.0, 'PRD00003' => 6.6, 'Baut' => 6.0], $aks($tp));
+        $this->assertEqualsWithDelta(9 * (345 + 225), $tp['aksesoris_detik'], 0.01);
+
+        // Kaki lebih tinggi: samping & belakang ikut memanjang.
+        $kk = $svc->geometry($bc->fresh(), ['kaki' => '10'] + $tiga);
+        $this->assertEqualsWithDelta(1.5 + 40.2 + 15 + 8.5, $kk['outer']['t'], 0.01);
+        $this->assertEqualsWithDelta((40.2 + 10) * 91.2, $luasDari($kk)['Belakang'], 0.01);
+
         // Luar terlalu kecil → ditolak dengan pesan, bukan panel minus.
         $kecil = $svc->geometry($bc->fresh(), ['ukuran' => 'luar', 'p' => '40,9', 'l' => '20,3', 't' => '20'] + $in);
         $this->assertFalse($kecil['ok']);

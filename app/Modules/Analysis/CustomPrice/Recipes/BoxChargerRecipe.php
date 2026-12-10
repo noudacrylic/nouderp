@@ -107,6 +107,10 @@ class BoxChargerRecipe implements Recipe
             'ukuran' => ($raw['ukuran'] ?? 'dalam') === 'luar' ? 'luar' : 'dalam',
             // Tinggi header/branding per pesanan (kosong = pengaturan, bawaan 15; 0 = tanpa header).
             'branding' => $isi('branding') ? $n('branding') : null,
+            // Varian per pesanan (sheet pemilik 10 Des 2026): kaki lebih tinggi, tanpa pintu, tanpa colokan.
+            'kaki'    => $isi('kaki') ? $n('kaki') : null,          // kosong = pengaturan (1,5)
+            'pintu'   => ($raw['pintu'] ?? 'ya') !== 'tidak',
+            'colokan' => ($raw['colokan'] ?? 'ya') !== 'tidak',
         ];
     }
 
@@ -135,7 +139,11 @@ class BoxChargerRecipe implements Recipe
         $t = $input['t'];
         $s = $input['tebal'] / 10; // mm → cm
 
-        $kaki     = (float) $params['kaki'];
+        $kaki     = $input['kaki'] ?? (float) $params['kaki'];
+        $pintu    = $input['pintu'] ?? true;
+        $colokan  = $input['colokan'] ?? true;
+        // Tanpa colokan: tidak ada ruang kabel di belakang sekat & tidak ada panel tempat stop kontak.
+        $ruang    = $colokan ? (float) $params['ruang_kabel'] : 0.0;
         $penahan  = (float) $params['penahan_lebar'];
         $penBlk   = (float) $params['penahan_blk_lebar'];
         $kotak    = $K * $B;
@@ -145,12 +153,12 @@ class BoxChargerRecipe implements Recipe
         if ($dariLuar) {
             // Kebalikan rumus luar di bawah: p/l/t yang diisi = lebar, kedalaman, tinggi total.
             $p = ($input['p'] - ($K + 1) * $s) / $K;
-            $l = $input['l'] - $s - (float) $params['ruang_kabel'];
+            $l = $input['l'] - $s - $ruang;
             $t = ($input['t'] - $kaki - $branding - ($B + 1) * $s) / $B;
             $min = [
-                'p' => $p - (float) $params['pintu_kurang_p'],
+                'p' => $pintu ? $p - (float) $params['pintu_kurang_p'] : $p,
                 'l' => $l,
-                't' => $t - (float) $params['pintu_kurang_t'],
+                't' => $pintu ? $t - (float) $params['pintu_kurang_t'] : $t,
             ];
             if ($min['p'] <= 0 || $min['l'] <= 0 || $min['t'] <= 0) {
                 return ['errors' => [
@@ -158,7 +166,7 @@ class BoxChargerRecipe implements Recipe
                     . $this->fmt($p) . ' x ' . $this->fmt($l) . ' x ' . $this->fmt($t) . ' cm'
                     . ' (tinggi luar sudah termasuk kaki ' . $this->fmt($kaki) . ' + header '
                     . $this->fmt($branding) . ' cm, kedalaman termasuk ruang kabel '
-                    . $this->fmt((float) $params['ruang_kabel']) . ' cm).',
+                    . $this->fmt($ruang) . ' cm).',
                 ]];
             }
         }
@@ -166,7 +174,7 @@ class BoxChargerRecipe implements Recipe
         $W      = $K * $p + ($K + 1) * $s;
         $H      = $B * $t + ($B + 1) * $s;
         $D      = $l + $s;
-        $Dl     = $D + (float) $params['ruang_kabel'];
+        $Dl     = $D + $ruang;
         $tinggi = $kaki + $H + $branding;
 
         $panels = [
@@ -174,15 +182,15 @@ class BoxChargerRecipe implements Recipe
             ['bagian' => 'Sekat V',                   'role' => 'utama', 'p' => $H,        'l' => $D,       'qty' => (float) ($K - 1)],
             ['bagian' => 'Sekat H',                   'role' => 'utama', 'p' => $W,        'l' => $D,       'qty' => (float) ($B - 1)],
             ['bagian' => 'Atas dan bawah',            'role' => 'utama', 'p' => $W,        'l' => $Dl,      'qty' => 2.0],
-            ['bagian' => 'Tempat stop kontak',        'role' => 'utama', 'p' => $H,        'l' => $W,       'qty' => 1.0],
+            ['bagian' => 'Tempat stop kontak',        'role' => 'utama', 'p' => $H,        'l' => $W,       'qty' => $colokan ? 1.0 : 0.0],
             ['bagian' => 'Belakang',                  'role' => 'utama', 'p' => $H + $kaki, 'l' => $W,      'qty' => 1.0],
             ['bagian' => 'Tempat branding',           'role' => 'utama', 'p' => $W,        'l' => $branding, 'qty' => 1.0],
             ['bagian' => 'Penahan depan',             'role' => 'utama', 'p' => $Dl,       'l' => $penahan, 'qty' => (float) $B],
-            ['bagian' => 'Penahan pintu',             'role' => 'utama', 'p' => $H,        'l' => $penahan, 'qty' => (float) $kotak],
+            ['bagian' => 'Penahan pintu',             'role' => 'utama', 'p' => $H,        'l' => $penahan, 'qty' => $pintu ? (float) $kotak : 0.0],
             ['bagian' => 'Penahan belakang melintang', 'role' => 'utama', 'p' => $W,       'l' => $penBlk,  'qty' => 2.0],
             ['bagian' => 'Penahan belakang tegak',    'role' => 'utama', 'p' => $H,        'l' => $penBlk,  'qty' => 2.0],
-            ['bagian' => 'Ganjel pintu',              'role' => 'utama', 'p' => 4.0,       'l' => 3.0,      'qty' => (float) $params['ganjel_per_pintu'] * $kotak],
-            ['bagian' => 'Pintu',                     'role' => 'pintu', 'p' => $p - (float) $params['pintu_kurang_p'], 'l' => $t - (float) $params['pintu_kurang_t'], 'qty' => (float) $kotak],
+            ['bagian' => 'Ganjel pintu',              'role' => 'utama', 'p' => 4.0,       'l' => 3.0,      'qty' => $pintu ? (float) $params['ganjel_per_pintu'] * $kotak : 0.0],
+            ['bagian' => 'Pintu',                     'role' => 'pintu', 'p' => $p - (float) $params['pintu_kurang_p'], 'l' => $t - (float) $params['pintu_kurang_t'], 'qty' => $pintu ? (float) $kotak : 0.0],
         ];
         $panels = array_values(array_filter($panels, fn ($pn) => $pn['qty'] > 0 && $pn['p'] > 0 && $pn['l'] > 0));
 
@@ -195,14 +203,23 @@ class BoxChargerRecipe implements Recipe
             }
         }
 
-        $acc = [
-            ['name' => 'Stop kontak', 'qty' => (float) $kotak, 'unit_price' => null, 'product_id' => null, 'sku' => self::SKU_STOP_KONTAK],
-            ['name' => 'Engsel',      'qty' => (float) $kotak, 'unit_price' => null, 'product_id' => null, 'sku' => self::SKU_ENGSEL],
-            ['name' => 'Kunci huben', 'qty' => (float) $kotak, 'unit_price' => null, 'product_id' => null, 'sku' => self::SKU_KUNCI],
-            ['name' => 'Steker',      'qty' => 1.0,            'unit_price' => null, 'product_id' => null, 'sku' => self::SKU_STEKER],
-            ['name' => 'Kabel (m)',   'qty' => (float) $params['kabel_dasar'] + (float) $params['kabel_per_kotak'] * $kotak, 'unit_price' => null, 'product_id' => null, 'sku' => self::SKU_KABEL],
-            ['name' => 'Baut',        'qty' => (float) $params['baut_dasar'] + (float) $params['baut_per_kotak'] * $kotak, 'unit_price' => (float) $params['harga_baut'], 'product_id' => null],
-        ];
+        // Colokan: stop kontak per kotak + steker + kabel. Pintu: engsel + kunci per kotak, dan baut
+        // per kotak (baut dasar 6 tetap — sheet tanpa pintu: baut 6).
+        $acc = [];
+        if ($colokan) {
+            $acc[] = ['name' => 'Stop kontak', 'qty' => (float) $kotak, 'unit_price' => null, 'product_id' => null, 'sku' => self::SKU_STOP_KONTAK];
+        }
+        if ($pintu) {
+            $acc[] = ['name' => 'Engsel',      'qty' => (float) $kotak, 'unit_price' => null, 'product_id' => null, 'sku' => self::SKU_ENGSEL];
+            $acc[] = ['name' => 'Kunci huben', 'qty' => (float) $kotak, 'unit_price' => null, 'product_id' => null, 'sku' => self::SKU_KUNCI];
+        }
+        if ($colokan) {
+            $acc[] = ['name' => 'Steker',      'qty' => 1.0,            'unit_price' => null, 'product_id' => null, 'sku' => self::SKU_STEKER];
+            $acc[] = ['name' => 'Kabel (m)',   'qty' => (float) $params['kabel_dasar'] + (float) $params['kabel_per_kotak'] * $kotak, 'unit_price' => null, 'product_id' => null, 'sku' => self::SKU_KABEL];
+        }
+        $acc[] = ['name' => 'Baut', 'qty' => (float) $params['baut_dasar'] + ($pintu ? (float) $params['baut_per_kotak'] * $kotak : 0.0), 'unit_price' => (float) $params['harga_baut'], 'product_id' => null];
+
+        $varian = array_filter([$pintu ? null : 'tanpa pintu', $colokan ? null : 'tanpa colokan']);
 
         return [
             'panels'          => $panels,
@@ -210,18 +227,19 @@ class BoxChargerRecipe implements Recipe
             'lem_cm'          => $lem,
             'komponen'        => $komponen,
             // Dipasang: stop kontak & pintu+engsel per kotak + steker (kunci dipasang pelanggan).
-            'accessory_count' => (float) (2 * $kotak + 1),
-            'aksesoris_detik' => $kotak * ((float) $params['detik_stop_kontak'] + (float) $params['detik_kabel']
-                + (float) $params['detik_pintu'] + (float) $params['detik_kunci']),
+            'accessory_count' => (float) (($colokan ? $kotak + 1 : 0) + ($pintu ? $kotak : 0)),
+            'aksesoris_detik' => $kotak * (($colokan ? (float) $params['detik_stop_kontak'] + (float) $params['detik_kabel'] : 0.0)
+                + ($pintu ? (float) $params['detik_pintu'] + (float) $params['detik_kunci'] : 0.0)),
             'outer'           => ['p' => $W, 'l' => $Dl, 't' => $tinggi],
             'info'            => [
                 'Ukuran tiap kotak (dalam): ' . $this->fmt($p) . ' x ' . $this->fmt($l) . ' x ' . $this->fmt($t) . ' cm'
-                    . ' · pintu ' . $this->fmt($p - (float) $params['pintu_kurang_p']) . ' x ' . $this->fmt($t - (float) $params['pintu_kurang_t']) . ' cm',
+                    . ($pintu ? ' · pintu ' . $this->fmt($p - (float) $params['pintu_kurang_p']) . ' x ' . $this->fmt($t - (float) $params['pintu_kurang_t']) . ' cm' : '')
+                    . ($varian ? ' · ' . implode(', ', $varian) : ''),
                 'Ukuran luar: ' . $this->fmt($W) . ' x ' . $this->fmt($Dl) . ' x ' . $this->fmt($tinggi) . ' cm'
                     . ' (termasuk kaki ' . $this->fmt($kaki) . ' + header ' . $this->fmt($branding) . ' cm)',
             ],
             'description'     => "{$K} x {$B} kotak @ " . $this->fmt($p) . ' x ' . $this->fmt($l) . ' x ' . $this->fmt($t)
-                . ' cm (luar ' . $this->fmt($W) . ' x ' . $this->fmt($Dl) . ' x ' . $this->fmt($tinggi) . ' cm'
+                . ' cm' . ($varian ? ', ' . implode(', ', $varian) : '') . ' (luar ' . $this->fmt($W) . ' x ' . $this->fmt($Dl) . ' x ' . $this->fmt($tinggi) . ' cm'
                 . ($dariLuar ? ', dihitung dari ukuran luar' : '') . ')',
         ];
     }

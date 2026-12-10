@@ -38,6 +38,27 @@
         </div>
     </div>
 
+    <div class="grid grid-cols-3 gap-3">
+        <div>
+            <label class="{{ $label }}">Pintu</label>
+            <select name="pintu" class="{{ $input }}">
+                <option value="ya">Pakai pintu</option>
+                <option value="tidak" @selected($v('pintu') === 'tidak')>Tanpa pintu</option>
+            </select>
+        </div>
+        <div>
+            <label class="{{ $label }}">Colokan</label>
+            <select name="colokan" class="{{ $input }}">
+                <option value="ya">Pakai colokan</option>
+                <option value="tidak" @selected($v('colokan') === 'tidak')>Tanpa colokan</option>
+            </select>
+        </div>
+        <div>
+            <label class="{{ $label }}">Tinggi kaki (cm)</label>
+            <input type="text" inputmode="decimal" name="kaki" value="{{ $v('kaki', '1,5') }}" class="{{ $input }} text-right">
+        </div>
+    </div>
+
     <div class="grid grid-cols-4 gap-3">
         @foreach(['p' => 'Panjang / lebar', 'l' => 'Kedalaman', 't' => 'Tinggi'] as $k => $lbl)
             <div>
@@ -52,7 +73,7 @@
     </div>
     <p class="text-[11px] text-slate-400 -mt-2">
         Tinggi header = tempat tulisan/branding di atas (bawaan 15, isi 0 bila tanpa header). Dalam: ukuran SATU kotak, mis. 2 × 4 kotak @ 20 × 15 × 15 cm, 3 mm → luar 40,9 × 20,3 × 78 cm.
-        Luar: ukuran total dari pelanggan; tinggi sudah termasuk kaki 1,5 cm + tinggi header, kedalaman termasuk ruang kabel 5 cm — ukuran kotak dihitung otomatis.
+        Luar: ukuran total dari pelanggan; tinggi sudah termasuk tinggi kaki + tinggi header, kedalaman termasuk ruang kabel 5 cm (tanpa colokan: tanpa ruang kabel) — ukuran kotak dihitung otomatis.
     </p>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
