@@ -433,6 +433,7 @@ class CustomPriceService
             'input'           => $input,
             'bahan'           => $bahan,
             'description'     => $built['description'],
+            'info'            => $built['info'] ?? [], // baris keterangan dari resep (mis. ukuran tiap kotak)
             'panels'          => $panels,
             'accessories'     => $accessories,
             'area_total'      => $areaTotal,

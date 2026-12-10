@@ -167,6 +167,9 @@
                             <div class="text-[11px] font-bold uppercase tracking-widest text-slate-400">Harga Non-MP per pcs @ {{ $r['qty'] }} pcs</div>
                             <div class="text-3xl font-black text-slate-800">{{ $rp($r['current']['price']) }}</div>
                             <div class="text-sm text-slate-500">Total {{ $rp($r['current']['total']) }} &middot; HPP {{ $rp($r['current']['hpp']) }}/pcs</div>
+                            @foreach($r['info'] ?? [] as $baris)
+                                <div class="text-sm font-semibold text-blue-700">{{ $baris }}</div>
+                            @endforeach
                             @if($r['current']['channels'])
                                 <div class="flex flex-wrap gap-2 mt-2">
                                     @foreach($r['current']['channels'] as $ch)

@@ -211,6 +211,12 @@ class BoxChargerRecipe implements Recipe
             'aksesoris_detik' => $kotak * ((float) $params['detik_stop_kontak'] + (float) $params['detik_kabel']
                 + (float) $params['detik_pintu'] + (float) $params['detik_kunci']),
             'outer'           => ['p' => $W, 'l' => $Dl, 't' => $tinggi],
+            'info'            => [
+                'Ukuran tiap kotak (dalam): ' . $this->fmt($p) . ' x ' . $this->fmt($l) . ' x ' . $this->fmt($t) . ' cm'
+                    . ' · pintu ' . $this->fmt($p - (float) $params['pintu_kurang_p']) . ' x ' . $this->fmt($t - (float) $params['pintu_kurang_t']) . ' cm',
+                'Ukuran luar: ' . $this->fmt($W) . ' x ' . $this->fmt($Dl) . ' x ' . $this->fmt($tinggi) . ' cm'
+                    . ' (termasuk kaki ' . $this->fmt($kaki) . ' + branding ' . $this->fmt((float) $params['branding_tinggi']) . ' cm)',
+            ],
             'description'     => "{$K} x {$B} kotak @ " . $this->fmt($p) . ' x ' . $this->fmt($l) . ' x ' . $this->fmt($t)
                 . ' cm (luar ' . $this->fmt($W) . ' x ' . $this->fmt($Dl) . ' x ' . $this->fmt($tinggi) . ' cm'
                 . ($dariLuar ? ', dihitung dari ukuran luar' : '') . ')',

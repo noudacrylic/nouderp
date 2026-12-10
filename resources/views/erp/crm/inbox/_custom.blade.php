@@ -28,6 +28,9 @@
                     </div>
                     <div class="text-2xl font-black text-gray-800" x-text="rp(hasil.price)"></div>
                     <div class="text-xs text-gray-500">Total <span x-text="rp(hasil.total)"></span></div>
+                    <template x-for="baris in (hasil.info || [])" :key="baris">
+                        <div class="text-xs font-semibold text-blue-700" x-text="baris"></div>
+                    </template>
                     <div class="flex flex-wrap gap-1 mt-2">
                         <template x-for="k in hasil.kanal" :key="k.label">
                             <div class="bg-orange-50 border border-orange-100 rounded px-2 py-1">

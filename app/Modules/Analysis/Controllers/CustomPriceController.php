@@ -178,6 +178,7 @@ class CustomPriceController extends Controller
             'price'    => $cur['price'],
             'total'    => $cur['total'],
             'hpp'      => $cur['hpp'],
+            'info'     => $result['info'] ?? [],
             'kanal'    => $kanal($cur['channels']),
             'warnings' => $result['warnings'],
             'teks'     => $result['text'],
