@@ -112,6 +112,24 @@ class KalenderPackingTest extends TestCase
         $this->assertSame(0, $this->baris('Fahmi')['detik_jenis']['kayu']);
     }
 
+    public function test_jeda_pendek_di_sela_packing_dalam_jendela_kayu_tetap_picking(): void
+    {
+        // Kasus Fahmi 10 Des: di antara tahap 1 & 2 masih packing paket lain dengan jeda 11–14 mnt.
+        $k = $this->so('SO-KAYU', '08:00');
+        $a = $this->so('SO-A', '08:00');
+        $b = $this->so('SO-B', '08:00');
+        $this->scan($k, $this->fahmi, '09:50', '09:59', 'kayu');
+        $this->scan($a, $this->fahmi, '10:10', '10:32');
+        $this->scan($b, $this->fahmi, '10:46', '10:56');
+        $this->scan($k, $this->fahmi, '13:54', '13:57', 'kayu');
+
+        $row = $this->baris('Fahmi');
+        $kayu = collect($row['blocks'])->where('jenis', 'kayu')->map(fn ($x) => $x['start']->format('H:i') . '-' . $x['end']->format('H:i'))->values()->all();
+        // 09:59–10:10 & 10:32–10:46 = picking; 10:56–13:54 (dikurangi istirahat) = potong kayu.
+        $this->assertSame(['10:56-11:30', '12:30-13:54'], $kayu);
+        $this->assertSame((11 + 14) * 60, $row['detik_jenis']['picking']);
+    }
+
     public function test_paket_kayu_tanpa_tahap_2_ditandai(): void
     {
         $k = $this->so('SO-KAYU', '08:00');

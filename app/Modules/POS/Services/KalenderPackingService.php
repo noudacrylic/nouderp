@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\DB;
  *  - POTONG KAYU = paket kayu di-scan dua tahap (pagi: barang dibungkus; setelah istirahat: kotak
  *               kayu jadi). Petugas kayu = yang men-scan tahap 1; jedanya di antara tahap 1 dan
  *               tahap 2 (≥ KAYU_MIN_DETIK) = potong kayu. Berlaku walau rekannya tidak masuk.
+ *               Jeda di sela packing yang ≤ PICKING_MAKS_DETIK tetap dibaca picking (potong
+ *               kayu tak diselipkan di antara paket).
  *  - Istirahat selalu dari jadwal kerja karyawan, tidak diasumsikan.
  *  - Jeda sisanya di jam kerja (≥ 5 menit) tampil sebagai "tanpa keterangan" (lubang kalender).
  */
@@ -224,7 +226,9 @@ class KalenderPackingService
             if ($b->gt($a)) {
                 $jeda = $this->potongKerja([[$a->copy(), $b->copy()]], $kerja);
                 $diKayu = $this->potong($jeda, $jendelaKayu);
-                if ($this->total($diKayu) >= self::KAYU_MIN_DETIK) {
+                // Potong kayu tak mungkin diselipkan di sela packing: jeda pendek (≤ batas
+                // picking) di jendela kayu tetap dibaca picking.
+                if ($this->total($diKayu) >= self::KAYU_MIN_DETIK && $this->total($jeda) > self::PICKING_MAKS_DETIK) {
                     foreach ($diKayu as $s) {
                         $blocks[] = $this->blokKayu($s, $kayu);
                     }
