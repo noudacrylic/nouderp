@@ -321,6 +321,9 @@ class CustomPriceService
         }
 
         $built    = $recipe->build($input, $params);
+        if (!empty($built['errors'])) { // resep boleh menolak setelah menurunkan ukuran (mis. dari ukuran luar)
+            return ['ok' => false, 'errors' => $built['errors'], 'input' => $input, 'bahan' => $bahan];
+        }
         $waste    = $category->waste_percent / 100;
         $warnings = [];
 

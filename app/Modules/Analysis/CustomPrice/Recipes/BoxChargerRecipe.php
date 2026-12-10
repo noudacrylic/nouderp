@@ -102,6 +102,9 @@ class BoxChargerRecipe implements Recipe
             'l'     => $n('l'),
             't'     => $n('t'),
             'tebal' => $isi('tebal') ? $n('tebal') : 3.0, // mm
+            // 'dalam' = p/l/t ukuran SATU kotak; 'luar' = lebar × kedalaman × tinggi total lemari
+            // (pelanggan sering memberi ukuran luar) → ukuran kotak diturunkan di build().
+            'ukuran' => ($raw['ukuran'] ?? 'dalam') === 'luar' ? 'luar' : 'dalam',
         ];
     }
 
@@ -134,6 +137,28 @@ class BoxChargerRecipe implements Recipe
         $penahan  = (float) $params['penahan_lebar'];
         $penBlk   = (float) $params['penahan_blk_lebar'];
         $kotak    = $K * $B;
+
+        $dariLuar = $input['ukuran'] === 'luar';
+        if ($dariLuar) {
+            // Kebalikan rumus luar di bawah: p/l/t yang diisi = lebar, kedalaman, tinggi total.
+            $p = ($input['p'] - ($K + 1) * $s) / $K;
+            $l = $input['l'] - $s - (float) $params['ruang_kabel'];
+            $t = ($input['t'] - $kaki - (float) $params['branding_tinggi'] - ($B + 1) * $s) / $B;
+            $min = [
+                'p' => $p - (float) $params['pintu_kurang_p'],
+                'l' => $l,
+                't' => $t - (float) $params['pintu_kurang_t'],
+            ];
+            if ($min['p'] <= 0 || $min['l'] <= 0 || $min['t'] <= 0) {
+                return ['errors' => [
+                    'Ukuran luar terlalu kecil untuk ' . "{$K} x {$B}" . ' kotak: kotak jadi '
+                    . $this->fmt($p) . ' x ' . $this->fmt($l) . ' x ' . $this->fmt($t) . ' cm'
+                    . ' (tinggi luar sudah termasuk kaki ' . $this->fmt($kaki) . ' + branding '
+                    . $this->fmt((float) $params['branding_tinggi']) . ' cm, kedalaman termasuk ruang kabel '
+                    . $this->fmt((float) $params['ruang_kabel']) . ' cm).',
+                ]];
+            }
+        }
 
         $W      = $K * $p + ($K + 1) * $s;
         $H      = $B * $t + ($B + 1) * $s;
@@ -187,7 +212,8 @@ class BoxChargerRecipe implements Recipe
                 + (float) $params['detik_pintu'] + (float) $params['detik_kunci']),
             'outer'           => ['p' => $W, 'l' => $Dl, 't' => $tinggi],
             'description'     => "{$K} x {$B} kotak @ " . $this->fmt($p) . ' x ' . $this->fmt($l) . ' x ' . $this->fmt($t)
-                . ' cm (luar ' . $this->fmt($W) . ' x ' . $this->fmt($Dl) . ' x ' . $this->fmt($tinggi) . ' cm)',
+                . ' cm (luar ' . $this->fmt($W) . ' x ' . $this->fmt($Dl) . ' x ' . $this->fmt($tinggi) . ' cm'
+                . ($dariLuar ? ', dihitung dari ukuran luar' : '') . ')',
         ];
     }
 

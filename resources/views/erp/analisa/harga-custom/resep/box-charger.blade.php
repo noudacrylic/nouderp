@@ -1,6 +1,6 @@
 {{--
     Field input resep Box Charger. Dipakai layar Hitung, panel Custom CRM, dan form sampel Faktor Waktu.
-    Jumlah kotak kesamping × kebawah + ukuran SATU kotak; ukuran luar dihitung resep.
+    Jumlah kotak kesamping × kebawah + ukuran SATU kotak (atau ukuran luar total, ukuran=luar).
     Bahan dipilih per bagian: body (semua panel) dan pintu.
 
     Butuh: $raw (array input sebelumnya), $materials.
@@ -24,8 +24,16 @@
         </div>
     </div>
 
+    <div>
+        <label class="{{ $label }}">Ukuran yang diisi</label>
+        <select name="ukuran" class="{{ $input }}">
+            <option value="dalam" @selected($v('ukuran', 'dalam') !== 'luar')>Dalam — ukuran SATU kotak</option>
+            <option value="luar" @selected($v('ukuran') === 'luar')>Luar — lebar × kedalaman × tinggi total lemari</option>
+        </select>
+    </div>
+
     <div class="grid grid-cols-4 gap-3">
-        @foreach(['p' => 'Panjang', 'l' => 'Lebar (dalam)', 't' => 'Tinggi'] as $k => $lbl)
+        @foreach(['p' => 'Panjang / lebar', 'l' => 'Kedalaman', 't' => 'Tinggi'] as $k => $lbl)
             <div>
                 <label class="{{ $label }}">{{ $lbl }} (cm)</label>
                 <input type="text" inputmode="decimal" name="{{ $k }}" value="{{ $v($k) }}" required class="{{ $input }} text-right">
@@ -36,7 +44,10 @@
             <input type="text" inputmode="decimal" name="tebal" value="{{ $v('tebal', '3') }}" class="{{ $input }} text-right">
         </div>
     </div>
-    <p class="text-[11px] text-slate-400 -mt-2">Ukuran SATU kotak. Contoh sheet: 2 × 4 kotak @ 20 × 15 × 15 cm, 3 mm → luar 40,9 × 20,3 × 78 cm.</p>
+    <p class="text-[11px] text-slate-400 -mt-2">
+        Dalam: ukuran SATU kotak, mis. 2 × 4 kotak @ 20 × 15 × 15 cm, 3 mm → luar 40,9 × 20,3 × 78 cm.
+        Luar: ukuran total dari pelanggan; tinggi sudah termasuk kaki 1,5 + branding 15 cm, kedalaman termasuk ruang kabel 5 cm — ukuran kotak dihitung otomatis.
+    </p>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div data-isian>

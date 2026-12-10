@@ -918,6 +918,17 @@ class CustomPriceServiceTest extends TestCase
         $satu = $svc->geometry($bc->fresh(), ['kolom' => '1', 'baris' => '2', 'p' => '20', 'l' => '15', 't' => '15', 'bahan' => ['utama' => $this->bahan]]);
         $this->assertNotContains('Sekat V', array_column($satu['panels'], 'bagian'));
 
+        // Ukuran luar dari pelanggan (40,9 x 20,3 x 78) → kotak 20 x 15 x 15, panel sama persis.
+        $luar = $svc->geometry($bc->fresh(), ['ukuran' => 'luar', 'p' => '40,9', 'l' => '20,3', 't' => '78'] + $in);
+        $this->assertTrue($luar['ok'], implode(' ', $luar['errors'] ?? []));
+        $this->assertEqualsWithDelta($geo['area_total'], $luar['area_total'], 0.01);
+        $this->assertSame('2 x 4 kotak @ 20 x 15 x 15 cm (luar 40,9 x 20,3 x 78 cm, dihitung dari ukuran luar)', $luar['description']);
+
+        // Luar terlalu kecil → ditolak dengan pesan, bukan panel minus.
+        $kecil = $svc->geometry($bc->fresh(), ['ukuran' => 'luar', 'p' => '40,9', 'l' => '20,3', 't' => '20'] + $in);
+        $this->assertFalse($kecil['ok']);
+        $this->assertStringContainsString('Ukuran luar terlalu kecil', implode(' ', $kecil['errors']));
+
         $this->actingAs($user)->get(route('analisa.harga-custom.index', ['kategori' => 'box_charger'] + $in))
             ->assertOk()->assertSee('Kotak kesamping')->assertSee('luar 40,9 x 20,3 x 78 cm');
         $this->actingAs($user)->getJson(route('crm.inbox.harga-custom.hitung', ['kategori' => 'box_charger'] + $in))
