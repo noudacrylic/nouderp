@@ -179,11 +179,29 @@ class CustomPriceController extends Controller
             'total'    => $cur['total'],
             'hpp'      => $cur['hpp'],
             'info'     => $result['info'] ?? [],
+            // Berat per pcs untuk tab Ongkir: yang ditagih kurir = terbesar antara berat & volumetrik;
+            // dimensi = ukuran luar + tambahan packing (Box Charger: bubble +10 cm).
+            'berat'    => $this->beratOngkir($result),
             'kanal'    => $kanal($cur['channels']),
             'warnings' => $result['warnings'],
             'teks'     => $result['text'],
             'rincian'  => $rincian,
         ]);
+    }
+
+    /** @return array{akrilik_kg:float, volumetrik_kg:float, gram:int, dim:array<int,float>, nama:string} */
+    private function beratOngkir(array $result): array
+    {
+        $va = $result['volumetric_add'] ?? CustomPriceService::VOLUMETRIC_ADD;
+        $o  = $result['outer'];
+
+        return [
+            'akrilik_kg'    => round($result['weight_kg'], 2),
+            'volumetrik_kg' => round($result['volumetric_kg'], 2),
+            'gram'          => (int) ceil(max($result['weight_kg'], $result['volumetric_kg']) * 1000),
+            'dim'           => [round($o['p'] + $va['p'], 1), round($o['l'] + $va['l'], 1), round($o['t'] + $va['t'], 1)],
+            'nama'          => $result['description'],
+        ];
     }
 
     // ── Faktor Waktu ─────────────────────────────────────────────────────────────

@@ -1014,6 +1014,8 @@ class CustomPriceServiceTest extends TestCase
         $this->actingAs($user)->get(route('analisa.harga-custom.index', ['kategori' => 'box_charger'] + $in))
             ->assertOk()->assertSee('Kotak kesamping')->assertSee('luar 40,9 x 20,3 x 78 cm')->assertSee('Ukuran tiap kotak (dalam): 20 x 15 x 15 cm');
         $this->actingAs($user)->getJson(route('crm.inbox.harga-custom.hitung', ['kategori' => 'box_charger'] + $in))
-            ->assertOk()->assertJson(['ok' => true])->assertJsonPath('info.0', 'Ukuran tiap kotak (dalam): 20 x 15 x 15 cm · pintu 18 x 13,5 cm');
+            ->assertOk()->assertJson(['ok' => true])->assertJsonPath('info.0', 'Ukuran tiap kotak (dalam): 20 x 15 x 15 cm · pintu 18 x 13,5 cm')
+            ->assertJsonPath('berat.gram', (int) ceil(max($geo['weight_kg'], $geo['volumetric_kg']) * 1000))
+            ->assertJsonPath('berat.dim', [50.9, 30.3, 88]);
     }
 }

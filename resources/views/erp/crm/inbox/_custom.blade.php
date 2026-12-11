@@ -31,6 +31,17 @@
                     <template x-for="baris in (hasil.info || [])" :key="baris">
                         <div class="text-xs font-semibold text-blue-700" x-text="baris"></div>
                     </template>
+                    <template x-if="hasil.berat">
+                        <div class="flex items-center justify-between gap-2 mt-1">
+                            <div class="text-xs text-gray-600">
+                                Berat <span x-text="hasil.qty"></span> pcs:
+                                akrilik <span class="font-semibold" x-text="kg(hasil.berat.akrilik_kg * hasil.qty)"></span>
+                                &middot; volumetrik <span class="font-semibold" x-text="kg(hasil.berat.volumetrik_kg * hasil.qty)"></span>
+                            </div>
+                            <button type="button" @click="keOngkir()"
+                                    class="shrink-0 border border-blue-300 bg-white text-blue-700 hover:bg-blue-50 rounded px-2 py-1 text-xs font-semibold">Cek ongkir</button>
+                        </div>
+                    </template>
                     <div class="flex flex-wrap gap-1 mt-2">
                         <template x-for="k in hasil.kanal" :key="k.label">
                             <div class="bg-orange-50 border border-orange-100 rounded px-2 py-1">
@@ -195,6 +206,25 @@
                 } finally {
                     this.sibuk = false;
                 }
+            },
+
+            kg(v) {
+                return (Math.round(v * 100) / 100).toLocaleString('id-ID') + ' kg';
+            },
+
+            /*
+             * Berat ke tab Ongkir sebagai satu baris penimbang (tanpa id produk — tidak ikut ke
+             * keranjang pesanan), lalu pindah tab. Berat = terbesar antara akrilik & volumetrik
+             * (yang ditagih kurir); dimensi = ukuran luar + bubble. Pola sama dengan keOngkir()
+             * di tab Pesanan: baris dikirim DULU supaya tab Ongkir tidak menarik keranjang Pesanan.
+             */
+            keOngkir() {
+                const b = this.hasil?.berat;
+                if (!b) return;
+                window.dispatchEvent(new CustomEvent('hitung-ulang-ongkir', {
+                    detail: { produk: [{ id: null, nama: b.nama, harga: 0, berat: b.gram, qty: this.hasil.qty || 1, dim: b.dim }] },
+                }));
+                window.dispatchEvent(new CustomEvent('buka-tab', { detail: { tab: 'ongkir' } }));
             },
 
             rp(v) {
