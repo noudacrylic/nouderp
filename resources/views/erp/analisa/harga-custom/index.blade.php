@@ -329,7 +329,7 @@
                                         @if(!empty($r['setup_extra_param']))
                                             <span class="text-sm">+ {{ $r['setup_extra_label'] }}</span>
                                             <input type="text" name="param[{{ $r['setup_extra_param'] }}]" form="form-simpan-bawaan"
-                                                   value="{{ number_format($r['setup_extra'], 0, ',', '.') }}"
+                                                   value="{{ number_format($r['setup_extra_nilai'] ?? $r['setup_extra'], 0, ',', '.') }}"
                                                    onchange="{{ $kirim }}"
                                                    class="rupiah-input border border-amber-300 bg-white rounded-lg px-2 py-1 text-sm w-24 text-right font-semibold">
                                         @endif

@@ -994,6 +994,10 @@ class CustomPriceServiceTest extends TestCase
         $this->actingAs($user)->get(route('analisa.harga-custom.index', ['kategori' => 'box_charger', 'kaki' => '10'] + $tiga))
             ->assertOk()->assertSee('name="param[setting_kaki]"', false)->assertSee('+ kaki');
 
+        // Kaki standar: kolom tetap tampil (berisi nilai pengaturan) tapi biayanya tidak dipakai.
+        $this->actingAs($user)->get(route('analisa.harga-custom.index', ['kategori' => 'box_charger'] + $tiga))
+            ->assertOk()->assertSee('name="param[setting_kaki]"', false)->assertSee('value="25.000"', false)->assertSee('hanya bila kaki &gt; 1,5 cm', false);
+
         // Kaki standar 1,5: tanpa panel kaki, atas-bawah tetap 2.
         $this->assertArrayNotHasKey('Kaki depan', $luasDari($svc->geometry($bc->fresh(), $tiga)));
 

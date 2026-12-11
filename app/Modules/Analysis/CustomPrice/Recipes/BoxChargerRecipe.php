@@ -240,8 +240,9 @@ class BoxChargerRecipe implements Recipe
             'outer'           => ['p' => $W, 'l' => $Dl, 't' => $tinggi],
             // Varian pakai kaki: tambahan setting (bisa diubah langsung di baris Setting layar Hitung).
             'setup_extra'       => $pakaiKaki ? (float) $params['setting_kaki'] : 0.0,
-            'setup_extra_param' => $pakaiKaki ? 'setting_kaki' : null,
-            'setup_extra_label' => $pakaiKaki ? 'kaki' : null,
+            // Kolom kuning selalu tampil (biar bisa diisi kapan saja); biayanya hanya dipakai bila pakai kaki.
+            'setup_extra_param' => 'setting_kaki',
+            'setup_extra_label' => $pakaiKaki ? 'kaki' : 'kaki (hanya bila kaki > ' . $this->fmt((float) $params['kaki']) . ' cm)',
             'info'            => [
                 'Ukuran tiap kotak (dalam): ' . $this->fmt($p) . ' x ' . $this->fmt($l) . ' x ' . $this->fmt($t) . ' cm'
                     . ($pintu ? ' · pintu ' . $this->fmt($p - (float) $params['pintu_kurang_p']) . ' x ' . $this->fmt($t - (float) $params['pintu_kurang_t']) . ' cm' : '')

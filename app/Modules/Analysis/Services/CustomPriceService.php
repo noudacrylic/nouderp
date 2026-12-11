@@ -453,6 +453,7 @@ class CustomPriceService
             // Param pengaturan yang mengisi setup_extra → kolom kuning di baris Setting.
             'setup_extra_param' => $built['setup_extra_param'] ?? (($built['setup_extra'] ?? 0) > 0 ? 'setting_alas' : null),
             'setup_extra_label' => $built['setup_extra_label'] ?? 'alas',
+            'setup_extra_nilai' => isset($built['setup_extra_param']) ? (float) ($params[$built['setup_extra_param']] ?? 0) : (float) ($built['setup_extra'] ?? 0),
             'cnc_potong_sec'  => $cncPotong,
             'cnc_siap_sec'    => $cncSiap,
             'cnc_base_sec'    => $cncBase,
