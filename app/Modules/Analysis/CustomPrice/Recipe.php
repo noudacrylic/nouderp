@@ -50,7 +50,8 @@ interface Recipe
      *   description: string,
      * }
      *
-     * Opsional `setup_extra` (Rp): tambahan biaya setting dari pilihan resep (mis. pakai alas).
+     * Opsional `setup_extra` (Rp): tambahan biaya setting dari pilihan resep (mis. pakai alas), dengan
+     * `setup_extra_param` (kunci param pengisinya, untuk kolom kuning) dan `setup_extra_label`.
      *
      * `komponen` = jumlah potongan yang DILEM (tutup lepas tidak ikut). Tiap komponen butuh
      * waktu persiapan memposisikan sebelum dilem — suku tetap di rumus rakit.

@@ -985,6 +985,15 @@ class CustomPriceServiceTest extends TestCase
         $this->assertEqualsWithDelta(91.2 * 10, $lk['Kaki belakang'], 0.01);
         $this->assertEqualsWithDelta(91.2 * 26.3 * 3, $lk['Atas dan bawah'], 0.01);
         $this->assertEqualsWithDelta(65.2 * 26.3 * 2, $lk['Samping'], 0.01);
+        // Pakai kaki: tambahan setting dari param setting_kaki (bawaan 0), kolom kuning di baris Setting.
+        $this->assertSame('setting_kaki', $kk['setup_extra_param']);
+        $bc->update(['params' => array_merge($bc->fresh()->params ?? [], ['setting_kaki' => 25000])]);
+        $kaki = $svc->calculate($bc->fresh(), ['kaki' => '10'] + $tiga, 1);
+        $this->assertEqualsWithDelta($bc->setup_cost + 25000, $kaki['current']['setup_per_unit'], 0.01);
+        $this->assertEqualsWithDelta($bc->setup_cost, $svc->calculate($bc->fresh(), $tiga, 1)['current']['setup_per_unit'], 0.01);
+        $this->actingAs($user)->get(route('analisa.harga-custom.index', ['kategori' => 'box_charger', 'kaki' => '10'] + $tiga))
+            ->assertOk()->assertSee('name="param[setting_kaki]"', false)->assertSee('+ kaki');
+
         // Kaki standar 1,5: tanpa panel kaki, atas-bawah tetap 2.
         $this->assertArrayNotHasKey('Kaki depan', $luasDari($svc->geometry($bc->fresh(), $tiga)));
 

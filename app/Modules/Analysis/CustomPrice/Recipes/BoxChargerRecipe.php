@@ -78,6 +78,7 @@ class BoxChargerRecipe implements Recipe
             'baut_dasar'        => ['label' => 'Baut: dasar',                    'default' => 6,   'unit' => 'pcs'],
             'baut_per_kotak'    => ['label' => 'Baut: tambahan per kotak',       'default' => 4,   'unit' => 'pcs'],
             'harga_baut'        => ['label' => 'Harga baut',                     'default' => 300, 'unit' => 'Rp'],
+            'setting_kaki'      => ['label' => 'Tambahan biaya setting varian pakai kaki', 'default' => 0, 'unit' => 'Rp'],
             'detik_stop_kontak' => ['label' => 'Rakit: pasang stop kontak per kotak',       'default' => 345, 'unit' => 'detik'],
             'detik_kabel'       => ['label' => 'Rakit: kabel & steker per kotak',          'default' => 225, 'unit' => 'detik'],
             'detik_pintu'       => ['label' => 'Rakit: pasang pintu + engsel per kotak',   'default' => 375, 'unit' => 'detik'],
@@ -237,6 +238,10 @@ class BoxChargerRecipe implements Recipe
             'aksesoris_detik' => $kotak * (($colokan ? (float) $params['detik_stop_kontak'] + (float) $params['detik_kabel'] : 0.0)
                 + ($pintu ? (float) $params['detik_pintu'] + (float) $params['detik_kunci'] : 0.0)),
             'outer'           => ['p' => $W, 'l' => $Dl, 't' => $tinggi],
+            // Varian pakai kaki: tambahan setting (bisa diubah langsung di baris Setting layar Hitung).
+            'setup_extra'       => $pakaiKaki ? (float) $params['setting_kaki'] : 0.0,
+            'setup_extra_param' => $pakaiKaki ? 'setting_kaki' : null,
+            'setup_extra_label' => $pakaiKaki ? 'kaki' : null,
             'info'            => [
                 'Ukuran tiap kotak (dalam): ' . $this->fmt($p) . ' x ' . $this->fmt($l) . ' x ' . $this->fmt($t) . ' cm'
                     . ($pintu ? ' · pintu ' . $this->fmt($p - (float) $params['pintu_kurang_p']) . ' x ' . $this->fmt($t - (float) $params['pintu_kurang_t']) . ' cm' : '')

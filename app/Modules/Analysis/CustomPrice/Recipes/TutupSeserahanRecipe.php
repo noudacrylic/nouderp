@@ -99,6 +99,8 @@ class TutupSeserahanRecipe implements Recipe, MultiUkuran
             'komponen'        => $komponen,
             'accessory_count' => 0.0,
             'setup_extra'     => $pakaiAlas ? (float) $params['setting_alas'] : 0.0,
+            'setup_extra_param' => $pakaiAlas ? 'setting_alas' : null,
+            'setup_extra_label' => $pakaiAlas ? 'alas' : null,
             // Dikirim tutup menumpang di atas alas.
             'outer'           => ['p' => $P, 'l' => $L, 't' => $T + ($pakaiAlas ? $Ta : 0.0)],
             'description'     => $this->fmt($P) . ' x ' . $this->fmt($L) . ' x ' . $this->fmt($T) . ' cm'

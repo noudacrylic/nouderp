@@ -450,6 +450,9 @@ class CustomPriceService
             'accessory_count' => $built['accessory_count'],
             'aksesoris_detik' => isset($built['aksesoris_detik']) ? (float) $built['aksesoris_detik'] : null,
             'setup_extra'     => (float) ($built['setup_extra'] ?? 0),
+            // Param pengaturan yang mengisi setup_extra → kolom kuning di baris Setting.
+            'setup_extra_param' => $built['setup_extra_param'] ?? (($built['setup_extra'] ?? 0) > 0 ? 'setting_alas' : null),
+            'setup_extra_label' => $built['setup_extra_label'] ?? 'alas',
             'cnc_potong_sec'  => $cncPotong,
             'cnc_siap_sec'    => $cncSiap,
             'cnc_base_sec'    => $cncBase,

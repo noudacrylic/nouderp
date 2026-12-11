@@ -326,9 +326,9 @@
                                                value="{{ number_format($r['setup_cost'], 0, ',', '.') }}"
                                                onchange="{{ $kirim }}"
                                                class="rupiah-input border border-amber-300 bg-white rounded-lg px-2 py-1 text-sm w-28 text-right font-semibold">
-                                        @if(($r['setup_extra'] ?? 0) > 0)
-                                            <span class="text-sm">+ alas</span>
-                                            <input type="text" name="param[setting_alas]" form="form-simpan-bawaan"
+                                        @if(!empty($r['setup_extra_param']))
+                                            <span class="text-sm">+ {{ $r['setup_extra_label'] }}</span>
+                                            <input type="text" name="param[{{ $r['setup_extra_param'] }}]" form="form-simpan-bawaan"
                                                    value="{{ number_format($r['setup_extra'], 0, ',', '.') }}"
                                                    onchange="{{ $kirim }}"
                                                    class="rupiah-input border border-amber-300 bg-white rounded-lg px-2 py-1 text-sm w-24 text-right font-semibold">
