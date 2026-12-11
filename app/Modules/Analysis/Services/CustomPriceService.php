@@ -453,8 +453,6 @@ class CustomPriceService
             // Param pengaturan yang mengisi setup_extra → kolom kuning di baris Setting.
             'setup_extra_param' => $built['setup_extra_param'] ?? (($built['setup_extra'] ?? 0) > 0 ? 'setting_alas' : null),
             'setup_extra_label' => $built['setup_extra_label'] ?? 'alas',
-            'markup_extra'      => (float) ($built['markup_extra'] ?? 0),
-            'markup_extra_fields' => array_map(fn ($f) => $f + ['nilai' => (float) ($params[$f['param']] ?? 0)], $built['markup_extra_fields'] ?? []),
             'setup_extra_nilai' => isset($built['setup_extra_param']) ? (float) ($params[$built['setup_extra_param']] ?? 0) : (float) ($built['setup_extra'] ?? 0),
             'cnc_potong_sec'  => $cncPotong,
             'cnc_siap_sec'    => $cncSiap,
@@ -547,7 +545,7 @@ class CustomPriceService
             + $basis['packing'] + $packingKhusus;
 
         $channels = $this->channelFees($params);
-        $markup   = 1 + ($category->markup_percent + $geo['markup_extra']) / 100;   // + tambahan per varian resep
+        $markup   = 1 + $category->markup_percent / 100;
 
         $tier = function (int $q) use ($perUnitFixed, $category, $minOrder, $channels, $markup, $packing, $kayuFor, $setupQty, $geo) {
             $setup = ($category->setup_cost + $geo['setup_extra']) / ($setupQty ?? $q);
@@ -614,7 +612,6 @@ class CustomPriceService
             'ready'          => $this->readyComparison($geo['ready_skus'], $perUnitFixed - $packingKhusus),
             'setup_cost'     => $category->setup_cost,
             'markup_percent' => $category->markup_percent,
-            'markup_total'   => $category->markup_percent + $geo['markup_extra'],
             'capacity'       => $capacity,
             'min_order'      => $minOrder,
             'current'        => $current,
