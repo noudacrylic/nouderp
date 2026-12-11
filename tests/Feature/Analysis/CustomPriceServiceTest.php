@@ -1011,6 +1011,11 @@ class CustomPriceServiceTest extends TestCase
         $this->actingAs($user)->get(route('analisa.harga-custom.index', ['kategori' => 'box_charger', 'colokan' => 'tidak'] + $tiga))
             ->assertOk()->assertSee('name="param[markup_tanpa_colokan]"', false)->assertSee('name="param[markup_tanpa_pintu]"', false);
 
+        // Volumetrik BC: luar + 10 cm tiap sisi (bubble tebal).
+        $vg = $svc->geometry($bc->fresh(), $tiga);
+        $o = $vg['outer'];
+        $this->assertEqualsWithDelta(($o['p'] + 10) * ($o['l'] + 10) * ($o['t'] + 10) / 5000, $vg['volumetric_kg'], 0.0001);
+
         // Kaki standar 1,5: tanpa panel kaki, atas-bawah tetap 2.
         $this->assertArrayNotHasKey('Kaki depan', $luasDari($svc->geometry($bc->fresh(), $tiga)));
 

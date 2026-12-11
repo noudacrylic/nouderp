@@ -81,6 +81,8 @@ class BoxChargerRecipe implements Recipe
             'setting_kaki'      => ['label' => 'Tambahan biaya setting varian pakai kaki', 'default' => 0, 'unit' => 'Rp'],
             // Pemilik 11 Des 2026: varian tanpa colokan / tanpa pintu laku dijual lebih mahal dari hitungan.
             'markup_tanpa_colokan' => ['label' => 'Tambahan markup varian tanpa colokan', 'default' => 0, 'unit' => '%'],
+            // Bubble BC tebal (pemilik 11 Des 2026): ukuran volumetrik = luar + 10 cm tiap sisi.
+            'tambah_volume'        => ['label' => 'Berat volumetrik: tambahan tiap sisi (bubble)', 'default' => 10, 'unit' => 'cm'],
             'markup_tanpa_pintu'   => ['label' => 'Tambahan markup varian tanpa pintu',   'default' => 0, 'unit' => '%'],
             'detik_stop_kontak' => ['label' => 'Rakit: pasang stop kontak per kotak',       'default' => 345, 'unit' => 'detik'],
             'detik_kabel'       => ['label' => 'Rakit: kabel & steker per kotak',          'default' => 225, 'unit' => 'detik'],
@@ -241,6 +243,7 @@ class BoxChargerRecipe implements Recipe
             'aksesoris_detik' => $kotak * (($colokan ? (float) $params['detik_stop_kontak'] + (float) $params['detik_kabel'] : 0.0)
                 + ($pintu ? (float) $params['detik_pintu'] + (float) $params['detik_kunci'] : 0.0)),
             'outer'           => ['p' => $W, 'l' => $Dl, 't' => $tinggi],
+            'volumetric_add'  => array_fill_keys(['p', 'l', 't'], (float) $params['tambah_volume']),
             // Varian pakai kaki: tambahan setting (bisa diubah langsung di baris Setting layar Hitung).
             'setup_extra'       => $pakaiKaki ? (float) $params['setting_kaki'] : 0.0,
             // Kolom kuning selalu tampil (biar bisa diisi kapan saja); biayanya hanya dipakai bila pakai kaki.

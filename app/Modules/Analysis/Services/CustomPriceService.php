@@ -464,8 +464,9 @@ class CustomPriceService
             'outer'           => $o,
             'ready_skus'      => $recipe->readySkus($input),
             'weight_kg'       => $weightG / 1000,
-            'volumetric_kg'   => ($o['p'] + self::VOLUMETRIC_ADD['p']) * ($o['l'] + self::VOLUMETRIC_ADD['l'])
-                                 * ($o['t'] + self::VOLUMETRIC_ADD['t']) / self::VOLUMETRIC_DIVISOR,
+            // Tambahan packing per sisi; resep boleh menggantinya (Box Charger: bubble tebal +10).
+            'volumetric_add'  => $va = ($built['volumetric_add'] ?? self::VOLUMETRIC_ADD),
+            'volumetric_kg'   => ($o['p'] + $va['p']) * ($o['l'] + $va['l']) * ($o['t'] + $va['t']) / self::VOLUMETRIC_DIVISOR,
             'warnings'        => array_values($warnings),
         ];
     }

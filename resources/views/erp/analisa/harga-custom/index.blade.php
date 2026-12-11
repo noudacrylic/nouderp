@@ -524,7 +524,8 @@
                         <div class="font-semibold mt-1">
                             {{ $r['qty'] }} pcs: akrilik {{ $angka($r['weight_kg'] * $r['qty'], 2) }} kg &middot; volumetrik {{ $angka($r['volumetric_kg'] * $r['qty'], 2) }} kg
                         </div>
-                        <div class="text-[11px] text-slate-400 mt-1">Volumetrik = (P+6)(L+5)(T+5) &divide; 5000, yang biasanya dipakai kurir.</div>
+                        <div class="text-[11px] text-slate-400 mt-1">@php $va = $r['volumetric_add'] ?? ['p' => 6, 'l' => 5, 't' => 5]; @endphp
+                            Volumetrik = (P+{{ $angka($va['p'], 0) }})(L+{{ $angka($va['l'], 0) }})(T+{{ $angka($va['t'], 0) }}) &divide; 5000, yang biasanya dipakai kurir.</div>
                     </div>
                 </div>
             @endif
