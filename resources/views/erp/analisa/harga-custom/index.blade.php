@@ -351,6 +351,17 @@
                                                onchange="{{ $kirim }}"
                                                class="border border-amber-300 bg-white rounded-lg px-2 py-1 text-sm w-20 text-right font-semibold">
                                         <span class="text-sm">%</span>
+                                        @foreach($r['markup_extra_fields'] ?? [] as $mf)
+                                            <span class="text-sm {{ $mf['aktif'] ? '' : 'text-slate-400' }}">+ {{ $mf['label'] }}</span>
+                                            <input type="text" inputmode="decimal" name="param[{{ $mf['param'] }}]" form="form-simpan-bawaan"
+                                                   value="{{ $angka($mf['nilai'], 2) }}"
+                                                   onchange="{{ $kirim }}"
+                                                   class="border border-amber-300 bg-white rounded-lg px-2 py-1 text-sm w-20 text-right font-semibold">
+                                            <span class="text-sm">%</span>
+                                        @endforeach
+                                        @if(($r['markup_extra'] ?? 0) > 0)
+                                            <span class="text-sm font-semibold">= {{ $angka($r['markup_total'], 2) }}%</span>
+                                        @endif
                                         <span class="text-[11px] text-slate-400">(dibulatkan ke atas berakhiran 900)</span>
                                     </div>
                                 </td>

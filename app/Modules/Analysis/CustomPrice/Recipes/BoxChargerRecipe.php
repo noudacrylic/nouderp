@@ -79,6 +79,9 @@ class BoxChargerRecipe implements Recipe
             'baut_per_kotak'    => ['label' => 'Baut: tambahan per kotak',       'default' => 4,   'unit' => 'pcs'],
             'harga_baut'        => ['label' => 'Harga baut',                     'default' => 300, 'unit' => 'Rp'],
             'setting_kaki'      => ['label' => 'Tambahan biaya setting varian pakai kaki', 'default' => 0, 'unit' => 'Rp'],
+            // Pemilik 11 Des 2026: varian tanpa colokan / tanpa pintu laku dijual lebih mahal dari hitungan.
+            'markup_tanpa_colokan' => ['label' => 'Tambahan markup varian tanpa colokan', 'default' => 0, 'unit' => '%'],
+            'markup_tanpa_pintu'   => ['label' => 'Tambahan markup varian tanpa pintu',   'default' => 0, 'unit' => '%'],
             'detik_stop_kontak' => ['label' => 'Rakit: pasang stop kontak per kotak',       'default' => 345, 'unit' => 'detik'],
             'detik_kabel'       => ['label' => 'Rakit: kabel & steker per kotak',          'default' => 225, 'unit' => 'detik'],
             'detik_pintu'       => ['label' => 'Rakit: pasang pintu + engsel per kotak',   'default' => 375, 'unit' => 'detik'],
@@ -241,6 +244,12 @@ class BoxChargerRecipe implements Recipe
             // Varian pakai kaki: tambahan setting (bisa diubah langsung di baris Setting layar Hitung).
             'setup_extra'       => $pakaiKaki ? (float) $params['setting_kaki'] : 0.0,
             // Kolom kuning selalu tampil (biar bisa diisi kapan saja); biayanya hanya dipakai bila pakai kaki.
+            // Tambahan markup (poin %, dijumlah ke markup kategori) per varian; kolom kuning selalu tampil.
+            'markup_extra'        => ($colokan ? 0.0 : (float) $params['markup_tanpa_colokan']) + ($pintu ? 0.0 : (float) $params['markup_tanpa_pintu']),
+            'markup_extra_fields' => [
+                ['param' => 'markup_tanpa_colokan', 'label' => $colokan ? 'tanpa colokan (bila dipilih)' : 'tanpa colokan', 'aktif' => !$colokan],
+                ['param' => 'markup_tanpa_pintu',   'label' => $pintu ? 'tanpa pintu (bila dipilih)' : 'tanpa pintu',     'aktif' => !$pintu],
+            ],
             'setup_extra_param' => 'setting_kaki',
             'setup_extra_label' => $pakaiKaki ? 'kaki' : 'kaki (hanya bila kaki > ' . $this->fmt((float) $params['kaki']) . ' cm)',
             'info'            => [

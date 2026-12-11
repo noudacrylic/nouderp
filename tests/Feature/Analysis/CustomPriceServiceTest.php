@@ -998,6 +998,19 @@ class CustomPriceServiceTest extends TestCase
         $this->actingAs($user)->get(route('analisa.harga-custom.index', ['kategori' => 'box_charger'] + $tiga))
             ->assertOk()->assertSee('name="param[setting_kaki]"', false)->assertSee('value="25.000"', false)->assertSee('hanya bila kaki &gt; 1,5 cm', false);
 
+        // Tambahan markup per varian (poin %, dijumlah): tanpa colokan +20, tanpa pintu +10.
+        $bc->update(['params' => array_merge($bc->fresh()->params ?? [], ['markup_tanpa_colokan' => 20, 'markup_tanpa_pintu' => 10])]);
+        $biasa = $svc->calculate($bc->fresh(), $tiga, 1);
+        $polos = $svc->calculate($bc->fresh(), ['colokan' => 'tidak', 'pintu' => 'tidak'] + $tiga, 1);
+        $this->assertEquals(0.0, $biasa['markup_extra']);
+        $this->assertEquals(30.0, $polos['markup_extra']);
+        $this->assertSame(
+            $svc->roundPrice($polos['current']['hpp'] * (1 + ($bc->markup_percent + 30) / 100)),
+            $polos['current']['price']
+        );
+        $this->actingAs($user)->get(route('analisa.harga-custom.index', ['kategori' => 'box_charger', 'colokan' => 'tidak'] + $tiga))
+            ->assertOk()->assertSee('name="param[markup_tanpa_colokan]"', false)->assertSee('name="param[markup_tanpa_pintu]"', false);
+
         // Kaki standar 1,5: tanpa panel kaki, atas-bawah tetap 2.
         $this->assertArrayNotHasKey('Kaki depan', $luasDari($svc->geometry($bc->fresh(), $tiga)));
 
