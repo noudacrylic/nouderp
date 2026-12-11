@@ -176,14 +176,20 @@ class BoxChargerRecipe implements Recipe
         $D      = $l + $s;
         $Dl     = $D + $ruang;
         $tinggi = $kaki + $H + $branding;
+        // Pakai kaki (kaki > standar 1,5; pemilik 11 Des 2026): lantai kotak naik → atas-bawah 3 lembar,
+        // kaki depan & belakang (kaki × W) sendiri; belakang hanya setinggi kotak (dibaut, bisa dibuka),
+        // kaki belakang dilem mati.
+        $pakaiKaki = $kaki > (float) $params['kaki'] + 1e-9;
 
         $panels = [
             ['bagian' => 'Samping',                   'role' => 'utama', 'p' => $tinggi,   'l' => $Dl,      'qty' => 2.0],
             ['bagian' => 'Sekat V',                   'role' => 'utama', 'p' => $H,        'l' => $D,       'qty' => (float) ($K - 1)],
             ['bagian' => 'Sekat H',                   'role' => 'utama', 'p' => $W,        'l' => $D,       'qty' => (float) ($B - 1)],
-            ['bagian' => 'Atas dan bawah',            'role' => 'utama', 'p' => $W,        'l' => $Dl,      'qty' => 2.0],
+            ['bagian' => 'Atas dan bawah',            'role' => 'utama', 'p' => $W,        'l' => $Dl,      'qty' => $pakaiKaki ? 3.0 : 2.0],
             ['bagian' => 'Tempat stop kontak',        'role' => 'utama', 'p' => $H,        'l' => $W,       'qty' => $colokan ? 1.0 : 0.0],
-            ['bagian' => 'Belakang',                  'role' => 'utama', 'p' => $H + $kaki, 'l' => $W,      'qty' => 1.0],
+            ['bagian' => 'Belakang',                  'role' => 'utama', 'p' => $pakaiKaki ? $H : $H + $kaki, 'l' => $W, 'qty' => 1.0],
+            ['bagian' => 'Kaki depan',                'role' => 'utama', 'p' => $W,        'l' => $kaki,    'qty' => $pakaiKaki ? 1.0 : 0.0],
+            ['bagian' => 'Kaki belakang',             'role' => 'utama', 'p' => $W,        'l' => $kaki,    'qty' => $pakaiKaki ? 1.0 : 0.0],
             ['bagian' => 'Tempat branding',           'role' => 'utama', 'p' => $W,        'l' => $branding, 'qty' => 1.0],
             ['bagian' => 'Penahan depan',             'role' => 'utama', 'p' => $Dl,       'l' => $penahan, 'qty' => (float) $B],
             ['bagian' => 'Penahan pintu',             'role' => 'utama', 'p' => $H,        'l' => $penahan, 'qty' => $pintu ? (float) $kotak : 0.0],

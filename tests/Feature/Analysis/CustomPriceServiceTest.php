@@ -978,7 +978,15 @@ class CustomPriceServiceTest extends TestCase
         // Kaki lebih tinggi: samping & belakang ikut memanjang.
         $kk = $svc->geometry($bc->fresh(), ['kaki' => '10'] + $tiga);
         $this->assertEqualsWithDelta(1.5 + 40.2 + 15 + 8.5, $kk['outer']['t'], 0.01);
-        $this->assertEqualsWithDelta((40.2 + 10) * 91.2, $luasDari($kk)['Belakang'], 0.01);
+        // Pakai kaki (> 1,5): belakang setinggi kotak saja, kaki depan + belakang sendiri, atas-bawah 3.
+        $lk = $luasDari($kk);
+        $this->assertEqualsWithDelta(40.2 * 91.2, $lk['Belakang'], 0.01);
+        $this->assertEqualsWithDelta(91.2 * 10, $lk['Kaki depan'], 0.01);
+        $this->assertEqualsWithDelta(91.2 * 10, $lk['Kaki belakang'], 0.01);
+        $this->assertEqualsWithDelta(91.2 * 26.3 * 3, $lk['Atas dan bawah'], 0.01);
+        $this->assertEqualsWithDelta(65.2 * 26.3 * 2, $lk['Samping'], 0.01);
+        // Kaki standar 1,5: tanpa panel kaki, atas-bawah tetap 2.
+        $this->assertArrayNotHasKey('Kaki depan', $luasDari($svc->geometry($bc->fresh(), $tiga)));
 
         // Luar terlalu kecil → ditolak dengan pesan, bukan panel minus.
         $kecil = $svc->geometry($bc->fresh(), ['ukuran' => 'luar', 'p' => '40,9', 'l' => '20,3', 't' => '20'] + $in);
