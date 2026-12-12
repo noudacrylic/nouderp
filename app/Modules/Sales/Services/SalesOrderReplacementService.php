@@ -70,6 +70,11 @@ class SalesOrderReplacementService
                 $new->quotation_id = $old->quotation_id;
                 \App\Models\SalesQuotation::where('id', $old->quotation_id)->update(['sales_order_id' => $new->id]);
             }
+            // Hitungan custom yang produknya masih ada di SO baru ikut pindah.
+            \App\Modules\Sales\Models\SalesOrderCustomCalc::where('sales_order_id', $old->id)
+                ->whereIn('product_id', $new->items()->pluck('product_id'))
+                ->update(['sales_order_id' => $new->id]);
+
             $new->notes = trim(($new->notes ?? '') . "\n[Pengganti {$old->order_number}]");
             $new->save();
 

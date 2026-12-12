@@ -4,6 +4,7 @@ namespace Tests\Feature\Production;
 
 use App\Core\Inventory\Product;
 use App\Core\Inventory\Warehouse;
+use App\Models\Customer;
 use App\Models\User;
 use App\Modules\Analysis\Models\CustomPriceCategory;
 use App\Modules\Production\Models\Department;
@@ -13,7 +14,11 @@ use App\Modules\Production\Models\ProductionOrderOutput;
 use App\Modules\Production\Models\ProductionOrderStep;
 use App\Modules\Production\Models\ProductionStepTimeLog;
 use App\Modules\Production\Services\PenilaianKinerjaService;
+use App\Modules\Production\Services\ProductionOrderService;
 use App\Modules\Production\Services\WaktuCustomService;
+use App\Modules\Sales\Models\SalesOrder;
+use App\Modules\Sales\Models\SalesOrderCustomCalc;
+use App\Modules\Sales\Models\SalesOrderItem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -170,7 +175,7 @@ class WaktuCustomTest extends TestCase
         $op = $this->op([[$this->cs2, 10]]);
         $this->simpan($op, $this->namaMeja(4))->assertOk();
         $this->actingAs($this->owner)->get(route('production.orders.show', $op->id))->assertOk()
-            ->assertSee('Ukuran Produk Custom')->assertSee('baru terisi 4 dari 10 pcs');
+            ->assertSee('Ukuran Produk Custom')->assertSee('ukuran terisi 4 pcs, di OP 10 pcs');
 
         foreach (['', 'lainnya', ...CustomPriceCategory::pluck('code')->all()] as $kode) {
             $this->get(route('production.orders.ukuran-custom.form', $op->id) . '?kategori=' . $kode, ['X-Requested-With' => 'XMLHttpRequest'])
@@ -180,5 +185,106 @@ class WaktuCustomTest extends TestCase
         $baris = $op->customSizes()->first();
         $this->delete(route('production.orders.ukuran-custom.destroy', [$op->id, $baris->id]))->assertRedirect();
         $this->assertSame(0, $op->customSizes()->count());
+    }
+
+    // ── Hitungan disimpan di pesanan ─────────────────────────────────────────────
+
+    /** @param array<int, array{0: Product, 1: float}> $isi */
+    private function so(array $isi): SalesOrder
+    {
+        static $n = 0;
+        $n++;
+        $pelanggan = Customer::firstOrCreate(['name' => 'Alan'], ['code' => 'C-ALAN']);
+        $so = SalesOrder::create(['order_number' => "SO-WC-$n", 'customer_id' => $pelanggan->id, 'warehouse_id' => $this->gudang,
+            'order_date' => now()->toDateString(), 'status' => 'confirmed', 'subtotal' => 1, 'grand_total' => 1, 'paid_amount' => 0]);
+        foreach ($isi as [$p, $qty]) {
+            SalesOrderItem::create(['sales_order_id' => $so->id, 'product_id' => $p->id, 'description' => 'Pesanan ' . $p->sku, 'qty' => $qty,
+                'conversion_to_base' => 1, 'unit_price' => 1, 'net_unit_price' => 1, 'line_subtotal' => $qty, 'line_discount' => 0, 'line_total' => $qty]);
+        }
+
+        return $so;
+    }
+
+    private function tempel(SalesOrder $so, Product $p, array $isi, bool $ganti = true)
+    {
+        return $this->actingAs($this->owner)->postJson(route('analisa.harga-custom.pesanan.simpan'), [
+            'q' => http_build_query($isi + ['bahan' => ['utama' => $this->bahan]]),
+            'sales_order_id' => $so->id, 'product_id' => $p->id, 'ganti' => $ganti,
+        ]);
+    }
+
+    private function hitunganNm(string $p, int $qty): array
+    {
+        return ['kategori' => 'nama_meja', 'p' => $p, 't' => '7', 'sisi' => '1', 'qty' => $qty];
+    }
+
+    public function test_hitungan_pesanan_menggantikan_yang_lama_dan_mengisi_op(): void
+    {
+        $so = $this->so([[$this->cs2, 10]]);
+        $this->tempel($so, $this->cs2, $this->hitunganNm('15', 10))->assertOk();
+        $this->tempel($so, $this->cs2, $this->hitunganNm('20', 10))->assertOk()->assertJsonPath('pesan', "Tersimpan di {$so->order_number} (CS2).");
+        $this->assertSame(1, SalesOrderCustomCalc::count(), 'Disimpan lagi = mengganti.');
+
+        $op = app(ProductionOrderService::class)->create(['type' => 'custom', 'sales_order_id' => $so->id, 'warehouse_id' => $this->gudang,
+            'production_date' => now()->toDateString(), 'steps' => [['name' => 'Rakit', 'department_id' => 2]],
+            'outputs' => [['product_id' => $this->cs2->id, 'qty_planned' => 4, 'output_type' => 'main', 'percentage' => 100]]]);
+        // Pesanan dipecah: ukuran tunggal mengikuti jumlah OP (4 pcs × 81 dtk).
+        $this->assertSame([4.0], $op->customSizes()->get()->pluck('qty')->all());
+        $this->assertEqualsWithDelta(5.4, $this->kartu($op)['menit'], 0.05);
+    }
+
+    public function test_hitungan_diganti_setelah_op_jalan_hanya_ditandai_sampai_diambil(): void
+    {
+        $so = $this->so([[$this->cs2, 10]]);
+        $op = $this->op([[$this->cs2, 10]]);
+        $op->update(['sales_order_id' => $so->id]);
+        $this->tempel($so, $this->cs2, $this->hitunganNm('20', 10))->assertOk(); // OP sudah ada & kosong → terisi
+        $this->assertEqualsWithDelta(13.5, $this->kartu($op)['menit'], 0.05);
+
+        $this->tempel($so, $this->cs2, $this->hitunganNm('40', 10))->assertOk();
+        $this->assertEqualsWithDelta(13.5, $this->kartu($op)['menit'], 0.05, 'Target OP yang jalan tidak bergeser.');
+        $this->get(route('production.orders.show', $op->id))->assertOk()->assertSee('Ambil dari pesanan');
+
+        $this->post(route('production.orders.ukuran-custom.ambil', $op->id))->assertRedirect();
+        $this->assertEqualsWithDelta(22.5, $this->kartu($op)['menit'], 0.05); // 2 × (13,5 + 54) × 10
+        $this->get(route('production.orders.show', $op->id))->assertDontSee('Ambil dari pesanan');
+    }
+
+    public function test_hitungan_banyak_ukuran_tampil_di_pesanan_dan_hpp_hanya_owner(): void
+    {
+        $so = $this->so([[$this->cs3, 5]]);
+        $this->tempel($so, $this->cs3, ['kategori' => 'tutup_seserahan', 'alas' => '0', 'baris' => [
+            ['p' => '37', 'l' => '32', 't' => '30', 'qty' => '2'], ['p' => '35', 'l' => '30', 't' => '25', 'qty' => '2'],
+        ]])->assertOk()->assertSee('jumlah hitungan 4 pcs, di pesanan 5 pcs');
+
+        $h = SalesOrderCustomCalc::first();
+        $this->assertSame([2, 2], array_column($h->ukuran, 'qty'));
+        $this->get(route('sales.orders.show', $so->id))->assertOk()->assertSee('Hitungan Custom')->assertSee('HPP Rp');
+        $this->get(route('analisa.harga-custom.index', $h->isi))->assertOk()->assertSee('Simpan ke pesanan');
+
+        $html = function (User $u) use ($so) {
+            $this->actingAs($u);
+
+            return view('erp.sales.orders.partials.custom-calcs', ['so' => $so->fresh('items.product')])->render();
+        };
+        $this->assertStringContainsString('HPP Rp', $html($this->owner));
+        $this->assertStringNotContainsString('HPP Rp', $html(User::factory()->create(['role' => 'admin', 'is_active' => true])));
+
+        $this->actingAs($this->owner)->delete(route('sales.orders.custom-calc.destroy', [$so->id, $h->id]))->assertRedirect();
+        $this->assertSame(0, SalesOrderCustomCalc::count());
+    }
+
+    public function test_daftar_pesanan_dan_penolakan(): void
+    {
+        $so = $this->so([[$this->cs2, 3], [$this->cs3, 1]]);
+        $this->actingAs($this->owner)->getJson(route('crm.inbox.harga-custom.pesanan', ['q' => 'alan']))->assertOk()
+            ->assertJsonCount(2, 'hasil')->assertJsonPath('hasil.0.nomor', $so->order_number)->assertJsonPath('hasil.0.lama', null);
+
+        $lain = $this->so([[$this->cs2, 3]]);
+        $this->tempel($lain, $this->cs3, $this->hitunganNm('20', 3))->assertStatus(422);   // produknya tak ada di pesanan
+        $this->tempel($lain, $this->cs2, $this->hitunganNm('0', 3))->assertStatus(422);    // belum terhitung
+        $lain->update(['status' => 'void']);
+        $this->tempel($lain, $this->cs2, $this->hitunganNm('20', 3))->assertStatus(422);
+        $this->assertSame(0, SalesOrderCustomCalc::count());
     }
 }

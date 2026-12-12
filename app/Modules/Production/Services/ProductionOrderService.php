@@ -138,7 +138,10 @@ class ProductionOrderService
                 app(RepairGroupService::class)->attachToOrder($repairGroup, $order);
             }
 
-            return $order;
+            // Ukuran produk custom (CS) ikut dari hitungan yang disimpan di pesanan.
+            app(WaktuCustomService::class)->isiDariPesanan($order);
+
+            return $order->unsetRelation('outputs');
         });
     }
 
@@ -185,6 +188,8 @@ class ProductionOrderService
                 $order->materials()->delete();
                 $order->outputs()->delete();
                 $this->syncMaterialsAndOutputs($order, $data);
+                app(WaktuCustomService::class)->isiDariPesanan($order);
+                $order->unsetRelation('outputs');
             }
 
             $order->steps()->delete();
@@ -2727,6 +2732,8 @@ class ProductionOrderService
                 'created_at'          => now(),
                 'updated_at'          => now(),
             ]);
+
+            app(WaktuCustomService::class)->isiDariPesanan($order);
         });
     }
 

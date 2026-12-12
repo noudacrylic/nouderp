@@ -80,6 +80,10 @@
 
             <textarea readonly rows="4" x-ref="teksCustom" :value="hasil.teks"
                       class="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs bg-gray-50"></textarea>
+            @include('erp.analisa.harga-custom._simpan-pesanan', [
+                'sumberQ' => 'hasilQ', 'percakapanId' => ($terpilih ?? null)?->id,
+                'urlCari' => route('crm.inbox.harga-custom.pesanan'), 'urlSimpan' => route('crm.inbox.harga-custom.pesanan.simpan'),
+            ])
             <div class="flex flex-wrap gap-1.5">
                 <button type="button" @click="sisipkan()"
                         class="bg-emerald-600 hover:bg-emerald-700 text-white rounded px-2.5 py-1 text-xs font-semibold">Sisipkan ke balasan</button>
@@ -95,10 +99,11 @@
 
 {{-- Isian dimuat lewat fetch (skrip di dalamnya tidak jalan), jadi pemilih bahan dipasang di sini. --}}
 @include('erp.analisa.harga-custom._pilih-bahan-js')
+@include('erp.analisa.harga-custom._simpan-pesanan-js')
 <script>
     function hargaCustomCrm(draf = null, urlDraf = null) {
         return {
-            html: '', kategori: '', memuat: false, sibuk: false, hasil: null, galat: [], tersalin: false,
+            html: '', kategori: '', memuat: false, sibuk: false, hasil: null, hasilQ: '', galat: [], tersalin: false,
             // Draft isian: query string form terakhir ("kategori=...&p=...&bahan[utama]=...").
             draf, urlDraf,
             kunciLokal: 'crm-harga-custom-draft',
@@ -192,6 +197,7 @@
                     const r = await fetch(@js(route('crm.inbox.harga-custom.hitung')) + '?' + q, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
                     const j = await r.json();
                     if (j.ok) {
+                        this.hasilQ = q;        // isian yang menghasilkan angka ini, untuk "Simpan ke pesanan"
                         this.hasil = j;
                         this.simpan();
                     } else if (diam) {

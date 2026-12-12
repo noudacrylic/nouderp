@@ -507,9 +507,10 @@ class ProductionOrderController extends Controller
         // Produk custom bebas (CS): ukuran & target waktu rakitnya. Null = OP tanpa produk CS.
         $waktuCustom  = app(\App\Modules\Production\Services\WaktuCustomService::class);
         $ukuranCustom = !$order->isRepairLike() && $waktuCustom->outputCustom($order)->isNotEmpty() ? $waktuCustom->hitung($order) : null;
+        $ukuranBeda   = $ukuranCustom ? $waktuCustom->bedaDenganPesanan($order) : [];
 
         return view('erp.production.orders.show', compact(
-            'ukuranCustom', 'order', 'departments', 'materialStock', 'repairSource', 'batches', 'lastActiveBatch',
+            'ukuranCustom', 'ukuranBeda', 'order', 'departments', 'materialStock', 'repairSource', 'batches', 'lastActiveBatch',
             'wip', 'wipBreakdown', 'soChanges', 'bolehGantiSo', 'opYatim'
         ));
     }

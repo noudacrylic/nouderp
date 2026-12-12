@@ -129,6 +129,15 @@ class UkuranCustomController extends Controller
         return $this->selesai($order);
     }
 
+    /** Pakai ukuran dari hitungan pesanan yang berlaku sekarang. */
+    public function ambil(int $id)
+    {
+        $order = ProductionOrder::findOrFail($id);
+        DB::transaction(fn () => $this->custom->ambilUlang($order));
+
+        return redirect()->to(route('production.orders.show', $id) . '#ukuran-custom')->with('success', 'Ukuran diambil dari hitungan pesanan.');
+    }
+
     public function destroy(int $id, int $barisId)
     {
         ProductionOrderCustomSize::where('production_order_id', $id)->findOrFail($barisId)->delete();

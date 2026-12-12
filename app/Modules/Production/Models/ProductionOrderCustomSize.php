@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 /** Satu ukuran produk custom bebas (CS) di sebuah OP: isian resep Harga Custom + jumlahnya. */
 class ProductionOrderCustomSize extends Model
 {
-    protected $fillable = ['production_order_id', 'product_id', 'category_id', 'label', 'qty', 'input', 'created_by'];
+    protected $fillable = ['production_order_id', 'product_id', 'category_id', 'label', 'qty', 'input', 'calc_id', 'created_by'];
 
     protected $casts = [
         'qty'   => 'float',

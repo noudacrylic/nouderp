@@ -125,6 +125,14 @@ class SalesOrderController extends Controller
         return view('erp.sales.orders.index', compact('orders'));
     }
 
+    /** Hapus hitungan custom dari pesanan. Salinan ukuran di OP tidak ikut terhapus. */
+    public function destroyCustomCalc(int $id, int $calc)
+    {
+        \App\Modules\Sales\Models\SalesOrderCustomCalc::where('sales_order_id', $id)->findOrFail($calc)->delete();
+
+        return back()->with('success', 'Hitungan custom dihapus dari pesanan.');
+    }
+
     public function show($id)
     {
         $so = SalesOrder::with('items.product', 'customer')->findOrFail($id);

@@ -12,9 +12,17 @@
         <button type="button" @click="buka()" class="border border-blue-200 text-blue-700 hover:bg-blue-50 px-3 py-1.5 rounded-lg text-xs font-semibold">+ Isi ukuran</button>
     </div>
 
+    @if($ukuranBeda)
+        <form method="POST" action="{{ route('production.orders.ukuran-custom.ambil', $order->id) }}" onsubmit="return confirm('Ganti ukuran {{ implode(', ', $ukuranBeda) }} di OP ini dengan hitungan di pesanan?')"
+              class="mb-2 px-3 py-2 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-800 flex items-center justify-between gap-2">
+            @csrf
+            <span><b>{{ implode(', ', $ukuranBeda) }}</b>: hitungan di pesanan berbeda dari ukuran di OP ini.</span>
+            <button class="border border-blue-300 bg-white hover:bg-blue-50 rounded-lg px-2 py-1 font-semibold whitespace-nowrap">Ambil dari pesanan</button>
+        </form>
+    @endif
     @foreach($ukuranCustom['kurang'] as $k)
         <div class="mb-2 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
-            <b>{{ $k['sku'] }}</b>: {{ $k['isi'] > 0 ? 'ukuran baru terisi ' . $angka($k['isi']) . ' dari ' . $angka($k['butuh']) . ' pcs' : 'ukuran belum diisi (' . $angka($k['butuh']) . ' pcs)' }}.
+            <b>{{ $k['sku'] }}</b>: {{ $k['isi'] > 0 ? 'ukuran terisi ' . $angka($k['isi']) . ' pcs, di OP ' . $angka($k['butuh']) . ' pcs' : 'ukuran belum diisi (' . $angka($k['butuh']) . ' pcs)' }}.
         </div>
     @endforeach
 

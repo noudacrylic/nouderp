@@ -155,6 +155,8 @@ Route::prefix('erp')->group(function () {
         // WAJIB sebelum '/{conversation}' (sama seperti 'template' & 'label').
         Route::get('/harga-custom/form',  [\App\Modules\Analysis\Controllers\CustomPriceController::class, 'panelCrm'])->name('inbox.harga-custom.form');
         Route::get('/harga-custom/hitung', [\App\Modules\Analysis\Controllers\CustomPriceController::class, 'hitungCrm'])->name('inbox.harga-custom.hitung');
+        Route::get('/harga-custom/pesanan', [\App\Modules\Analysis\Controllers\CustomPriceController::class, 'pesanan'])->name('inbox.harga-custom.pesanan');
+        Route::post('/harga-custom/pesanan', [\App\Modules\Analysis\Controllers\CustomPriceController::class, 'simpanPesanan'])->name('inbox.harga-custom.pesanan.simpan');
 
         Route::get('/notifikasi', [\App\Modules\CRM\Controllers\CrmNotifikasiController::class, 'index'])->name('notifikasi.index');
         Route::post('/notifikasi/kirim', [\App\Modules\CRM\Controllers\CrmNotifikasiController::class, 'kirimSekarang'])->name('notifikasi.kirim');
@@ -1011,6 +1013,7 @@ Route::prefix('erp/sales')->name('sales.')->group(function () {
     Route::get('/orders/{id}/lacak', [SalesOrderController::class, 'publicTracking'])->name('orders.public-tracking');
     Route::post('/orders/{id}/pickup-date', [SalesOrderController::class, 'updatePickupDate'])->name('orders.pickup-date');
     Route::post('/orders/{id}/update-shipping', [SalesOrderController::class, 'updateShipping'])->name('orders.update-shipping');
+    Route::delete('/orders/{id}/hitungan-custom/{calc}', [SalesOrderController::class, 'destroyCustomCalc'])->whereNumber(['id', 'calc'])->name('orders.custom-calc.destroy');
     Route::post('/orders/{id}/void', [SalesOrderController::class, 'void'])->name('orders.void');
     Route::get('/orders/{id}/ganti', [SalesOrderController::class, 'replaceForm'])->name('orders.replace');
     Route::get('/orders/{id}/print', [SalesOrderController::class, 'print'])->name('orders.print');
@@ -1556,6 +1559,7 @@ Route::prefix('erp/production')->name('production.')->group(function () {
     // Ukuran produk custom (CS) di OP — dasar target waktu Assembling.
     Route::get   ('orders/{id}/ukuran-custom/form',    [\App\Modules\Production\Controllers\UkuranCustomController::class, 'form'])->whereNumber('id')->name('orders.ukuran-custom.form');
     Route::post  ('orders/{id}/ukuran-custom',         [\App\Modules\Production\Controllers\UkuranCustomController::class, 'store'])->whereNumber('id')->name('orders.ukuran-custom.store');
+    Route::post  ('orders/{id}/ukuran-custom/ambil',   [\App\Modules\Production\Controllers\UkuranCustomController::class, 'ambil'])->whereNumber('id')->name('orders.ukuran-custom.ambil');
     Route::delete('orders/{id}/ukuran-custom/{baris}', [\App\Modules\Production\Controllers\UkuranCustomController::class, 'destroy'])->whereNumber(['id', 'baris'])->name('orders.ukuran-custom.destroy');
 
     // Waktu Standar — menit/pcs per SKU, dasar penilaian kinerja (owner saja, role_gate di menu).
@@ -1848,6 +1852,8 @@ Route::prefix('erp/analisa')->name('analisa.')->group(function () {
     // Harga Custom — harga produk yang belum pernah dibuat, dihitung dari ukurannya.
     // Hitung lewat GET supaya hasilnya bisa dibuka ulang dan dibagikan apa adanya.
     Route::get ('harga-custom',                                 [\App\Modules\Analysis\Controllers\CustomPriceController::class, 'index'])->name('harga-custom.index');
+    Route::get ('harga-custom/pesanan',                         [\App\Modules\Analysis\Controllers\CustomPriceController::class, 'pesanan'])->name('harga-custom.pesanan');
+    Route::post('harga-custom/pesanan',                         [\App\Modules\Analysis\Controllers\CustomPriceController::class, 'simpanPesanan'])->name('harga-custom.pesanan.simpan');
     Route::get ('harga-custom/faktor-waktu',                    [\App\Modules\Analysis\Controllers\CustomPriceController::class, 'factors'])->name('harga-custom.faktor');
     Route::post('harga-custom/faktor-waktu',                    [\App\Modules\Analysis\Controllers\CustomPriceController::class, 'saveFactors'])->name('harga-custom.faktor.save');
     Route::post('harga-custom/faktor-waktu/sampel',             [\App\Modules\Analysis\Controllers\CustomPriceController::class, 'storeSample'])->name('harga-custom.sampel.store');

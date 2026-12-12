@@ -92,6 +92,11 @@
                     </div>
                 @endif
 
+                @include('erp.analisa.harga-custom._simpan-pesanan-js')
+                @include('erp.analisa.harga-custom._simpan-pesanan', [
+                    'sumberQ' => \Illuminate\Support\Js::from(request()->getQueryString())->toHtml(),
+                    'urlCari' => route('analisa.harga-custom.pesanan'), 'urlSimpan' => route('analisa.harga-custom.pesanan.simpan'),
+                ])
                 @if($multi && $multi['ok'])
                     {{-- Pesanan banyak ukuran: ringkasan per baris + total --}}
                     <div class="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden">

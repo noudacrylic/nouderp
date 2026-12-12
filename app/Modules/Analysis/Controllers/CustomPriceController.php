@@ -9,8 +9,15 @@ use App\Modules\Analysis\Models\CustomPriceMaterial;
 use App\Modules\Analysis\Models\CustomPriceSample;
 use App\Modules\Analysis\Services\CustomPriceService;
 use App\Modules\Analysis\Services\ProductionTimeAnalysisService;
+use App\Modules\CRM\Models\CrmConversation;
+use App\Modules\CRM\Services\ChatPesananService;
+use App\Modules\CRM\Services\LabelPesananService;
 use App\Modules\Production\Models\Department;
 use App\Modules\Production\Models\ProductionOrder;
+use App\Modules\Production\Services\WaktuCustomService;
+use App\Modules\Production\Services\WaktuStandarService;
+use App\Modules\Sales\Models\SalesOrder;
+use App\Modules\Sales\Models\SalesOrderCustomCalc;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -29,16 +36,7 @@ class CustomPriceController extends Controller
     public function index(Request $request)
     {
         $category = $this->category($request);
-
-        // Setting & markup boleh diganti untuk SATU hitungan ini saja (tidak disimpan) —
-        // angka bawaannya tetap dari Pengaturan kategori.
-        $default = ['setup' => $category->setup_cost, 'markup' => $category->markup_percent];
-        if (trim((string) $request->input('setup')) !== '') {
-            $category->setup_cost = max(0.0, (float) clean_number($request->input('setup')));
-        }
-        if (trim((string) $request->input('markup')) !== '') {
-            $category->markup_percent = max(0.0, (float) clean_number($request->input('markup')));
-        }
+        $default  = $this->pakaiSettingMarkup($request, $category);
 
         // Form dikirim lewat GET supaya hasilnya bisa dibuka ulang / dibagikan apa adanya.
         [$raw, $result, $multi] = $this->hitung($request, $category);
@@ -55,6 +53,25 @@ class CustomPriceController extends Controller
             'multi'   => $multi,
             'default' => $default,
         ]);
+    }
+
+    /**
+     * Setting & markup boleh diganti untuk SATU hitungan ini saja (tidak disimpan) — angka
+     * bawaannya tetap dari Pengaturan kategori.
+     *
+     * @return array{setup:float, markup:float} angka bawaan kategori
+     */
+    private function pakaiSettingMarkup(Request $request, CustomPriceCategory $category): array
+    {
+        $default = ['setup' => $category->setup_cost, 'markup' => $category->markup_percent];
+        if (trim((string) $request->input('setup')) !== '') {
+            $category->setup_cost = max(0.0, (float) clean_number($request->input('setup')));
+        }
+        if (trim((string) $request->input('markup')) !== '') {
+            $category->markup_percent = max(0.0, (float) clean_number($request->input('markup')));
+        }
+
+        return $default;
     }
 
     /**
@@ -202,6 +219,134 @@ class CustomPriceController extends Controller
             'dim'           => [round($o['p'] + $va['p'], 1), round($o['l'] + $va['l'], 1), round($o['t'] + $va['t'], 1)],
             'nama'          => $result['description'],
         ];
+    }
+
+    // ── Simpan ke pesanan ────────────────────────────────────────────────────────
+
+    /**
+     * Pesanan berisi produk custom bebas (CS) untuk tombol "Simpan ke pesanan"; satu baris per
+     * produk. Dari chat dan belum mengetik apa-apa → pesanan milik chat itu saja.
+     */
+    public function pesanan(Request $request)
+    {
+        $cari = trim((string) $request->input('q', ''));
+        $chat = $cari === '' && $request->filled('percakapan') ? CrmConversation::find((int) $request->input('percakapan')) : null;
+
+        $orders = SalesOrder::query()
+            ->with(['customer:id,name', 'items.product:id,sku'])
+            ->whereNotIn('status', ['void', 'cancelled'])
+            ->whereHas('items.product', fn ($p) => $p->where('sku', 'like', 'CS%'))
+            ->when($chat, function ($q) use ($chat) {
+                $ids = array_merge(
+                    app(LabelPesananService::class)->idTertaut($chat),
+                    app(ChatPesananService::class)->idPesananPembeliShopee($chat),
+                );
+                $q->where(fn ($w) => $w->whereIn('id', $ids ?: [0])
+                    ->when($chat->customer_id, fn ($x) => $x->orWhere('customer_id', $chat->customer_id)));
+            })
+            ->when($cari !== '', fn ($q) => $q->where(fn ($w) => $w
+                ->where('order_number', 'like', "%{$cari}%")
+                ->orWhere('customer_po_number', 'like', "%{$cari}%")
+                ->orWhereHas('customer', fn ($c) => $c->where('name', 'like', "%{$cari}%"))))
+            ->latest('id')->limit(15)->get();
+
+        $lama = SalesOrderCustomCalc::whereIn('sales_order_id', $orders->pluck('id'))->get()
+            ->groupBy(fn ($h) => $h->sales_order_id . '-' . $h->product_id);
+
+        $hasil = $orders->flatMap(fn (SalesOrder $so) => $this->barisCustom($so)->map(fn ($g, $pid) => [
+            'kunci'      => $so->id . '-' . $pid,
+            'so_id'      => $so->id,
+            'product_id' => (int) $pid,
+            'nomor'      => $so->order_number,
+            'pelanggan'  => $so->customer?->name,
+            'sku'        => $g->first()->product->sku,
+            'qty'        => WaktuCustomService::angka((float) $g->sum('qty')),
+            'nama'       => mb_substr($g->map(fn ($i) => trim(strip_tags((string) $i->description)))->filter()->implode(' / '), 0, 150),
+            'lama'       => isset($lama[$so->id . '-' . $pid]) ? $lama[$so->id . '-' . $pid]->pluck('deskripsi')->implode('; ') : null,
+        ])->values())->values();
+
+        return response()->json(['hasil' => $hasil]);
+    }
+
+    /** Tempelkan hitungan (query string form yang sedang tampil) ke satu produk CS di pesanan. */
+    public function simpanPesanan(Request $request, WaktuCustomService $custom)
+    {
+        $data = $request->validate([
+            'q'              => 'required|string|max:10000',
+            'sales_order_id' => 'required|integer',
+            'product_id'     => 'required|integer',
+            'ganti'          => 'required|boolean',
+        ]);
+        $tolak = fn (string ...$e) => response()->json(['ok' => false, 'errors' => $e], 422);
+
+        $so = SalesOrder::with('items.product')->whereNotIn('status', ['void', 'cancelled'])->find($data['sales_order_id']);
+        $produk = $so ? $this->barisCustom($so)->get((int) $data['product_id']) : null;
+        if (!$produk) {
+            return $tolak('Produk custom itu tidak ada di pesanan ini. Muat ulang daftarnya.');
+        }
+
+        // Dihitung ulang di server dari isiannya — angka dari browser tidak dipercaya.
+        parse_str(ltrim($data['q'], '?'), $isi);
+        unset($isi['_token'], $isi['rincian']);
+        $hitungan = Request::create('/', 'GET', $isi);
+        $category = $this->service->categories()->firstWhere('code', $isi['kategori'] ?? '') ?? $this->category($hitungan);
+        $this->pakaiSettingMarkup($hitungan, $category);
+        [$raw, $result, $multi] = $this->hitung($hitungan, $category);
+        if (!$result || !($result['ok'] ?? false)) {
+            return $tolak(...($result['errors'] ?? ['Hitung harganya dulu.']));
+        }
+
+        $input = collect($raw)->except(['nama']);
+        if ($multi) {
+            $input  = $input->except('baris')->all();
+            $ukuran = collect($multi['rows'])->map(fn ($r) => [
+                'qty'   => $r['input']['qty'],
+                'input' => ['p' => $r['input']['p'], 'l' => $r['input']['l'], 't' => $r['input']['t']] + $input,
+            ])->all();
+            $deskripsi = collect($multi['rows'])->map(fn ($r) => $r['input']['qty'] . ' × ' . $r['result']['description'])->implode('; ');
+            $harga = ['price' => null, 'total' => $multi['total'], 'hpp_total' => $multi['hpp_total'],
+                'kanal' => collect($multi['channels'])->map(fn ($c) => ['label' => $c['label'], 'total' => $c['total']])->values()->all()];
+            $qty = $multi['total_qty'];
+        } else {
+            $cur = $result['current'];
+            $qty = $cur['qty'];
+            $ukuran = [['qty' => $qty, 'input' => $input->all()]];
+            $deskripsi = $result['description'];
+            $harga = ['price' => $cur['price'], 'total' => $cur['total'], 'hpp_total' => $cur['hpp'] * $qty,
+                'kanal' => collect($cur['channels'])->map(fn ($c) => ['label' => $c['label'], 'total' => ($c['price'] ?? 0) * $qty])->values()->all()];
+        }
+        $bahan = collect($result['panels'])->pluck('material_name')->unique()->map(fn ($n) => $this->service->bahanSingkat($n))->unique()->implode(' + ');
+
+        DB::transaction(function () use ($so, $data, $category, $deskripsi, $bahan, $qty, $isi, $ukuran, $harga, $request, $custom) {
+            if ($data['ganti']) {
+                SalesOrderCustomCalc::where('sales_order_id', $so->id)->where('product_id', $data['product_id'])->delete();
+            }
+            SalesOrderCustomCalc::create([
+                'sales_order_id' => $so->id,
+                'product_id'     => $data['product_id'],
+                'category_id'    => $category->id,
+                'deskripsi'      => mb_substr($deskripsi, 0, 500),
+                'bahan'          => mb_substr($bahan, 0, 255) ?: null,
+                'qty'            => $qty,
+                'isi'            => $isi,
+                'ukuran'         => $ukuran,
+                'harga'          => $harga,
+                'created_by'     => $request->user()?->id,
+            ]);
+            $custom->isiOpPesanan($so->id);
+        });
+
+        $total = (float) SalesOrderCustomCalc::where('sales_order_id', $so->id)->where('product_id', $data['product_id'])->sum('qty');
+        $butuh = (float) $produk->sum('qty');
+
+        return response()->json(['ok' => true, 'pesan' => "Tersimpan di {$so->order_number} ({$produk->first()->product->sku})."
+            . (abs($total - $butuh) > 0.0001 ? ' Perhatikan: jumlah hitungan ' . WaktuCustomService::angka($total) . ' pcs, di pesanan ' . WaktuCustomService::angka($butuh) . ' pcs.' : '')]);
+    }
+
+    /** Baris CS sebuah pesanan, dikelompokkan per produk (kode yang sama bisa beberapa baris). */
+    private function barisCustom(SalesOrder $so)
+    {
+        return $so->items->filter(fn ($i) => WaktuStandarService::skuCustomBebas($i->product?->sku))->groupBy('product_id');
     }
 
     // ── Faktor Waktu ─────────────────────────────────────────────────────────────

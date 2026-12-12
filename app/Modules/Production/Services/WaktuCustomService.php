@@ -6,6 +6,7 @@ use App\Modules\Analysis\Models\CustomPriceCategory;
 use App\Modules\Analysis\Services\CustomPriceService;
 use App\Modules\Production\Models\ProductionOrder;
 use App\Modules\Production\Models\ProductionOrderCustomSize;
+use App\Modules\Sales\Models\SalesOrderCustomCalc;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -140,6 +141,79 @@ class WaktuCustomService
         }
 
         return $menit;
+    }
+
+    // ── Ukuran dari hitungan pesanan ─────────────────────────────────────────────
+
+    /**
+     * Salin ukuran dari hitungan pesanan ke OP, hanya untuk produk CS yang belum berukuran.
+     * OP memegang SALINAN: hitungan pesanan yang diganti belakangan tidak menggeser target OP yang
+     * sedang jalan — halaman OP menandainya dan menawarkan ambilUlang().
+     */
+    public function isiDariPesanan(ProductionOrder $order): void
+    {
+        $order->load(['outputs.product', 'customSizes']);
+        $produk = $this->outputCustom($order)->pluck('product_id')->unique();
+        // Output draft bisa berganti saat OP diedit; ukuran produk yang sudah tak ada dibuang.
+        $order->customSizes()->whereNotIn('product_id', $produk->all() ?: [0])->delete();
+
+        $kosong = $produk->diff($order->customSizes->pluck('product_id'));
+        if ($order->sales_order_id && !$order->isRepairLike() && $kosong->isNotEmpty()) {
+            $this->salin($order, $this->hitunganPesanan($order)->whereIn('product_id', $kosong->all()));
+        }
+        $order->unsetRelation('customSizes');
+    }
+
+    /** Semua OP hidup pesanan ini yang belum berukuran (dipanggil saat hitungan disimpan). */
+    public function isiOpPesanan(int $salesOrderId): void
+    {
+        ProductionOrder::where('sales_order_id', $salesOrderId)->whereNotIn('status', ['cancelled', 'merged'])
+            ->get()->each(fn ($o) => $this->isiDariPesanan($o));
+    }
+
+    /** Ganti ukuran OP dengan hitungan pesanan yang berlaku sekarang. */
+    public function ambilUlang(ProductionOrder $order): void
+    {
+        $order->load(['outputs.product', 'customSizes']);
+        $calcs = $this->hitunganPesanan($order);
+        $order->customSizes()->whereIn('product_id', $calcs->pluck('product_id')->all() ?: [0])->delete();
+        $this->salin($order, $calcs);
+        $order->unsetRelation('customSizes');
+    }
+
+    /** SKU yang hitungan pesanannya beda dari yang dipakai OP ini (diganti / diisi manual). */
+    public function bedaDenganPesanan(ProductionOrder $order): array
+    {
+        return $this->hitunganPesanan($order)->groupBy('product_id')
+            ->filter(fn ($g, $pid) => $g->pluck('id')->sort()->values()->all()
+                !== $order->customSizes->where('product_id', $pid)->pluck('calc_id')->unique()->sort()->values()->all())
+            ->map(fn ($g) => $g->first()->product->sku)->values()->all();
+    }
+
+    private function hitunganPesanan(ProductionOrder $order): Collection
+    {
+        $produk = $this->outputCustom($order)->pluck('product_id')->unique()->all();
+        if (!$order->sales_order_id || !$produk) {
+            return collect();
+        }
+
+        return SalesOrderCustomCalc::with('product:id,sku')->where('sales_order_id', $order->sales_order_id)
+            ->whereIn('product_id', $produk)->orderBy('id')->get();
+    }
+
+    private function salin(ProductionOrder $order, Collection $calcs): void
+    {
+        foreach ($calcs->groupBy('product_id') as $pid => $g) {
+            $ukuran = $g->flatMap(fn ($c) => collect($c->ukuran)->map(fn ($u) => [
+                'product_id' => (int) $pid, 'category_id' => $c->category_id, 'calc_id' => $c->id,
+                'qty' => (float) $u['qty'], 'input' => $u['input'], 'created_by' => $c->created_by,
+            ]));
+            // Satu ukuran saja: jumlahnya ikut OP (pesanan bisa dipecah ke beberapa OP).
+            if ($ukuran->count() === 1) {
+                $ukuran = $ukuran->map(fn ($u) => ['qty' => (float) $this->outputCustom($order)->where('product_id', $pid)->sum('qty_planned')] + $u);
+            }
+            $ukuran->each(fn ($u) => $order->customSizes()->create($u));
+        }
     }
 
     /**
