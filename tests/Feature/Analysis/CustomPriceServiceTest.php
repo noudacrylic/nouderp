@@ -936,7 +936,12 @@ class CustomPriceServiceTest extends TestCase
 
         // Tinggi header bisa diubah per pesanan: 8 cm → kotak lebih tinggi; 0 = tanpa panel branding.
         $header = $svc->geometry($bc->fresh(), ['ukuran' => 'luar', 'p' => '40,9', 'l' => '20,3', 't' => '78', 'branding' => '8'] + $in);
-        $this->assertSame('Ukuran tiap kotak (dalam): 20 x 15 x 17,3 cm · pintu 18 x 15,8 cm', $header['info'][0]);
+        // 17,275 → dibulatkan ke bawah 1 desimal = 17,2 → luar 78 − 4×0,075 = 77,7 (tak melebihi permintaan).
+        $this->assertSame('Ukuran tiap kotak (dalam): 20 x 15 x 17,2 cm · pintu 18 x 15,7 cm', $header['info'][0]);
+        $this->assertEqualsWithDelta(77.7, $header['outer']['t'], 0.001);
+        // Contoh pemilik 3x2 tinggi luar 43, header 12 → 15,35 → 15,3.
+        $tigaDua = $svc->geometry($bc->fresh(), ['ukuran' => 'luar', 'kolom' => '3', 'baris' => '2', 'p' => '66', 'l' => '32', 't' => '43', 'branding' => '12'] + $in);
+        $this->assertStringContainsString('x 15,3 cm', $tigaDua['info'][0]);
         $tanpa = $svc->geometry($bc->fresh(), ['branding' => '0'] + $in);
         $this->assertNotContains('Tempat branding', array_column($tanpa['panels'], 'bagian'));
         $this->assertEqualsWithDelta(63, $tanpa['outer']['t'], 0.01);

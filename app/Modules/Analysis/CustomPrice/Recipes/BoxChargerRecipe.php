@@ -164,6 +164,10 @@ class BoxChargerRecipe implements Recipe
             $p = ($input['p'] - ($K + 1) * $s) / $K;
             $l = $input['l'] - $s - $ruang;
             $t = ($input['t'] - $kaki - $branding + $masuk - ($B + 1) * $s) / $B;
+            // Ukuran kotak maks. 1 desimal, dibulatkan ke BAWAH (mudah digambar; luar tak melebihi permintaan).
+            $p = $this->turun1($p);
+            $l = $this->turun1($l);
+            $t = $this->turun1($t);
             $min = [
                 'p' => $pintu ? $p - (float) $params['pintu_kurang_p'] : $p,
                 'l' => $l,
@@ -268,6 +272,11 @@ class BoxChargerRecipe implements Recipe
     public function readySkus(array $input): array
     {
         return [];
+    }
+
+    private function turun1(float $v): float
+    {
+        return floor($v * 10 + 1e-6) / 10;
     }
 
     private function fmt(float $v): string
