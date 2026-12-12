@@ -380,6 +380,10 @@
                     </table>
                     <div class="px-5 py-2 text-[11px] text-slate-400 border-t border-slate-100">
                         Tarif {{ $rp($r['rate']) }}/slot-jam dari Kuota Produksi.
+                        @if(!empty($r['rate_tetapan']))
+                            Dasar tetap: {{ collect($r['rate_tetapan'])->map(fn ($d) => $d['nama'] . ' ' . $d['dipakai'] . ($d['orang'] ? ' orang' : ' mesin') . ' (nyata ' . $d['nyata'] . ')')->implode(', ') }}.
+                            Tarif nyata {{ $rp($r['rate_real']) }}, selisih {{ $r['rate'] >= $r['rate_real'] ? '+' : '−' }}{{ $rp(abs($r['rate'] - $r['rate_real'])) }}/jam.
+                        @endif
                     </div>
                 </div>
 

@@ -6,6 +6,7 @@ use App\Modules\Analysis\Models\ProductionCostComponent;
 use App\Modules\Analysis\Models\ProductionQuotaExcludedDate;
 use App\Modules\Analysis\Models\ProductionQuotaSlot;
 use App\Modules\Analysis\Services\ProductionQuotaService;
+use App\Modules\Analysis\Support\AnalysisCache;
 use App\Modules\Production\Models\Department;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -180,6 +181,63 @@ class ProductionQuotaServiceTest extends TestCase
     }
 
     // ==========================================================
+    // DASAR TARIF (jumlah slot ditetapkan)
+    // ==========================================================
+
+    public function test_jumlah_mesin_ditetapkan_mengubah_tarif_saja(): void
+    {
+        $nyata = $this->build();
+        $this->assertSame($nyata['cost']['rate_real'], $nyata['cost']['rate_per_slot_hour'], 'Kosong = ikut jumlah nyata.');
+
+        $this->cnc->update(['tarif_jumlah_slot' => 3]);
+        app(AnalysisCache::class)->bump();
+        $d = $this->build();
+
+        // Mesin tidak digaji: biaya tetap, jamnya 3 × 168.
+        $this->assertEqualsWithDelta($nyata['cost']['fixed_total'], $d['cost']['basis_fixed'], 0.01);
+        $this->assertEqualsWithDelta(3 * 7 * self::HARI_KERJA, $d['cost']['basis_hours'], 0.1);
+        $this->assertEqualsWithDelta($nyata['cost']['fixed_total'] / 504, $d['cost']['rate_per_slot_hour'], 0.01);
+        $this->assertEqualsWithDelta($nyata['cost']['rate_real'], $d['cost']['rate_real'], 0.01);
+        $this->assertEqualsWithDelta(2 * 7 * self::HARI_KERJA, $d['totals']['available_month'], 0.1, 'Kapasitas tetap nyata.');
+    }
+
+    public function test_jumlah_orang_ditetapkan_membuat_tarif_tidak_bergeser_saat_orang_keluar(): void
+    {
+        $asm = Department::create(['code' => 'PRD-002', 'name' => 'Assembling', 'type' => 'produksi', 'is_active' => true, 'tarif_jumlah_slot' => 3]);
+        $ids = [];
+        foreach (['Reza', 'Novan', 'Dhifan', 'Wawi'] as $nama) {
+            $k = $this->karyawan($nama, $asm->id);
+            $ids[] = $this->executor($nama, $k, null, $asm->id);
+        }
+
+        $cost = $this->build()['cost'];
+        // Gaji 5 orang × 3 jt = 15 jt; dasar 3 orang Assembling → 12 jt ÷ (2 + 3) slot × 168 jam.
+        $this->assertEqualsWithDelta(15_000_000, $cost['fixed_total'], 0.01);
+        $this->assertEqualsWithDelta(12_000_000, $cost['basis_fixed'], 0.01);
+        $this->assertEqualsWithDelta(12_000_000 / (5 * 168), $cost['rate_per_slot_hour'], 0.01);
+        $this->assertEqualsWithDelta(15_000_000 / (6 * 168), $cost['rate_real'], 0.01);
+
+        // Satu orang keluar: tarif nyata melonjak, tarif dasar diam.
+        DB::table('production_department_executors')->where('id', $ids[0])->update(['is_active' => 0, 'updated_at' => now()->addMinute()]);
+        app(AnalysisCache::class)->bump();
+        $baru = $this->build()['cost'];
+        $this->assertEqualsWithDelta($cost['rate_per_slot_hour'], $baru['rate_per_slot_hour'], 0.01);
+        $this->assertGreaterThan($cost['rate_real'], $baru['rate_real']);
+    }
+
+    public function test_halaman_kuota_menyimpan_dasar_tarif(): void
+    {
+        $this->actingAs(\App\Models\User::factory()->create(['role' => 'super_admin', 'is_active' => true]));
+        $this->get(route('analisa.kuota.index'))->assertOk()->assertSee('Jumlah mesin CNC');
+        $this->post(route('analisa.kuota.basis.save'), ['jumlah' => [$this->cnc->id => '3']])->assertSessionHasNoErrors();
+        $this->assertSame(3, $this->cnc->fresh()->tarif_jumlah_slot);
+        app(AnalysisCache::class)->bump();
+        $this->get(route('analisa.kuota.index'))->assertOk()->assertSee('Tarif dipakai')->assertSee('Tarif nyata');
+        $this->post(route('analisa.kuota.basis.save'), ['jumlah' => [$this->cnc->id => '']])->assertSessionHasNoErrors();
+        $this->assertNull($this->cnc->fresh()->tarif_jumlah_slot);
+    }
+
+    // ==========================================================
     // HARI YANG DIBUANG
     // ==========================================================
 
@@ -255,10 +313,10 @@ class ProductionQuotaServiceTest extends TestCase
         ]);
     }
 
-    private function karyawan(string $nama): int
+    private function karyawan(string $nama, ?int $deptId = null): int
     {
         $id = DB::table('sdm_karyawan')->insertGetId([
-            'staf_code' => 'K-' . $nama, 'name' => $nama, 'department_id' => $this->cnc->id,
+            'staf_code' => 'K-' . $nama, 'name' => $nama, 'department_id' => $deptId ?? $this->cnc->id,
             'is_active' => 1, 'created_at' => now(), 'updated_at' => now(),
         ]);
 
@@ -276,7 +334,8 @@ class ProductionQuotaServiceTest extends TestCase
             'created_at' => now(), 'updated_at' => now(),
         ]);
 
-        $periodeId = DB::table('sdm_periode_penggajian')->insertGetId([
+        $periodeId = DB::table('sdm_periode_penggajian')->where('code', 'PG-TEST')->value('id')
+            ?? DB::table('sdm_periode_penggajian')->insertGetId([
             'code' => 'PG-TEST', 'bulan' => 8, 'tahun' => 2026, 'label' => 'Agustus 2026',
             'start_date' => '2026-08-01', 'end_date' => '2026-08-31', 'status' => 'finalized',
             'created_at' => now(), 'updated_at' => now(),
@@ -291,10 +350,10 @@ class ProductionQuotaServiceTest extends TestCase
         return $id;
     }
 
-    private function executor(string $nama, ?int $karyawanId, ?int $parentId): int
+    private function executor(string $nama, ?int $karyawanId, ?int $parentId, ?int $deptId = null): int
     {
         return DB::table('production_department_executors')->insertGetId([
-            'department_id' => $this->cnc->id, 'name' => $nama,
+            'department_id' => $deptId ?? $this->cnc->id, 'name' => $nama,
             'karyawan_id' => $karyawanId, 'parent_executor_id' => $parentId,
             'is_active' => 1, 'created_at' => now(), 'updated_at' => now(),
         ]);

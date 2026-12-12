@@ -599,6 +599,8 @@ class CustomPriceService
             'cnc_sec'        => $cncSec,
             'asm_sec'        => $asmSec,
             'rate'           => $rate,
+            'rate_real'      => $basis['rate_real'] ?? null,
+            'rate_tetapan'   => $basis['rate_tetapan'] ?? [],
             'cnc_cost'       => $rate !== null ? $cncSec / 3600 * $rate : 0.0,
             'asm_cost'       => $rate !== null ? $asmSec / 3600 * $rate : 0.0,
             'time_cost'      => $timeCost,
@@ -962,6 +964,8 @@ class CustomPriceService
 
         return [
             'rate'    => isset($cost['rate_per_slot_hour']) ? (float) $cost['rate_per_slot_hour'] : null,
+            'rate_real' => isset($cost['rate_real']) ? (float) $cost['rate_real'] : null,
+            'rate_tetapan' => $cost['basis_departments'] ?? [],
             'packing' => (float) ($cost['packing_per_transaction'] ?? 0),
         ];
     }

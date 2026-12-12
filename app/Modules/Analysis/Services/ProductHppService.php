@@ -298,6 +298,10 @@ class ProductHppService
         return [
             'fixed_total'        => $b['fixed_total'],
             'available_hours'    => $b['available_hours'],
+            'basis_fixed'        => $b['basis_fixed'],
+            'basis_hours'        => $b['basis_hours'],
+            'basis_departments'  => $b['basis_departments'],
+            'rate_real'          => $b['rate_real'],
             'used_hours'         => $b['used_hours'],
             'utilization'        => $b['utilization'],
             'rate_per_slot_hour' => $b['rate_per_slot_hour'],

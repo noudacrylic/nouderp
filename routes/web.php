@@ -1808,6 +1808,7 @@ Route::prefix('erp/analisa')->name('analisa.')->group(function () {
     // Kuota Produksi — berapa unit/hari kalau seluruh kapasitas diarahkan ke satu produk
     Route::get ('kuota',                   [\App\Modules\Analysis\Controllers\ProductionQuotaController::class, 'index'])->name('kuota.index');
     Route::post('kuota/slot',              [\App\Modules\Analysis\Controllers\ProductionQuotaController::class, 'saveSlots'])->name('kuota.slots.save');
+    Route::post('kuota/dasar-tarif',       [\App\Modules\Analysis\Controllers\ProductionQuotaController::class, 'saveBasis'])->name('kuota.basis.save');
     Route::post('kuota/slot-asumsi',       [\App\Modules\Analysis\Controllers\ProductionQuotaController::class, 'storeVirtualSlot'])->name('kuota.virtual.store');
     Route::delete('kuota/slot-asumsi/{id}',[\App\Modules\Analysis\Controllers\ProductionQuotaController::class, 'destroyVirtualSlot'])->whereNumber('id')->name('kuota.virtual.destroy');
     Route::post('kuota/kecualikan',        [\App\Modules\Analysis\Controllers\ProductionQuotaController::class, 'storeExcludedDate'])->name('kuota.excluded.store');

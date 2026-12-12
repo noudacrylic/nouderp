@@ -76,6 +76,9 @@
                 <div class="border-l border-gray-100 pl-6">
                     <div class="text-[11px] font-bold text-gray-400 uppercase">Tarif fixed cost</div>
                     <div class="text-lg font-black text-gray-800">{{ $rp($cost['rate_per_slot_hour']) }}<span class="text-xs font-semibold text-gray-400">/slot-jam</span></div>
+                    @if(!empty($cost['basis_departments']))
+                        <div class="text-[10px] text-indigo-600">nyata {{ $rp($cost['rate_real']) }} · selisih {{ $cost['rate_diff'] >= 0 ? '+' : '−' }}{{ $rp(abs($cost['rate_diff'])) }}</div>
+                    @endif
                 </div>
                 <div>
                     <div class="text-[11px] font-bold text-gray-400 uppercase">Tidak terserap</div>
@@ -108,6 +111,38 @@
         </div>
     @endif
 
+    {{-- Dasar tarif: jumlah mesin/orang yang ditetapkan supaya harga stabil --}}
+    <form method="POST" action="{{ route('analisa.kuota.basis.save') }}"
+          class="bg-white border border-gray-100 rounded-2xl shadow-sm px-5 py-4 mb-4">
+        @csrf
+        <div class="text-sm font-bold text-gray-800">Dasar Tarif (supaya harga stabil)</div>
+        <p class="text-[11px] text-gray-500 mt-0.5 mb-3">
+            Tarif dihitung seolah jumlahnya segini, walaupun jumlah nyatanya berubah. Kosongkan untuk ikut jumlah nyata.
+            Berlaku untuk HPP produk ready dan Harga Custom. Kapasitas dan minimal order tetap memakai jumlah nyata.
+        </p>
+        <div class="flex flex-wrap items-end gap-3">
+            @foreach($departments as $d)
+                @php
+                    $slotDivisi = collect($slots)->where('department_id', $d->id)->where('is_virtual', false)->where('available_month', '>', 0);
+                    $satuan     = $slotDivisi->contains('is_machine', true) ? 'mesin' : 'orang';
+                @endphp
+                <div>
+                    <label class="block text-[11px] font-bold text-gray-500 mb-1">Jumlah {{ $satuan }} {{ $d->name }} <span class="font-normal">(nyata {{ $slotDivisi->count() }})</span></label>
+                    <input type="number" step="1" min="1" max="100" name="jumlah[{{ $d->id }}]"
+                           value="{{ $d->tarif_jumlah_slot }}" placeholder="{{ $slotDivisi->count() }}"
+                           class="w-40 border border-gray-200 rounded-xl px-3 py-2 text-sm">
+                </div>
+            @endforeach
+            <button class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-sm font-semibold">Simpan Dasar Tarif</button>
+        </div>
+        @if(!empty($cost['basis_departments']))
+            <p class="text-[11px] text-gray-600 mt-3">
+                Tarif dipakai: {{ $rp($cost['basis_fixed']) }} ÷ {{ $angka($cost['basis_hours'], 0) }} jam = <strong>{{ $rp($cost['rate_per_slot_hour']) }}</strong>.
+                Tarif nyata: {{ $rp($cost['fixed_total']) }} ÷ {{ $angka($cost['available_hours'], 0) }} jam = <strong>{{ $rp($cost['rate_real']) }}</strong>.
+            </p>
+        @endif
+    </form>
+
     {{-- Tabel per slot --}}
     <form method="POST" action="{{ route('analisa.kuota.slots.save') }}"
           class="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden mb-4">
@@ -118,7 +153,7 @@
                 <p class="text-[11px] text-gray-500 mt-0.5">
                     Kolom <strong>terpakai</strong> dan <strong>lubang</strong> untuk diagnosis — melihat satu mesin
                     cuma 70-an persen adalah undangan menyelidiki, bukan sesuatu yang otomatis mengubah HPP.
-                    Yang mengubah HPP hanya kolom asumsi jam.
+                    Yang mengubah HPP hanya kolom asumsi jam dan Dasar Tarif di atas.
                 </p>
             </div>
             <button class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-sm font-semibold">

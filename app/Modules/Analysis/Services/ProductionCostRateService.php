@@ -780,6 +780,38 @@ class ProductionCostRateService
     }
 
     /**
+     * Gaji divisi per bulan beserta rata-rata gaji PER ORANG — dipakai dasar tarif Kuota Produksi.
+     *
+     * Dibagi jumlah SLIP, bukan jumlah karyawan sekarang: orang yang baru masuk atau keluar
+     * belum/masih ada di slip rentang ini, jadi membaginya dengan jumlah hari ini keliru.
+     *
+     * @return array<int,array{total:float, per_orang:float}>
+     */
+    public function laborPerHead(array $filters = []): array
+    {
+        [$from, $to] = $this->resolvePeriod($filters);
+        [$total]     = $this->laborPerDepartmentPerMonth($from, $to);
+
+        $perOrang = DB::table('sdm_slip_gaji as s')
+            ->join('sdm_karyawan as k', 'k.id', '=', 's.karyawan_id')
+            ->join('sdm_periode_penggajian as p', 'p.id', '=', 's.periode_id')
+            ->whereNotNull('k.department_id')
+            ->where('p.status', '!=', 'void')
+            ->whereDate('p.start_date', '<=', $to->toDateString())
+            ->whereDate('p.end_date', '>=', $from->toDateString())
+            ->groupBy('k.department_id')
+            ->selectRaw('k.department_id, AVG(s.total_gaji) rata')
+            ->pluck('rata', 'department_id');
+
+        $out = [];
+        foreach ($total as $dept => $jumlah) {
+            $out[(int) $dept] = ['total' => (float) $jumlah, 'per_orang' => (float) ($perOrang[$dept] ?? 0)];
+        }
+
+        return $out;
+    }
+
+    /**
      * Rata-rata jumlah TRANSAKSI per bulan — pembagi biaya Packing.
      *
      * Satu transaksi = satu surat jalan ter-post, karena itulah satuan kerja packing:

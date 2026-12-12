@@ -78,6 +78,21 @@ class ProductionQuotaController extends Controller
         return back()->with('success', 'Asumsi jam disimpan.');
     }
 
+    /** Jumlah mesin/orang yang dipakai sebagai dasar tarif per divisi; kosong = ikut jumlah nyata. */
+    public function saveBasis(Request $request)
+    {
+        $data = $request->validate([
+            'jumlah'   => 'required|array',
+            'jumlah.*' => 'nullable|integer|min:1|max:100',
+        ]);
+
+        foreach (Department::produksi()->whereIn('id', array_keys($data['jumlah']))->get() as $dept) {
+            $dept->update(['tarif_jumlah_slot' => $data['jumlah'][$dept->id] ?: null]);
+        }
+
+        return back()->with('success', 'Dasar tarif disimpan.');
+    }
+
     /** Slot pengandaian — mesin atau orang yang belum ada. */
     public function storeVirtualSlot(Request $request)
     {

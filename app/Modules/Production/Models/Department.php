@@ -8,10 +8,11 @@ class Department extends Model
 {
     protected $table = 'production_departments';
 
-    protected $fillable = ['code', 'name', 'description', 'type', 'is_active'];
+    protected $fillable = ['code', 'name', 'description', 'type', 'is_active', 'tarif_jumlah_slot'];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'tarif_jumlah_slot' => 'integer',
     ];
 
     public function scopeProduksi($q)

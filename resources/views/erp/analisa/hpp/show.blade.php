@@ -112,11 +112,11 @@
             <dl class="p-5 space-y-3 text-sm">
                 <div class="flex justify-between gap-3">
                     <dt class="text-slate-500">Fixed cost sebulan</dt>
-                    <dd class="font-semibold text-slate-800 tabular-nums">{{ $rp($basis['fixed_total']) }}</dd>
+                    <dd class="font-semibold text-slate-800 tabular-nums">{{ $rp($basis['basis_fixed']) }}</dd>
                 </div>
                 <div class="flex justify-between gap-3">
                     <dt class="text-slate-500">Kapasitas tersedia</dt>
-                    <dd class="font-semibold text-slate-800 tabular-nums">{{ $angka($basis['available_hours'], 0) }} slot-jam</dd>
+                    <dd class="font-semibold text-slate-800 tabular-nums">{{ $angka($basis['basis_hours'], 0) }} slot-jam</dd>
                 </div>
                 <div class="flex justify-between gap-3 border-t border-slate-100 pt-3">
                     <dt class="text-slate-600 font-semibold">Tarif</dt>

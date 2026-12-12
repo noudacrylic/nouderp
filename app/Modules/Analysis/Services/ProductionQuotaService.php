@@ -48,7 +48,8 @@ class ProductionQuotaService
      */
     public function build(array $filters = []): array
     {
-        return $this->cache->remember('kuota.build', $filters, fn () => $this->hitung($filters));
+        // v2: bentuk `cost` bertambah (dasar tarif) — jawaban lama di cache tidak punya kunci barunya.
+        return $this->cache->remember('kuota.build.v2', $filters, fn () => $this->hitung($filters));
     }
 
     protected function hitung(array $filters): array
@@ -373,7 +374,10 @@ class ProductionQuotaService
         $avail = array_sum(array_column($slots, 'available_month'));
         $used  = array_sum(array_column($slots, 'used_month'));
 
-        $rate     = $avail > 0 ? $fixed / $avail : null;
+        // Tarif nyata selalu dihitung; yang DIPAKAI bisa memakai jumlah slot tetap (dasarTarif).
+        $nyata    = $avail > 0 ? $fixed / $avail : null;
+        $dasar    = $this->dasarTarif($slots, $fixed, $avail, $filters);
+        $rate     = $dasar['jam'] > 0 ? $dasar['biaya'] / $dasar['jam'] : null;
         $terserap = $rate !== null ? $rate * $used : null;
 
         return [
@@ -384,10 +388,64 @@ class ProductionQuotaService
             'fixed_total'            => $fixed,
             'available_hours'        => $avail,
             'rate_per_slot_hour'     => $rate,
+            'rate_real'              => $nyata,
+            'rate_diff'              => ($rate !== null && $nyata !== null) ? $rate - $nyata : null,
+            'basis_fixed'            => $dasar['biaya'],
+            'basis_hours'            => $dasar['jam'],
+            'basis_departments'      => $dasar['divisi'],
             'absorbed'               => $terserap,
             'unabsorbed'             => $terserap !== null ? $fixed - $terserap : null,
             'unabsorbed_percent'     => ($terserap !== null && $fixed > 0) ? round(($fixed - $terserap) / $fixed * 100, 1) : null,
         ];
+    }
+
+    /**
+     * Biaya & jam yang dipakai sebagai dasar tarif (pemilik, 12 Des 2026).
+     *
+     * Supaya harga tidak bergeser tiap kali orang Assembling bertambah atau berkurang, jumlah
+     * slot per divisi bisa DITETAPKAN (`production_departments.tarif_jumlah_slot`). Jamnya =
+     * jumlah itu × rata-rata slot-jam nyata divisinya. Bila slotnya ORANG, gajinya ikut
+     * disesuaikan jadi gaji rata-rata × jumlah itu; mesin tidak digaji, jadi biayanya tetap.
+     *
+     * Hanya TARIF yang memakainya. Kapasitas, utilisasi, dan minimal order tetap angka nyata.
+     *
+     * @return array{biaya:float, jam:float, divisi:array<int,array{nama:string, nyata:int, dipakai:int, orang:bool}>}
+     */
+    protected function dasarTarif(array $slots, float $fixed, float $avail, array $filters): array
+    {
+        $out     = ['biaya' => $fixed, 'jam' => $avail, 'divisi' => []];
+        $tetapan = Department::whereNotNull('tarif_jumlah_slot')->where('tarif_jumlah_slot', '>', 0)
+            ->pluck('tarif_jumlah_slot', 'id');
+
+        if ($tetapan->isEmpty()) {
+            return $out;
+        }
+
+        $gaji = $this->rateService->laborPerHead($filters);
+
+        foreach ($tetapan as $deptId => $jumlah) {
+            $semua = array_filter($slots, fn ($s) => $s['department_id'] === (int) $deptId && $s['available_month'] > 0);
+            $nyata = array_filter($semua, fn ($s) => !$s['is_virtual']);
+            if (!$nyata) {
+                continue;   // tidak ada contoh jam per slot — biarkan angka nyatanya
+            }
+
+            $perSlot = array_sum(array_column($nyata, 'available_month')) / count($nyata);
+            $orang   = !array_filter($nyata, fn ($s) => $s['is_machine']);
+
+            $out['jam'] += $jumlah * $perSlot - array_sum(array_column($semua, 'available_month'));
+            if ($orang && isset($gaji[$deptId])) {
+                $out['biaya'] += $jumlah * $gaji[$deptId]['per_orang'] - $gaji[$deptId]['total'];
+            }
+            $out['divisi'][(int) $deptId] = [
+                'nama'    => reset($nyata)['department'],
+                'nyata'   => count($nyata),
+                'dipakai' => (int) $jumlah,
+                'orang'   => $orang,
+            ];
+        }
+
+        return $out;
     }
 
     protected function window(array $filters): array

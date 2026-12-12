@@ -12,7 +12,10 @@
         <div>
             <div class="text-sm font-bold text-slate-800">Dasar Perhitungan</div>
             <div class="text-[11px] text-slate-500 mt-0.5">
-                Fixed cost {{ $rpBasis($basis['fixed_total']) }} ÷ {{ $angkaBasis($basis['available_hours'], 0) }} slot-jam tersedia
+                Fixed cost {{ $rpBasis($basis['basis_fixed']) }} ÷ {{ $angkaBasis($basis['basis_hours'], 0) }} slot-jam
+                @foreach($basis['basis_departments'] as $bd)
+                    &middot; {{ $bd['nama'] }} dihitung {{ $bd['dipakai'] }} (nyata {{ $bd['nyata'] }})
+                @endforeach
             </div>
         </div>
         <div class="flex flex-wrap gap-6 text-right">
