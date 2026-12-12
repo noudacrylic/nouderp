@@ -335,8 +335,8 @@
                 {{-- Target waktu (= jatah penilaian). Warna & sisa waktu diperbarui tiap detik oleh timer di index. --}}
                 <span class="border px-1.5 py-0.5 rounded font-bold bg-gray-50 text-gray-700 border-gray-200"
                       data-target-step="{{ $step->id }}" data-target-detik="{{ (int) round($target['menit'] * 60) }}" data-pita="{{ $target['pita'] }}"
-                      title="Target = {{ $target['rincian'] }} mnt{{ $target['faktor'] != 1 ? ' × ' . number_format($target['faktor'], 2, ',', '') . ' (merk akrilik)' : '' }}">
-                    🎯 Target <span data-target-teks>{{ \App\Modules\Production\Services\PenilaianKinerjaService::teksMenit($target['menit']) }}</span>
+                      title="Target = {{ $target['rincian'] }}{{ !empty($target['pantauan']) ? ' — dari rumus ukuran custom, belum masuk penilaian' : ' mnt' }}{{ $target['faktor'] != 1 ? ' × ' . number_format($target['faktor'], 2, ',', '') . ' (merk akrilik)' : '' }}">
+                    🎯 Target <span data-target-teks>{{ \App\Modules\Production\Services\PenilaianKinerjaService::teksMenit($target['menit']) }}</span>{{ !empty($target['pantauan']) ? ' (pantauan)' : '' }}
                 </span>
             @endif
             @if($tempelDariDesain)
@@ -362,8 +362,8 @@
                 {{-- Target waktu (= jatah penilaian). Warna & sisa waktu diperbarui tiap detik oleh timer di index. --}}
                 <span class="border px-1.5 py-0.5 rounded font-bold bg-gray-50 text-gray-700 border-gray-200"
                       data-target-step="{{ $step->id }}" data-target-detik="{{ (int) round($target['menit'] * 60) }}" data-pita="{{ $target['pita'] }}"
-                      title="Target = {{ $target['rincian'] }} mnt{{ $target['faktor'] != 1 ? ' × ' . number_format($target['faktor'], 2, ',', '') . ' (merk akrilik)' : '' }}">
-                    🎯 Target <span data-target-teks>{{ \App\Modules\Production\Services\PenilaianKinerjaService::teksMenit($target['menit']) }}</span>
+                      title="Target = {{ $target['rincian'] }}{{ !empty($target['pantauan']) ? ' — dari rumus ukuran custom, belum masuk penilaian' : ' mnt' }}{{ $target['faktor'] != 1 ? ' × ' . number_format($target['faktor'], 2, ',', '') . ' (merk akrilik)' : '' }}">
+                    🎯 Target <span data-target-teks>{{ \App\Modules\Production\Services\PenilaianKinerjaService::teksMenit($target['menit']) }}</span>{{ !empty($target['pantauan']) ? ' (pantauan)' : '' }}
                 </span>
             @endif
             @if($tempelDariDesain)

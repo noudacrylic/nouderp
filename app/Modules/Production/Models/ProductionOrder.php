@@ -96,6 +96,12 @@ class ProductionOrder extends Model
         return $this->hasMany(ProductionOrderStep::class)->orderBy('step_number');
     }
 
+    /** Ukuran produk custom bebas (CS) — dasar target waktu rakit, lihat WaktuCustomService. */
+    public function customSizes()
+    {
+        return $this->hasMany(ProductionOrderCustomSize::class)->orderBy('id');
+    }
+
     public function sources()
     {
         return $this->hasMany(ProductionOrderSource::class);

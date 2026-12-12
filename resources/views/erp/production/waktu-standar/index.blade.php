@@ -12,6 +12,7 @@
          :class="gagal ? 'bg-red-600 text-white' : 'bg-gray-900 text-white'" x-text="pesan"></div>
     <div class="mb-3">
         <h1 class="text-xl font-bold text-gray-800">Waktu Standar — {{ $divisi->firstWhere('id', $deptId)?->name }}</h1>
+        @include('erp.production.waktu-standar._tab', ['aktif' => 'sku'])
         <p class="text-xs text-gray-500 max-w-4xl">
             Menit kerja per pcs untuk tiap SKU — dasar target per OP: jatah waktu = jumlah pcs × waktu standar.
             Usulan = <b>rata-rata</b> catatan timer OP berisi 1 produk — ready stock maupun custom (produk custom bebas CS1–CS6 tidak dihitung).

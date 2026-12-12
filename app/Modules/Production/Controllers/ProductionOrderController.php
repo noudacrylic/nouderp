@@ -504,8 +504,12 @@ class ProductionOrderController extends Controller
             && !in_array($order->status, ['cancelled', 'merged'], true)
             && $order->merged_into_id === null;
 
+        // Produk custom bebas (CS): ukuran & target waktu rakitnya. Null = OP tanpa produk CS.
+        $waktuCustom  = app(\App\Modules\Production\Services\WaktuCustomService::class);
+        $ukuranCustom = !$order->isRepairLike() && $waktuCustom->outputCustom($order)->isNotEmpty() ? $waktuCustom->hitung($order) : null;
+
         return view('erp.production.orders.show', compact(
-            'order', 'departments', 'materialStock', 'repairSource', 'batches', 'lastActiveBatch',
+            'ukuranCustom', 'order', 'departments', 'materialStock', 'repairSource', 'batches', 'lastActiveBatch',
             'wip', 'wipBreakdown', 'soChanges', 'bolehGantiSo', 'opYatim'
         ));
     }

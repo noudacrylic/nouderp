@@ -269,10 +269,25 @@ class PenilaianKinerjaService
     {
         $peta = [];
         $hasil = [];
+        $custom = app(WaktuCustomService::class);
+        (new \Illuminate\Database\Eloquent\Collection($steps->all()))->loadMissing('productionOrder.customSizes.category');
         foreach ($steps as $s) {
             $order = $s->productionOrder;
             if (!$order || $s->is_qc || in_array($order->type, WaktuStandarService::TIPE_DIKECUALIKAN, true)) continue;
             $standar = $peta[$s->department_id] ??= $this->petaStandar((int) $s->department_id, now(), false);
+
+            // Custom bebas (CS): target dari ukurannya, hanya pantauan — nilaiLangkah() tetap melewatinya.
+            if ($c = $custom->targetOrder($order, (int) $s->department_id, $standar)) {
+                $faktor = $this->faktorMerk($order->merk_bahan ?: [], $order->merk_jumlah ?: []);
+                $hasil[$s->id] = [
+                    'menit'    => round($c['jatah'] * $faktor, 1),
+                    'rincian'  => $c['rincian'],
+                    'faktor'   => $faktor,
+                    'pita'     => $this->param()['pita'],
+                    'pantauan' => true,
+                ];
+                continue;
+            }
             if ($standar->isEmpty()) continue;
 
             $j = $this->hitungJatah($order, $standar);

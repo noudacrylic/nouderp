@@ -678,6 +678,10 @@
                 </table>
             </div>
 
+            @if($ukuranCustom)
+                @include('erp.production.orders.partials._ukuran-custom')
+            @endif
+
             {{-- Biaya Produksi --}}
             @if($order->costs->isNotEmpty())
             <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">

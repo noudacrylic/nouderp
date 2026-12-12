@@ -1553,9 +1553,16 @@ Route::prefix('erp/production')->name('production.')->group(function () {
     Route::post('perbaikan/kelompok/{id}/batal', [\App\Modules\Production\Controllers\RepairQueueController::class, 'cancelGroup'])->name('perbaikan.kelompok.cancel');
     Route::get('ajax/sales-orders',   [\App\Modules\Production\Controllers\ProductionOrderController::class, 'searchSalesOrders'])->name('ajax.sales-orders');
 
+    // Ukuran produk custom (CS) di OP — dasar target waktu Assembling.
+    Route::get   ('orders/{id}/ukuran-custom/form',    [\App\Modules\Production\Controllers\UkuranCustomController::class, 'form'])->whereNumber('id')->name('orders.ukuran-custom.form');
+    Route::post  ('orders/{id}/ukuran-custom',         [\App\Modules\Production\Controllers\UkuranCustomController::class, 'store'])->whereNumber('id')->name('orders.ukuran-custom.store');
+    Route::delete('orders/{id}/ukuran-custom/{baris}', [\App\Modules\Production\Controllers\UkuranCustomController::class, 'destroy'])->whereNumber(['id', 'baris'])->name('orders.ukuran-custom.destroy');
+
     // Waktu Standar — menit/pcs per SKU, dasar penilaian kinerja (owner saja, role_gate di menu).
     Route::get ('waktu-standar', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'index'])->name('waktu-standar.index');
     Route::post('waktu-standar', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'simpan'])->name('waktu-standar.simpan');
+    Route::get ('waktu-standar/custom', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'custom'])->name('waktu-standar.custom');
+    Route::post('waktu-standar/custom/{kategoriId}/target', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'targetCustom'])->whereNumber('kategoriId')->name('waktu-standar.custom.target');
     // Penilaian dipindah ke SDM → Penilaian Karyawan (29 Nov 2026); alamat lama dialihkan.
     Route::get ('waktu-standar/rapor', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'pindahPenilaian'])->defaults('ke', 'sdm.penilaian.assembling')->name('waktu-standar.rapor');
     Route::get ('waktu-standar/cnc', [\App\Modules\Production\Controllers\WaktuStandarController::class, 'pindahPenilaian'])->defaults('ke', 'sdm.penilaian.cnc')->name('waktu-standar.cnc');

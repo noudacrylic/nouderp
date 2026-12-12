@@ -3,9 +3,11 @@
 namespace App\Modules\Production\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Analysis\Models\CustomPriceCategory;
 use App\Modules\Production\Models\DepartmentExecutor;
 use App\Modules\Production\Models\Department;
 use App\Modules\Production\Services\PenilaianKinerjaService;
+use App\Modules\Production\Services\WaktuCustomService;
 use App\Modules\Production\Services\WaktuStandarService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -70,6 +72,33 @@ class WaktuStandarController extends Controller
             'minSampel'      => WaktuStandarService::MIN_SAMPEL,
             'faktor'         => WaktuStandarService::FAKTOR_TAK_WAJAR,
         ]);
+    }
+
+    /** Produk custom bebas (CS): rumus rakit Harga Custom vs timer nyata. Pantauan, tidak dinilai. */
+    public function custom(Request $request, WaktuCustomService $custom)
+    {
+        $this->khususOwner($request);
+        $hari = max(30, min(365, (int) $request->input('hari', 90)));
+        $r = $custom->pelajari(self::DIVISI[0], now()->subDays($hari)->startOfDay());
+
+        return view('erp.production.waktu-standar.custom', [
+            'hari'       => $hari,
+            'kategori'   => $r['kategori'],
+            'belum'      => $r['belum'],
+            'tanpaRumus' => $r['tanpa_rumus'],
+            'minSampel'  => WaktuStandarService::MIN_SAMPEL,
+        ]);
+    }
+
+    /** Tampilkan / sembunyikan target kategori custom di kartu Assembling. */
+    public function targetCustom(Request $request, int $kategoriId)
+    {
+        $this->khususOwner($request);
+        $data = $request->validate(['aktif' => 'required|boolean']);
+        $k = CustomPriceCategory::findOrFail($kategoriId);
+        $k->update(['target_waktu_aktif' => (bool) $data['aktif']]);
+
+        return back()->with('success', "Target {$k->name} " . ($data['aktif'] ? 'ditampilkan' : 'disembunyikan') . ' di kartu Assembling.');
     }
 
     public function simpan(Request $request)

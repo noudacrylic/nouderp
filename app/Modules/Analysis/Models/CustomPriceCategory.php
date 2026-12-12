@@ -12,7 +12,7 @@ class CustomPriceCategory extends Model
     protected $fillable = [
         'code', 'name', 'setup_cost', 'markup_percent', 'waste_percent', 'min_order_enabled',
         'cnc_department_id', 'assembly_department_id', 'params',
-        'cnc_factor_manual', 'assembly_factor_manual',
+        'cnc_factor_manual', 'assembly_factor_manual', 'target_waktu_aktif',
     ];
 
     protected $casts = [
@@ -23,6 +23,7 @@ class CustomPriceCategory extends Model
         'params'                 => 'array',
         'cnc_factor_manual'      => 'float',
         'assembly_factor_manual' => 'float',
+        'target_waktu_aktif'     => 'boolean',
     ];
 
     public function samples()
