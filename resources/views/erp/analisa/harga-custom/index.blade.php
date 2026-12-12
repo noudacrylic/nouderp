@@ -264,7 +264,7 @@
                                             </tbody>
                                         </table>
                                     </div>
-                                    <div class="text-[10px] text-slate-400 mt-1">Rp/cm² = harga beli lembar terakhir ÷ luas lembar.</div>
+                                    <div class="text-[10px] text-slate-400 mt-1">Rp/cm² = harga lembar ÷ luas lembar. Harga lembar = harga dasar di Kuota Produksi, atau harga beli terakhir bila kosong.</div>
                                 </td>
                             </tr>
                             @if($r['accessories'])

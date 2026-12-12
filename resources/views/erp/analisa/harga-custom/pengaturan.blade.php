@@ -91,7 +91,8 @@
             <div class="px-5 py-3 border-b border-slate-100">
                 <div class="text-sm font-bold text-slate-700">Bahan lembaran</div>
                 <div class="text-[11px] text-slate-500">
-                    Daftar &amp; ukuran lembar dari Pengaturan Produksi &rsaquo; Bahan Baku. Harga = harga beli terakhir.
+                    Daftar &amp; ukuran lembar dari Pengaturan Produksi &rsaquo; Bahan Baku. Harga = harga beli terakhir,
+                    atau harga dasar bila diisi di <a href="{{ route('analisa.kuota.index') }}#harga-akrilik" class="text-blue-600 font-semibold hover:underline">Kuota Produksi</a>.
                     Tebal kosong = dibaca dari nama; kecepatan kosong = bawaan tebal (1,5mm 30 · 2mm 24 · 3mm 18 · 5mm 10 mm/dtk).
                 </div>
             </div>
@@ -117,6 +118,7 @@
                                 <td class="px-3 py-2 text-right text-xs">{{ $angka($m['sheet_p']) }}×{{ $angka($m['sheet_l']) }}</td>
                                 <td class="px-3 py-2 text-right text-xs">
                                     {{ $rp($m['price']) }}
+                                    @if($m['harga_dasar'] !== null)<div class="text-[10px] text-indigo-600">harga dasar</div>@endif
                                     @if($m['price_date'])<div class="text-[10px] text-slate-400">{{ $m['price_date'] }}</div>@endif
                                 </td>
                                 <td class="px-3 py-2 text-right text-xs">{{ $m['price_per_cm2'] !== null ? number_format($m['price_per_cm2'], 2, ',', '.') : '—' }}</td>

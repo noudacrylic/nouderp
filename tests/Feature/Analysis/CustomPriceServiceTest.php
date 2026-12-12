@@ -1027,4 +1027,28 @@ class CustomPriceServiceTest extends TestCase
             ->assertJsonPath('berat.gram', (int) ceil(max($geo['weight_kg'], $geo['volumetric_kg']) * 1000))
             ->assertJsonPath('berat.dim', [50.9, 30.3, 86.2]);
     }
+
+    public function test_harga_dasar_akrilik_menggantikan_harga_beli(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'super_admin', 'is_active' => true]));
+        $svc   = app(CustomPriceService::class);
+        $bahan = $svc->materials()->first();
+        $id    = $bahan['product_id'];
+        $this->assertNull($bahan['harga_dasar']);
+
+        $this->post(route('analisa.kuota.bahan.save'), ['harga' => [$id => '350.000', 999999 => '1.000']])->assertSessionHasNoErrors();
+        $baru = $svc->materials()[$id];
+        $this->assertSame(350_000.0, $baru['price']);
+        $this->assertEqualsWithDelta(350_000 / $baru['sheet_area'], $baru['price_per_cm2'], 0.0001);
+        $this->assertEquals($bahan['price'], $baru['harga_beli'], 'Harga beli tetap terlihat untuk dibandingkan.');
+        $this->assertDatabaseMissing('custom_price_materials', ['product_id' => 999999]);
+
+        // Mengosongkan tebal & kecepatan di Pengaturan tidak menghapus harga dasar.
+        $this->post(route('analisa.harga-custom.pengaturan.bahan'), ['bahan' => [$id => ['tebal_mm' => '', 'cut_speed' => '']]])->assertSessionHasNoErrors();
+        $this->assertSame(350_000.0, $svc->materials()[$id]['price']);
+
+        // Dikosongkan = kembali ke harga beli terakhir.
+        $this->post(route('analisa.kuota.bahan.save'), ['harga' => [$id => '']])->assertSessionHasNoErrors();
+        $this->assertEquals($bahan['price'], $svc->materials()[$id]['price']);
+    }
 }

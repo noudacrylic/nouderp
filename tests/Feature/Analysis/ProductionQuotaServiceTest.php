@@ -228,7 +228,11 @@ class ProductionQuotaServiceTest extends TestCase
     public function test_halaman_kuota_menyimpan_dasar_tarif(): void
     {
         $this->actingAs(\App\Models\User::factory()->create(['role' => 'super_admin', 'is_active' => true]));
-        $this->get(route('analisa.kuota.index'))->assertOk()->assertSee('Jumlah mesin CNC');
+        $this->get(route('analisa.kuota.index'))->assertOk()->assertSee('Jumlah mesin CNC')->assertDontSee('Harga Dasar Akrilik');
+        $lembar = DB::table('products')->insertGetId(['sku' => 'LBR-2-TR', 'name' => 'Akrilik Lembaran 2 mm Bening', 'last_cost' => 308_000, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('production_raw_materials')->insert(['product_id' => $lembar, 'panjang' => 244, 'lebar' => 122, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('custom_price_materials')->insert(['product_id' => $lembar, 'harga_dasar' => 300_000, 'created_at' => now(), 'updated_at' => now()]);
+        $this->get(route('analisa.kuota.index'))->assertOk()->assertSee('Harga Dasar Akrilik')->assertSee('harga beli sudah di atas harga dasar');
         $this->post(route('analisa.kuota.basis.save'), ['jumlah' => [$this->cnc->id => '3']])->assertSessionHasNoErrors();
         $this->assertSame(3, $this->cnc->fresh()->tarif_jumlah_slot);
         app(AnalysisCache::class)->bump();

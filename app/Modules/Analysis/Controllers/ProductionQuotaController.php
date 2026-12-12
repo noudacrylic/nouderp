@@ -3,8 +3,10 @@
 namespace App\Modules\Analysis\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Analysis\Models\CustomPriceMaterial;
 use App\Modules\Analysis\Models\ProductionQuotaExcludedDate;
 use App\Modules\Analysis\Models\ProductionQuotaSlot;
+use App\Modules\Analysis\Services\CustomPriceService;
 use App\Modules\Analysis\Services\ProductionCostRateService;
 use App\Modules\Analysis\Services\ProductionQuotaService;
 use App\Modules\Production\Models\Department;
@@ -22,7 +24,7 @@ class ProductionQuotaController extends Controller
     {
     }
 
-    public function index(Request $request)
+    public function index(Request $request, CustomPriceService $hargaCustom)
     {
         $filters = [
             'months'      => (int) $request->input('months', ProductionCostRateService::DEFAULT_PERIOD_MONTHS),
@@ -33,6 +35,7 @@ class ProductionQuotaController extends Controller
         return view('erp.analisa.kuota.index', [
             'data'        => $this->service->build($filters),
             'filters'     => $filters,
+            'bahan'       => $hargaCustom->materials(),
             'departments' => Department::produksi()->where('is_active', 1)->orderBy('name')->get(),
         ]);
     }
@@ -91,6 +94,31 @@ class ProductionQuotaController extends Controller
         }
 
         return back()->with('success', 'Dasar tarif disimpan.');
+    }
+
+    /** Harga dasar per lembar untuk Harga Custom; kosong = ikut harga beli terakhir. */
+    public function saveMaterialBasis(Request $request, CustomPriceService $hargaCustom)
+    {
+        $data = $request->validate([
+            'harga'   => 'required|array',
+            'harga.*' => 'nullable|string|max:30',
+        ]);
+        $sah = $hargaCustom->materials()->keys()->all();
+
+        foreach ($data['harga'] as $productId => $isian) {
+            if (!in_array((int) $productId, $sah, true)) {
+                continue;
+            }
+            $harga = (float) clean_number(trim((string) $isian));
+
+            if ($harga > 0) {
+                CustomPriceMaterial::updateOrCreate(['product_id' => (int) $productId], ['harga_dasar' => $harga]);
+            } else {
+                CustomPriceMaterial::where('product_id', (int) $productId)->update(['harga_dasar' => null]);
+            }
+        }
+
+        return back()->with('success', 'Harga dasar akrilik disimpan.');
     }
 
     /** Slot pengandaian — mesin atau orang yang belum ada. */

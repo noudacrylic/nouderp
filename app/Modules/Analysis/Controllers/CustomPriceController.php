@@ -423,7 +423,9 @@ class CustomPriceController extends Controller
 
             // Dua-duanya kosong = kembali ke bawaan (tebal dari nama, kecepatan dari tebal).
             if ($tebal === '' && $speed === '') {
-                CustomPriceMaterial::where('product_id', $productId)->delete();
+                // Baris yang memegang harga dasar (diisi di Kuota Produksi) tidak boleh ikut hilang.
+                CustomPriceMaterial::where('product_id', $productId)->whereNull('harga_dasar')->delete();
+                CustomPriceMaterial::where('product_id', $productId)->update(['tebal_mm' => null, 'cut_speed' => null]);
                 continue;
             }
 

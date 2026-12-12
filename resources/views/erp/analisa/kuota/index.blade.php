@@ -143,6 +143,62 @@
         @endif
     </form>
 
+    {{-- Harga dasar akrilik: harga custom tidak ikut naik-turun tiap pembelian --}}
+    @if($bahan->isNotEmpty())
+        <form method="POST" action="{{ route('analisa.kuota.bahan.save') }}" id="harga-akrilik"
+              class="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden mb-4">
+            @csrf
+            <div class="px-5 py-3 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <div class="text-sm font-bold text-gray-800">Harga Dasar Akrilik (Harga Custom)</div>
+                    <p class="text-[11px] text-gray-500 mt-0.5">
+                        Harga per lembar yang dipakai Harga Custom. Kosongkan untuk ikut harga beli terakhir.
+                        Hanya untuk Harga Custom; HPP produk ready tetap memakai biaya bahan yang tercatat.
+                    </p>
+                </div>
+                <button class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-sm font-semibold">Simpan Harga Dasar</button>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm" style="min-width:720px">
+                    <thead class="bg-gray-50 text-[11px] uppercase text-gray-500">
+                        <tr>
+                            <th class="px-5 py-2 text-left font-bold">Bahan</th>
+                            <th class="px-3 py-2 text-right font-bold">Harga beli terakhir</th>
+                            <th class="px-3 py-2 text-right font-bold">Harga dasar</th>
+                            <th class="px-5 py-2 text-right font-bold">Selisih</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-50">
+                        @foreach($bahan as $m)
+                            @php $selisih = ($m['harga_dasar'] !== null && $m['harga_beli'] !== null) ? $m['harga_dasar'] - $m['harga_beli'] : null; @endphp
+                            <tr>
+                                <td class="px-5 py-2 font-semibold text-gray-800">{{ $m['name'] }}</td>
+                                <td class="px-3 py-2 text-right text-gray-700">
+                                    {{ $rp($m['harga_beli']) }}
+                                    @if($m['harga_beli_at'])<div class="text-[10px] text-gray-400">{{ $m['harga_beli_at'] }}</div>@endif
+                                </td>
+                                <td class="px-3 py-2 text-right">
+                                    <input type="text" inputmode="numeric" name="harga[{{ $m['product_id'] }}]"
+                                           value="{{ $m['harga_dasar'] !== null ? number_format($m['harga_dasar'], 0, ',', '.') : '' }}"
+                                           placeholder="{{ $m['harga_beli'] !== null ? number_format($m['harga_beli'], 0, ',', '.') : '' }}"
+                                           class="rupiah-input w-32 border border-gray-200 rounded-lg px-2 py-1 text-sm text-right">
+                                </td>
+                                <td class="px-5 py-2 text-right {{ $selisih !== null && $selisih < 0 ? 'text-red-600 font-semibold' : 'text-gray-600' }}">
+                                    @if($selisih === null)
+                                        —
+                                    @else
+                                        {{ $selisih < 0 ? '−' : '+' }}{{ $rp(abs($selisih)) }}
+                                        @if($selisih < 0)<div class="text-[10px]">harga beli sudah di atas harga dasar</div>@endif
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </form>
+    @endif
+
     {{-- Tabel per slot --}}
     <form method="POST" action="{{ route('analisa.kuota.slots.save') }}"
           class="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden mb-4">

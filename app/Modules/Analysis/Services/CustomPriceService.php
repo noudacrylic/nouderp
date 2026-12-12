@@ -208,7 +208,7 @@ class CustomPriceService
             ->orderBy('p.name')
             ->get([
                 'rm.product_id', 'rm.panjang', 'rm.lebar', 'p.sku', 'p.name', 'p.last_cost', 'p.cost_price',
-                'cm.tebal_mm', 'cm.cut_speed',
+                'cm.tebal_mm', 'cm.cut_speed', 'cm.harga_dasar',
             ]);
 
         $prices = $this->productPrices($rows->pluck('product_id')->all());
@@ -216,6 +216,10 @@ class CustomPriceService
         return $rows->mapWithKeys(function ($r) use ($prices) {
             $area  = (float) $r->panjang * (float) $r->lebar;
             $price = $prices[(int) $r->product_id] ?? ['price' => null, 'date' => null];
+            // Harga dasar yang ditetapkan menang atas harga beli terakhir, supaya harga jual tidak
+            // ikut naik-turun tiap pembelian (pemilik, 12 Des 2026).
+            $dasar = (float) $r->harga_dasar > 0 ? (float) $r->harga_dasar : null;
+            $pakai = $dasar ?? $price['price'];
 
             $tebal       = $r->tebal_mm !== null ? (float) $r->tebal_mm : $this->parseTebal($r->name);
             $tebalSource = $r->tebal_mm !== null ? 'diisi' : ($tebal !== null ? 'dari nama' : null);
@@ -229,9 +233,12 @@ class CustomPriceService
                 'sheet_p'       => (float) $r->panjang,
                 'sheet_l'       => (float) $r->lebar,
                 'sheet_area'    => $area,
-                'price'         => $price['price'],
-                'price_date'    => $price['date'],
-                'price_per_cm2' => ($price['price'] !== null && $area > 0) ? $price['price'] / $area : null,
+                'price'         => $pakai,
+                'price_date'    => $dasar === null ? $price['date'] : null,
+                'harga_dasar'   => $dasar,
+                'harga_beli'    => $price['price'],
+                'harga_beli_at' => $price['date'],
+                'price_per_cm2' => ($pakai !== null && $area > 0) ? $pakai / $area : null,
                 'tebal_mm'      => $tebal,
                 'tebal_source'  => $tebalSource,
                 'cut_speed'     => $speed,
