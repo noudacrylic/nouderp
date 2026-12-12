@@ -14,7 +14,8 @@ use App\Modules\Analysis\CustomPrice\Recipe;
  *   H (tumpukan kotak) = B·t + (B+1)·s            = 61,5
  *   D (dalam sekat)    = l + s                     = 15,3
  *   Dl (dalam luar)    = D + ruang kabel 5         = 20,3  (stop kontak & kabel di belakang sekat)
- *   Tinggi             = kaki 1,5 + H + branding 15 = 78
+ *   Tinggi             = kaki 1,5 + H + branding 15 = 78 (sheet awal; sejak 12 Des header menjorok
+ *                        1,5 + 2s menutupi kotak teratas → 75,9, lihat $masuk)
  *
  *   Samping            Tinggi × Dl      × 2
  *   Sekat V            H × D            × (K−1)
@@ -68,6 +69,7 @@ class BoxChargerRecipe implements Recipe
             'ruang_kabel'       => ['label' => 'Ruang kabel di belakang sekat',  'default' => 5,   'unit' => 'cm'],
             'kaki'              => ['label' => 'Tinggi kaki',                    'default' => 1.5, 'unit' => 'cm'],
             'branding_tinggi'   => ['label' => 'Tinggi tempat branding',         'default' => 15,  'unit' => 'cm'],
+            'header_masuk'      => ['label' => 'Header menjorok ke bawah menutupi kotak teratas (+ tebal)', 'default' => 1.5, 'unit' => 'cm'],
             'penahan_lebar'     => ['label' => 'Lebar penahan depan & pintu',    'default' => 1.5, 'unit' => 'cm'],
             'penahan_blk_lebar' => ['label' => 'Lebar penahan belakang',         'default' => 2,   'unit' => 'cm'],
             'pintu_kurang_p'    => ['label' => 'Pintu: panjang kotak dikurangi', 'default' => 2,   'unit' => 'cm'],
@@ -151,13 +153,17 @@ class BoxChargerRecipe implements Recipe
         $penBlk   = (float) $params['penahan_blk_lebar'];
         $kotak    = $K * $B;
         $branding = $input['branding'] ?? (float) $params['branding_tinggi'];
+        // Header menjorok ke bawah menutupi kotak teratas (pemilik 12 Des 2026):
+        //   tinggi = (kaki + s) + t1 + s + t2 + … + tB + (header − (1,5 + s))
+        // → dibanding tumpukan penuh (kaki + H + header) lebih pendek 1,5 + 2s. Tanpa header: tidak ada.
+        $masuk    = $branding > 0 ? (float) $params['header_masuk'] + 2 * $s : 0.0;
 
         $dariLuar = $input['ukuran'] === 'luar';
         if ($dariLuar) {
             // Kebalikan rumus luar di bawah: p/l/t yang diisi = lebar, kedalaman, tinggi total.
             $p = ($input['p'] - ($K + 1) * $s) / $K;
             $l = $input['l'] - $s - $ruang;
-            $t = ($input['t'] - $kaki - $branding - ($B + 1) * $s) / $B;
+            $t = ($input['t'] - $kaki - $branding + $masuk - ($B + 1) * $s) / $B;
             $min = [
                 'p' => $pintu ? $p - (float) $params['pintu_kurang_p'] : $p,
                 'l' => $l,
@@ -178,7 +184,7 @@ class BoxChargerRecipe implements Recipe
         $H      = $B * $t + ($B + 1) * $s;
         $D      = $l + $s;
         $Dl     = $D + $ruang;
-        $tinggi = $kaki + $H + $branding;
+        $tinggi = $kaki + $H + $branding - $masuk;
         // Pakai kaki (kaki > standar 1,5; pemilik 11 Des 2026): lantai kotak naik → atas-bawah 3 lembar,
         // kaki depan & belakang (kaki × W) sendiri; belakang hanya setinggi kotak (dibaut, bisa dibuka),
         // kaki belakang dilem mati.

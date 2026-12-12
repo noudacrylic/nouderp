@@ -879,9 +879,10 @@ class CustomPriceServiceTest extends TestCase
         $geo = $svc->geometry($bc->fresh(), $in);
         $this->assertTrue($geo['ok'], implode(' ', $geo['errors'] ?? []));
 
-        // Luas per bagian = kolom Luas × Jumlah di sheet (atas-bawah dikoreksi pemilik: 40,9 × 20,3).
+        // Luas per bagian = kolom Luas × Jumlah di sheet (atas-bawah dikoreksi pemilik: 40,9 × 20,3;
+        // tinggi samping 78 → 75,9 karena header menjorok 1,5 + 2 × tebal, pemilik 12 Des).
         $sheet = [
-            'Samping' => 1583.4 * 2, 'Sekat V' => 940.95, 'Sekat H' => 625.77 * 3, 'Atas dan bawah' => 40.9 * 20.3 * 2,
+            'Samping' => 75.9 * 20.3 * 2, 'Sekat V' => 940.95, 'Sekat H' => 625.77 * 3, 'Atas dan bawah' => 40.9 * 20.3 * 2,
             'Tempat stop kontak' => 2515.35, 'Belakang' => 2576.7, 'Tempat branding' => 613.5, 'Penahan depan' => 30.45 * 4,
             'Penahan pintu' => 92.25 * 8, 'Penahan belakang melintang' => 81.8 * 2, 'Penahan belakang tegak' => 123 * 2,
             'Ganjel pintu' => 12 * 24, 'Pintu' => 243 * 8,
@@ -897,7 +898,7 @@ class CustomPriceServiceTest extends TestCase
 
         // Aksesoris = total sheet Rp199.900 (kabel 3 + 0,4×8 = 6,2 m; baut 6 + 4×8 = 38).
         $this->assertEqualsWithDelta(199_900, $geo['accessory_cost'], 0.01);
-        $this->assertSame('2 x 4 kotak @ 20 x 15 x 15 cm (luar 40,9 x 20,3 x 78 cm)', $geo['description']);
+        $this->assertSame('2 x 4 kotak @ 20 x 15 x 15 cm (luar 40,9 x 20,3 x 75,9 cm)', $geo['description']);
 
         // Rakit: 51 komponen dilem (pintu tidak) + aksesoris dari CCTV per kotak
         // (stop kontak 345 + kabel 225 + pintu-engsel 375 dtk; kunci dipasang pelanggan).
@@ -919,10 +920,10 @@ class CustomPriceServiceTest extends TestCase
         $this->assertNotContains('Sekat V', array_column($satu['panels'], 'bagian'));
 
         // Ukuran luar dari pelanggan (40,9 x 20,3 x 78) → kotak 20 x 15 x 15, panel sama persis.
-        $luar = $svc->geometry($bc->fresh(), ['ukuran' => 'luar', 'p' => '40,9', 'l' => '20,3', 't' => '78'] + $in);
+        $luar = $svc->geometry($bc->fresh(), ['ukuran' => 'luar', 'p' => '40,9', 'l' => '20,3', 't' => '75,9'] + $in);
         $this->assertTrue($luar['ok'], implode(' ', $luar['errors'] ?? []));
         $this->assertEqualsWithDelta($geo['area_total'], $luar['area_total'], 0.01);
-        $this->assertSame('2 x 4 kotak @ 20 x 15 x 15 cm (luar 40,9 x 20,3 x 78 cm, dihitung dari ukuran luar)', $luar['description']);
+        $this->assertSame('2 x 4 kotak @ 20 x 15 x 15 cm (luar 40,9 x 20,3 x 75,9 cm, dihitung dari ukuran luar)', $luar['description']);
 
         $this->assertSame('Ukuran tiap kotak (dalam): 20 x 15 x 15 cm · pintu 18 x 13,5 cm', $luar['info'][0]);
 
@@ -935,7 +936,7 @@ class CustomPriceServiceTest extends TestCase
 
         // Tinggi header bisa diubah per pesanan: 8 cm → kotak lebih tinggi; 0 = tanpa panel branding.
         $header = $svc->geometry($bc->fresh(), ['ukuran' => 'luar', 'p' => '40,9', 'l' => '20,3', 't' => '78', 'branding' => '8'] + $in);
-        $this->assertSame('Ukuran tiap kotak (dalam): 20 x 15 x 16,8 cm · pintu 18 x 15,3 cm', $header['info'][0]);
+        $this->assertSame('Ukuran tiap kotak (dalam): 20 x 15 x 17,3 cm · pintu 18 x 15,8 cm', $header['info'][0]);
         $tanpa = $svc->geometry($bc->fresh(), ['branding' => '0'] + $in);
         $this->assertNotContains('Tempat branding', array_column($tanpa['panels'], 'bagian'));
         $this->assertEqualsWithDelta(63, $tanpa['outer']['t'], 0.01);
@@ -955,18 +956,18 @@ class CustomPriceServiceTest extends TestCase
         // Tanpa colokan: tanpa ruang kabel (samping 56,7 x 21,3), tanpa tempat stop kontak/steker/kabel.
         $tc = $svc->geometry($bc->fresh(), ['colokan' => 'tidak'] + $tiga);
         $l = $luasDari($tc);
-        $this->assertEqualsWithDelta(1207.71 * 2, $l['Samping'], 0.01);
+        $this->assertEqualsWithDelta(54.6 * 21.3 * 2, $l['Samping'], 0.01);
         $this->assertEqualsWithDelta(21.3 * 1.5 * 3, $l['Penahan depan'], 0.01);
         $this->assertEqualsWithDelta(322 * 9, $l['Pintu'], 0.01);
         $this->assertArrayNotHasKey('Tempat stop kontak', $l);
         $this->assertEquals(['PRD00005' => 9.0, 'PRD00004' => 9.0, 'Baut' => 42.0], $aks($tc));
         $this->assertEqualsWithDelta(9 * 375, $tc['aksesoris_detik'], 0.01);
-        $this->assertStringContainsString('@ 30 x 21 x 13 cm, tanpa colokan (luar 91,2 x 21,3 x 56,7 cm)', $tc['description']);
+        $this->assertStringContainsString('@ 30 x 21 x 13 cm, tanpa colokan (luar 91,2 x 21,3 x 54,6 cm)', $tc['description']);
 
         // Tanpa pintu: ruang kabel tetap (26,3), tanpa penahan pintu/ganjel/pintu/engsel/kunci, baut 6.
         $tp = $svc->geometry($bc->fresh(), ['pintu' => 'tidak'] + $tiga);
         $l = $luasDari($tp);
-        $this->assertEqualsWithDelta(1491.21 * 2, $l['Samping'], 0.01);
+        $this->assertEqualsWithDelta(54.6 * 26.3 * 2, $l['Samping'], 0.01);
         $this->assertEqualsWithDelta(3666.24, $l['Tempat stop kontak'], 0.01);
         $this->assertEqualsWithDelta(39.45 * 3, $l['Penahan depan'], 0.01);
         foreach (['Penahan pintu', 'Ganjel pintu', 'Pintu'] as $b) {
@@ -977,14 +978,14 @@ class CustomPriceServiceTest extends TestCase
 
         // Kaki lebih tinggi: samping & belakang ikut memanjang.
         $kk = $svc->geometry($bc->fresh(), ['kaki' => '10'] + $tiga);
-        $this->assertEqualsWithDelta(1.5 + 40.2 + 15 + 8.5, $kk['outer']['t'], 0.01);
+        $this->assertEqualsWithDelta(1.5 + 40.2 + 15 + 8.5 - 2.1, $kk['outer']['t'], 0.01);
         // Pakai kaki (> 1,5): belakang setinggi kotak saja, kaki depan + belakang sendiri, atas-bawah 3.
         $lk = $luasDari($kk);
         $this->assertEqualsWithDelta(40.2 * 91.2, $lk['Belakang'], 0.01);
         $this->assertEqualsWithDelta(91.2 * 10, $lk['Kaki depan'], 0.01);
         $this->assertEqualsWithDelta(91.2 * 10, $lk['Kaki belakang'], 0.01);
         $this->assertEqualsWithDelta(91.2 * 26.3 * 3, $lk['Atas dan bawah'], 0.01);
-        $this->assertEqualsWithDelta(65.2 * 26.3 * 2, $lk['Samping'], 0.01);
+        $this->assertEqualsWithDelta(63.1 * 26.3 * 2, $lk['Samping'], 0.01);
         // Pakai kaki: tambahan setting dari param setting_kaki (bawaan 0), kolom kuning di baris Setting.
         $this->assertSame('setting_kaki', $kk['setup_extra_param']);
         $bc->update(['params' => array_merge($bc->fresh()->params ?? [], ['setting_kaki' => 25000])]);
@@ -1012,10 +1013,10 @@ class CustomPriceServiceTest extends TestCase
         $this->assertStringContainsString('Ukuran luar terlalu kecil', implode(' ', $kecil['errors']));
 
         $this->actingAs($user)->get(route('analisa.harga-custom.index', ['kategori' => 'box_charger'] + $in))
-            ->assertOk()->assertSee('Kotak kesamping')->assertSee('luar 40,9 x 20,3 x 78 cm')->assertSee('Ukuran tiap kotak (dalam): 20 x 15 x 15 cm');
+            ->assertOk()->assertSee('Kotak kesamping')->assertSee('luar 40,9 x 20,3 x 75,9 cm')->assertSee('Ukuran tiap kotak (dalam): 20 x 15 x 15 cm');
         $this->actingAs($user)->getJson(route('crm.inbox.harga-custom.hitung', ['kategori' => 'box_charger'] + $in))
             ->assertOk()->assertJson(['ok' => true])->assertJsonPath('info.0', 'Ukuran tiap kotak (dalam): 20 x 15 x 15 cm · pintu 18 x 13,5 cm')
             ->assertJsonPath('berat.gram', (int) ceil(max($geo['weight_kg'], $geo['volumetric_kg']) * 1000))
-            ->assertJsonPath('berat.dim', [50.9, 30.3, 88]);
+            ->assertJsonPath('berat.dim', [50.9, 30.3, 85.9]);
     }
 }
