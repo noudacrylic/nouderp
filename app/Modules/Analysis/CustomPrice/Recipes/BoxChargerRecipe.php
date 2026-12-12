@@ -153,10 +153,10 @@ class BoxChargerRecipe implements Recipe
         $penBlk   = (float) $params['penahan_blk_lebar'];
         $kotak    = $K * $B;
         $branding = $input['branding'] ?? (float) $params['branding_tinggi'];
-        // Header menjorok ke bawah menutupi kotak teratas (pemilik 12 Des 2026):
-        //   tinggi = (kaki + s) + t1 + s + t2 + … + tB + (header − (1,5 + s))
-        // → dibanding tumpukan penuh (kaki + H + header) lebih pendek 1,5 + 2s. Tanpa header: tidak ada.
-        $masuk    = $branding > 0 ? (float) $params['header_masuk'] + 2 * $s : 0.0;
+        // Header menjorok ke bawah menutupi kotak teratas (pemilik 12 Des 2026, dicek dgn gambar asli):
+        //   tinggi = (kaki + s) + t1 + s + t2 + … + s + tB + (header − 1,5)
+        // → dibanding tumpukan penuh (kaki + H + header) lebih pendek 1,5 + s (tutup atas). Tanpa header: tidak ada.
+        $masuk    = $branding > 0 ? (float) $params['header_masuk'] + $s : 0.0;
 
         $dariLuar = $input['ukuran'] === 'luar';
         if ($dariLuar) {
