@@ -58,10 +58,10 @@ class AgenTools
     {
         return match ($agen->kode) {
             CrmAgent::PENYAMBUTAN => [$this->skemaCariProduk(), $this->skemaLempar()],
-            CrmAgent::CS_SHOPEE   => [$this->skemaCekStok(), $this->skemaInfoPesanan(), $this->skemaDeskripsiProduk(), $this->skemaUsulkan()],
+            CrmAgent::CS_SHOPEE   => [$this->skemaCekStok(), $this->skemaInfoPesanan(), $this->skemaDeskripsiProduk(), $this->skemaHargaCustom(), $this->skemaUsulkan()],
             // Nama alat sama dengan CS Shopee (daftar tanya-jawab menyebutnya), isinya untuk WhatsApp:
             // harga & link web boleh, pesanan = SO ERP pelanggan ini.
-            CrmAgent::CS_WHATSAPP => [$this->skemaCekStokWa(), $this->skemaInfoPesananWa(), $this->skemaDeskripsiProduk(), $this->skemaCekOngkir(), $this->skemaBuatPesanan(), $this->skemaUsulkan(true)],
+            CrmAgent::CS_WHATSAPP => [$this->skemaCekStokWa(), $this->skemaInfoPesananWa(), $this->skemaDeskripsiProduk(), $this->skemaCekOngkir(), $this->skemaBuatPesanan(), $this->skemaHargaCustom(), $this->skemaUsulkan(true)],
             // Penjualan & cetak belum dikerjakan; keduanya minimal punya pintu
             // menyerah supaya tidak pernah terjebak mengarang jawaban.
             default => [$this->skemaLempar()],
@@ -83,6 +83,7 @@ class AgenTools
             'deskripsi_produk'  => $this->deskripsiProduk($input, ! $wa),
             'cek_ongkir'        => $wa ? $this->cekOngkir($input, $percakapan) : ['content' => 'Alat cek_ongkir hanya untuk WhatsApp.'],
             'buat_pesanan'      => $wa ? $this->buatPesanan($input, $percakapan) : ['content' => 'Alat buat_pesanan hanya untuk WhatsApp.'],
+            'hitung_harga_custom' => ['content' => app(\App\Modules\CRM\Services\HargaCustomAiService::class)->hitung($input, $wa ? 'wa' : 'shopee')['teks']],
             'usulkan_balasan'   => $this->usulkan($input),
             default             => ['content' => 'Alat "' . $nama . '" tidak ada. Jangan panggil lagi.'],
         };
@@ -916,6 +917,51 @@ class AgenTools
         return collect($r['order_list'] ?? [])
             ->mapWithKeys(fn ($o) => [(string) $o['order_sn'] => trim((string) data_get($o, 'recipient_address.state'))])
             ->filter(fn (string $p) => $p !== '' && ! str_contains($p, '*'))->all();
+    }
+
+    /* ---------------------------------------------------- harga custom */
+
+    /**
+     * Harga custom dari rumus Harga Custom (keputusan owner 12 Des 2026). Hanya kategori sederhana;
+     * Box Charger, kotak, dan produk tanpa rumus tetap dikumpulkan datanya lalu dilempar ke owner.
+     */
+    private function skemaHargaCustom(): array
+    {
+        $bahan = fn (string $ket) => [
+            'type' => 'object',
+            'description' => $ket,
+            'properties' => [
+                'tebal_mm' => ['type' => 'number', 'description' => 'Tebal akrilik mm: 2, 3, atau 5.'],
+                'warna'    => ['type' => 'string', 'enum' => \App\Modules\CRM\Services\HargaCustomAiService::WARNA],
+            ],
+        ];
+
+        return [
+            'name'        => 'hitung_harga_custom',
+            'description' => 'Hitung harga produk CUSTOM (ukuran/bahan di luar katalog) dari rumus produksi. HANYA untuk: '
+                . 'mahar (frame/box mahar), tempat_obat, frame_poster, nama_meja, tutup_seserahan. Box Charger, kotak, '
+                . 'dan produk lain TIDAK — kumpulkan datanya lalu lempar ke owner. Panggil setelah ukuran, jumlah, '
+                . 'dan tebal diketahui. Tebal/warna kosong = bahan bawaan (bening 2 mm).',
+            'input_schema' => [
+                'type'       => 'object',
+                'properties' => [
+                    'kategori' => ['type' => 'string', 'enum' => array_keys(\App\Modules\CRM\Services\HargaCustomAiService::KATEGORI)],
+                    'panjang'  => ['type' => 'number', 'description' => 'cm. Mahar/tempat obat/seserahan: panjang. Frame poster: panjang frame. Nama meja: panjang muka.'],
+                    'lebar'    => ['type' => 'number', 'description' => 'cm. Tidak dipakai nama meja.'],
+                    'tinggi'   => ['type' => 'number', 'description' => 'cm. Mahar: tebal/kedalaman frame (mis. 6). Tempat obat & seserahan: tinggi. Nama meja: tinggi muka (bawaan 7). Frame poster: kosongkan.'],
+                    'jumlah'   => ['type' => 'integer', 'description' => 'Jumlah pcs pesanan.'],
+                    'tebal_mm' => ['type' => 'number', 'description' => 'Tebal bahan utama mm: 2, 3, atau 5.'],
+                    'warna'    => ['type' => 'string', 'enum' => \App\Modules\CRM\Services\HargaCustomAiService::WARNA, 'description' => 'Warna bahan utama.'],
+                    'bahan_kedua' => $bahan('Hanya bila pembeli minta bagian ini beda bahan: tutup (mahar), lapis 2 (frame poster), alas (seserahan).'),
+                    'kantong'  => ['type' => 'boolean', 'description' => 'Tempat obat: pakai kantong depan (bawaan ya).'],
+                    'alas'     => ['type' => 'boolean', 'description' => 'Tutup seserahan: pakai alas (bawaan tidak).'],
+                    'sisi'     => ['type' => 'integer', 'enum' => [1, 2], 'description' => 'Nama meja: 1 sisi (bentuk L) atau 2 sisi (bentuk V).'],
+                    'pen'      => ['type' => 'integer', 'description' => 'Frame poster: jumlah pen (bawaan 4, frame besar 6).'],
+                    'packing_kayu' => ['type' => 'boolean', 'description' => 'Pakai packing kayu (luar Jawa / pembeli minta).'],
+                ],
+                'required' => ['kategori', 'jumlah'],
+            ],
+        ];
     }
 
     private function skemaUsulkan(bool $wa = false): array

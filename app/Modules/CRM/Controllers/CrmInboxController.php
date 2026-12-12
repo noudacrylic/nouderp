@@ -966,6 +966,8 @@ class CrmInboxController extends Controller
             // Pesanan yang disiapkan AI (WA): ringkasan + tombol "Buat pesanan & sisipkan tautan bayar".
             'pesanan'   => $s->pesanan ? $s->pesanan_ringkasan : null,
             'pesanan_url' => $s->pesanan ? route('crm.inbox.saran-ai.pesanan', [$conversation->id, $s->id]) : null,
+            // Harga custom hitungan AI: ditahan, admin mengecek angkanya sebelum Pakai.
+            'harga_custom' => $s->harga_custom,
         ] : null]);
     }
 

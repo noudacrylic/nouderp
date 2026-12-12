@@ -179,6 +179,11 @@ class SaranAiService
             $teks = 'baik kak, ini rincian pesanan & tautan pembayarannya ya 🙏';
         }
 
+        // Harga custom dari rumus (alat hitung_harga_custom) yang disebut di balasan: ditahan untuk admin.
+        $hargaCustom = collect($hasil['jejak'])->filter(fn ($j) => ($j['alat'] ?? null) === 'hitung_harga_custom'
+            && str_starts_with((string) ($j['hasil'] ?? ''), HargaCustomAiService::HASIL_OK))->map(fn ($j) => trim(str_replace(HargaCustomAiService::PETUNJUK, '', (string) $j['hasil'])))->implode("\n\n");
+        $hargaCustom = $hargaCustom !== '' && str_contains(mb_strtolower($teks), 'rp') ? $hargaCustom : null;
+
         $saran = CrmSaranAi::create([
             'conversation_id'  => $c->id,
             'untuk_message_id' => $pesan->id,
@@ -192,6 +197,7 @@ class SaranAiService
             'pesanan_ringkasan' => $siap && !$lempar
                 ? trim(mb_substr((string) $siap['hasil'], mb_strlen(\App\Modules\CRM\Agents\AgenTools::PESANAN_SIAP)), " \n")
                 : null,
+            'harga_custom'     => $hargaCustom,
         ]);
 
         // Dicatat SEBELUM dioper: chat yang baru saja dioper AI masih boleh menerima kalimat oper-nya.
@@ -245,6 +251,15 @@ class SaranAiService
         // Profiling custom hanya untuk chat yang masih milik AI (belum dioper ke manusia).
         if ($milikManusia) {
             $this->kabarAdminOffline($c, $pesan, $saran, $mode, $luarJam);
+
+            return;
+        }
+
+        // Harga custom hitungan AI dicek admin dulu (keputusan owner 12 Des 2026) — saklar
+        // crm.agen.harga_custom_otomatis dinyalakan setelah beberapa hari terbukti tepat.
+        if ($saran->harga_custom && !config('crm.agen.harga_custom_otomatis')) {
+            $saran->update(['catatan' => 'Harga custom — cek dulu sebelum dikirim.']);
+            $this->tandaiMenungguAdmin($c);
 
             return;
         }

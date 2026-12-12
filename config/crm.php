@@ -344,6 +344,10 @@ return [
             'cs-whatsapp' => (bool) env('CRM_AGEN_BACA_GAMBAR_CS_WHATSAPP', true),
         ],
 
+        // Saran berisi harga custom (alat hitung_harga_custom) dikirim otomatis? Mati = ditahan
+        // untuk dicek admin (keputusan owner 12 Des 2026); nyalakan setelah terbukti tepat.
+        'harga_custom_otomatis' => (bool) env('CRM_AGEN_HARGA_CUSTOM_OTOMATIS', false),
+
         // Per agen — model berpikir (Opus 5.5) memakai jatah ini juga untuk berpikirnya.
         'maks_token_per' => ['cs-shopee' => 4096, 'cs-whatsapp' => 4096],
 

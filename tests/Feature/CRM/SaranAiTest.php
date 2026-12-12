@@ -79,7 +79,7 @@ class SaranAiTest extends TestCase
         $this->assertCount(1, $this->claude->diterima, 'Alat usulkan_balasan menutup giliran — tanpa putaran tambahan.');
         $this->assertSame('claude-haiku-5-5', $muatan['model']);
         $this->assertSame(['effort' => 'low'], $muatan['output_config']);
-        $this->assertSame(['cek_stok', 'info_pesanan', 'deskripsi_produk', 'usulkan_balasan'], array_column($muatan['tools'], 'name'));
+        $this->assertSame(['cek_stok', 'info_pesanan', 'deskripsi_produk', 'hitung_harga_custom', 'usulkan_balasan'], array_column($muatan['tools'], 'name'));
         $this->assertStringContainsString('Jl. Suren Raya No.25A', $muatan['system'][0]['text'], 'Pengetahuan = daftar tanya-jawab.');
 
         $this->artisan('crm:saran-ai')->assertSuccessful();

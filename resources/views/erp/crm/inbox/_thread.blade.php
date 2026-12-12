@@ -573,6 +573,11 @@
                             <span class="text-violet-500" x-text="saran?.alasan ?? ''"></span>
                         </div>
                         <div x-show="saran?.teks" class="mt-1 whitespace-pre-line text-gray-800" x-text="saran?.teks ?? ''"></div>
+                        {{-- Harga custom dari rumus (alat hitung_harga_custom): ditahan sampai admin mengecek & Pakai. --}}
+                        <div x-show="saran?.harga_custom" class="mt-2 rounded border border-amber-300 bg-amber-50 px-2 py-1.5">
+                            <div class="text-xs font-semibold text-amber-800">💰 Harga custom dihitung AI dari rumus — cek dulu sebelum Pakai</div>
+                            <div class="mt-1 whitespace-pre-line text-xs text-gray-700" x-text="saran?.harga_custom ?? ''"></div>
+                        </div>
                         {{-- Pesanan yang disiapkan AI (WA, produk ready): SO draft + tautan bayar baru dibuat saat diklik. --}}
                         <div x-show="saran?.pesanan" class="mt-2 rounded border border-emerald-300 bg-white px-2 py-1.5">
                             <div class="text-xs font-semibold text-emerald-800">🛒 Pesanan siap dibuat (dicek ulang saat diklik)</div>

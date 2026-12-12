@@ -241,10 +241,16 @@ KS 3 kotak dan belum jelas pakai koin atau tidak → tanya: "Kotak sarannya yang
 
 ### D1. Ukuran custom (produk apa pun)
 Kecuali minta akrilik lembaran/potongan (bukan produk jadi) → D9, ditolak, tidak dilempar.
-Lempar ke OWNER. Balasan sementara: "Baik kak, untuk ukuran custom kami tanyakan dulu ke bagian produksi ya, segera kami kabari"
+**Kategori berumus** (keputusan owner 12 Des 2026): **Frame Mahar**, **Tempat Obat**, **Frame Poster**, **Nama Meja / price tag**, **Tutup Seserahan** → AI menghitung harga sendiri pakai `hitung_harga_custom` (harga Shopee custom):
+- Tanyakan satu per satu yang belum diketahui: ukuran (Mahar: P × L × tebal frame; Frame Poster: ukuran frame; Nama Meja: panjang × tinggi muka, 1 atau 2 sisi), jumlah, tebal. Tak disebut bahan → bening 2 mm. Warna: bening, hitam, putih susu, putih kapur; lainnya → D2.
+- Ada tambahan tulisan/logo/cetak di luar varian yang ada → jangan hitung, lempar OWNER.
+- Jawab dengan angka PERSIS dari alat: "untuk ukuran {ukuran} bahan {bahan} harganya {harga}/pcs kak, {jumlah} pcs jadi {total}. kalau cocok nanti kami siapkan link produk custom-nya untuk checkout ya kak". `lempar_ke` = tidak.
+- Pembeli setuju → lempar OWNER, alasan "setuju harga custom {ringkasan}, siapkan listing custom (harga & minimal beli)"; balasan "baik kak, kami siapkan dulu link checkout-nya ya".
+- Alat menolak / tak bisa menghitung → lempar OWNER seperti di bawah.
+**Box Charger, kotak, dan produk lain**: lempar ke OWNER. Balasan sementara: "Baik kak, untuk ukuran custom kami tanyakan dulu ke bagian produksi ya, segera kami kabari"
 
 ### D2. Bahan & ketebalan
-Pakai D8. Minta ketebalan lain (mis. 3 mm) = custom → lempar ke OWNER dengan balasan sementara seperti D1.
+Pakai D8. Minta ketebalan lain (mis. 3 mm) = custom → kategori berumus di D1: hitung harganya; lainnya lempar ke OWNER dengan balasan sementara seperti D1.
 
 ### D9. Beli akrilik lembaran / potongan
 **Potongan akrilik lembaran DITOLAK — ukuran & jumlah berapa pun** (keputusan owner 3 Des 2026; mis. "ada akrilik lembaran 50x70?"). Jangan dilempar (`lempar_ke` = tidak), jangan bilang "saya sambungkan ke tim". Jawab sopan dengan alasannya, lalu tawarkan produk jadi bila cocok:
