@@ -619,4 +619,26 @@ class JubelioMitraDropshipTest extends TestCase
         $this->post(route('analisa.harga.dropship.save', $this->productId), ['price' => ''])->assertSessionHas('success');
         $this->assertSame([], app(MitraDropshipService::class)->hargaStandar());
     }
+
+    /** Halaman Dropship hanya memuat produk di daftar; masuk daftar tanpa harga belum tampil ke partner. */
+    public function test_halaman_dropship_hanya_menampilkan_daftar(): void
+    {
+        $this->actingAs(\App\Models\User::factory()->create(['role' => 'super_admin', 'is_active' => true]));
+        $lain = Product::create(['sku' => 'TB-1', 'name' => 'Tempat Brosur A5', 'sale_type' => 'ready', 'base_unit' => 'pcs', 'base_price' => 26000, 'is_active' => true, 'is_sellable' => true]);
+
+        $this->get(route('analisa.harga.dropship'))->assertOk()->assertDontSee('Akrilik A4')->assertDontSee('Tempat Brosur A5');
+        $this->get(route('analisa.harga.dropship', ['tampil' => 'luar', 'search' => 'brosur']))->assertOk()
+            ->assertSee('Masukkan 1 hasil pencarian')->assertDontSee('Akrilik A4');
+
+        $this->post(route('analisa.harga.dropship.daftar'), ['product_ids' => [$lain->id]])->assertSessionHas('success');
+        $this->get(route('analisa.harga.dropship'))->assertOk()->assertSee('Tempat Brosur A5')->assertDontSee('Akrilik A4');
+        $this->assertSame([], app(MitraDropshipService::class)->hargaStandar(), 'belum berharga = belum ditawarkan');
+
+        $this->post(route('analisa.harga.dropship.save', $lain->id), ['price' => '15.000']);
+        $this->post(route('analisa.harga.dropship.daftar'), ['product_ids' => [$lain->id]]);
+        $this->assertEqualsWithDelta(15000.0, app(MitraDropshipService::class)->hargaStandar()[$lain->id], 0.01, 'harga tak tertimpa');
+
+        $this->delete(route('analisa.harga.dropship.keluar', $lain->id))->assertSessionHas('success');
+        $this->get(route('analisa.harga.dropship'))->assertOk()->assertDontSee('TB-1'); // nama masih ada di pesan sukses
+    }
 }

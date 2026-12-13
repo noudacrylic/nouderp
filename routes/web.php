@@ -1842,6 +1842,8 @@ Route::prefix('erp/analisa')->name('analisa.')->group(function () {
     Route::post('harga/potongan',         [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'saveComponent'])->name('harga.component.save');
     Route::delete('harga/potongan/{id}',  [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'destroyComponent'])->whereNumber('id')->name('harga.component.destroy');
     Route::post('harga/{productId}',          [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'savePrice'])->whereNumber('productId')->name('harga.save');
+    Route::post('harga/dropship/daftar', [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'tambahDaftarDropship'])->name('harga.dropship.daftar');
+    Route::delete('harga/{productId}/dropship', [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'keluarkanDaftarDropship'])->whereNumber('productId')->name('harga.dropship.keluar');
     Route::post('harga/{productId}/dropship', [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'saveDropship'])->whereNumber('productId')->name('harga.dropship.save');
     Route::post('harga/{productId}/grosir',   [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'saveGrosir'])->whereNumber('productId')->name('harga.grosir.save');
     Route::post('harga/{productId}/afiliasi', [\App\Modules\Analysis\Controllers\ProductPriceController::class, 'saveAfiliasi'])->whereNumber('productId')->name('harga.afiliasi.save');

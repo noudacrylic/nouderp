@@ -20,7 +20,7 @@
                 <strong>Saran jual</strong> = harga produk yang sama di toko Shopee Noud. Untung partner dihitung setelah
                 potongan Shopee {{ $angka($shopee['fee']['percent']) }}%
                 @if($shopee['fee']['fixed'] > 0) + {{ $rp($shopee['fee']['fixed']) }}/pesanan @endif
-                (perkiraan, memakai potongan toko Shopee Noud). Sudah {{ $jumlahStandar }} produk berharga dropship.
+                (perkiraan, memakai potongan toko Shopee Noud). {{ $jumlahStandar }} dari {{ $jumlahDaftar }} produk di daftar sudah berharga.
             </p>
         </div>
         <a href="{{ route('sales.mitra.index') }}"
@@ -39,9 +39,10 @@
         <div>
             <label class="block text-xs font-bold text-slate-500 mb-1">Tampilkan</label>
             <select name="tampil" class="border border-slate-200 rounded-xl px-3 py-2 text-sm">
-                <option value="semua"  @selected($tampil === 'semua')>Semua produk</option>
-                <option value="ada"    @selected($tampil === 'ada')>Sudah ada harga dropship</option>
-                <option value="kosong" @selected($tampil === 'kosong')>Belum ada harga dropship</option>
+                <option value="daftar" @selected($tampil === 'daftar')>Daftar dropship</option>
+                <option value="kosong" @selected($tampil === 'kosong')>Daftar dropship, belum berharga</option>
+                <option value="ada"    @selected($tampil === 'ada')>Daftar dropship, sudah berharga</option>
+                <option value="luar"   @selected($tampil === 'luar')>Produk lain (untuk ditambahkan)</option>
             </select>
         </div>
         <div>
@@ -58,6 +59,16 @@
         @endif
         <div class="ml-auto">@include('erp._partials.per-page-select')</div>
     </form>
+
+    @if($tampil !== 'luar')
+        <p class="text-xs text-slate-500 mb-3"><a href="{{ route('analisa.harga.dropship', ['tampil' => 'luar']) }}" class="text-blue-600 hover:underline">+ Tambah produk ke daftar dropship</a></p>
+    @elseif($idHasilCari)
+        <form method="POST" action="{{ route('analisa.harga.dropship.daftar') }}" class="mb-3">
+            @csrf
+            @foreach($idHasilCari as $idCari)<input type="hidden" name="product_ids[]" value="{{ $idCari }}">@endforeach
+            <button class="border border-blue-200 text-blue-700 hover:bg-blue-50 px-3 py-1.5 rounded-lg text-xs font-semibold">+ Masukkan {{ count($idHasilCari) }} hasil pencarian ke daftar</button>
+        </form>
+    @endif
 
     <div class="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
@@ -80,6 +91,18 @@
                             <td class="px-5 py-3">
                                 <div class="font-semibold text-slate-800">{{ $row['product']['name'] }}</div>
                                 <div class="text-xs font-mono font-semibold text-blue-600">{{ $row['product']['sku'] }}</div>
+                                @if($row['terdaftar'])
+                                    <form method="POST" action="{{ route('analisa.harga.dropship.keluar', $pid) }}" onsubmit="return confirm('Keluarkan produk ini dari daftar dropship? Harga dropship-nya ikut terhapus.')">
+                                        @csrf @method('DELETE')
+                                        <button class="text-[11px] text-slate-400 hover:text-red-600 hover:underline">Keluarkan</button>
+                                    </form>
+                                @else
+                                    <form method="POST" action="{{ route('analisa.harga.dropship.daftar') }}">
+                                        @csrf
+                                        <input type="hidden" name="product_ids[]" value="{{ $pid }}">
+                                        <button class="text-[11px] text-blue-600 hover:underline">+ Masukkan daftar</button>
+                                    </form>
+                                @endif
                             </td>
 
                             <td class="px-3 py-3 text-right tabular-nums font-bold text-slate-800">{{ $rp($row['hpp']) }}</td>
@@ -122,7 +145,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="px-5 py-12 text-center text-slate-400">Tidak ada produk.</td>
+                            <td colspan="7" class="px-5 py-12 text-center text-slate-400">{{ $jumlahDaftar ? 'Tidak ada produk.' : 'Daftar dropship masih kosong. Klik “+ Tambah produk ke daftar dropship”.' }}</td>
                         </tr>
                     @endforelse
                 </tbody>

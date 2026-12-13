@@ -65,6 +65,9 @@ class ProductPriceController extends Controller
      * partner yang menanggung potongan marketplace) dan untung partner bila ia menjual di
      * harga Shopee Noud (saran) setelah potongan Shopee. Potongan Shopee di sini memakai
      * potongan toko Shopee Noud sebagai perkiraan.
+     *
+     * Yang tampil bawaan hanya DAFTAR DROPSHIP: produk yang punya baris kanal `dropship`,
+     * walau harganya masih kosong. Partner tetap hanya melihat yang sudah berharga.
      */
     public function dropship(Request $request)
     {
@@ -74,15 +77,17 @@ class ProductPriceController extends Controller
         $persen = (float) $shopee['fee']['percent'];
         $tetap  = (float) $shopee['fee']['fixed'];
 
-        $standar = ProductChannelPrice::where('channel', \App\Modules\Sales\Services\MitraDropshipService::KANAL_STANDAR)
-            ->where('price', '>', 0)->pluck('price', 'product_id');
+        $daftar = ProductChannelPrice::where('channel', \App\Modules\Sales\Services\MitraDropshipService::KANAL_STANDAR)
+            ->pluck('price', 'product_id');
+        $standar = $daftar->filter(fn ($v) => (float) $v > 0);
 
         $rows = $this->pricing->rows('shopee', $this->hppFilters(), null, $shopee['fee'])
-            ->map(function ($r) use ($standar, $persen, $tetap) {
+            ->map(function ($r) use ($daftar, $standar, $persen, $tetap) {
                 $harga = isset($standar[$r['product']['id']]) ? (float) $standar[$r['product']['id']] : null;
 
                 return $r + [
                     'dropship' => $harga,
+                    'terdaftar' => $daftar->has($r['product']['id']),
                     'noud'     => PricingMath::scenario($r['hpp'], $harga, 0, 0),
                     'partner'  => PricingMath::scenario($harga, $harga === null ? null : $r['price'], $r['fee_percent'] ?? $persen, $tetap),
                 ];
@@ -92,12 +97,16 @@ class ProductPriceController extends Controller
             $rows = $rows->filter(fn ($r) => stripos((string) $r['product']['name'], $search) !== false
                 || stripos((string) $r['product']['sku'], $search) !== false);
         }
-        $tampil = $request->input('tampil', 'semua');
-        if ($tampil === 'ada') {
-            $rows = $rows->filter(fn ($r) => $r['dropship'] !== null);
-        } elseif ($tampil === 'kosong') {
-            $rows = $rows->filter(fn ($r) => $r['dropship'] === null);
-        }
+        $tampil = in_array($request->input('tampil'), ['daftar', 'ada', 'kosong', 'luar'], true)
+            ? $request->input('tampil') : 'daftar';
+        $rows = $rows->filter(fn ($r) => match ($tampil) {
+            'ada'    => $r['dropship'] !== null,
+            'kosong' => $r['terdaftar'] && $r['dropship'] === null,
+            'luar'   => !$r['terdaftar'],
+            default  => $r['terdaftar'],
+        });
+        // Hasil pencarian di luar daftar bisa dimasukkan sekaligus (lintas halaman).
+        $idHasilCari = $tampil === 'luar' && $search !== '' ? $rows->pluck('product.id')->all() : [];
 
         $sort = $request->input('sort', 'nama');
         $rows = match ($sort) {
@@ -117,7 +126,33 @@ class ProductPriceController extends Controller
             'sort'   => $sort,
             'tampil' => $tampil,
             'jumlahStandar' => $standar->count(),
+            'jumlahDaftar'  => $daftar->count(),
+            'idHasilCari'   => $idHasilCari,
         ]);
+    }
+
+    /** Masukkan produk ke daftar dropship, harganya menyusul. Harga yang sudah ada tak disentuh. */
+    public function tambahDaftarDropship(Request $request)
+    {
+        $data = $request->validate(['product_ids' => 'required|array|max:500', 'product_ids.*' => 'integer|exists:products,id']);
+
+        $baru = 0;
+        foreach (array_unique($data['product_ids']) as $pid) {
+            $baru += ProductChannelPrice::firstOrCreate(
+                ['product_id' => $pid, 'channel' => \App\Modules\Sales\Services\MitraDropshipService::KANAL_STANDAR],
+            )->wasRecentlyCreated ? 1 : 0;
+        }
+
+        return back()->with('success', "{$baru} produk masuk daftar dropship. Isi harganya supaya tampil ke partner.");
+    }
+
+    public function keluarkanDaftarDropship(int $productId)
+    {
+        $product = Product::findOrFail($productId);
+        ProductChannelPrice::where('product_id', $productId)
+            ->where('channel', \App\Modules\Sales\Services\MitraDropshipService::KANAL_STANDAR)->delete();
+
+        return back()->with('success', "{$product->name} dikeluarkan dari daftar dropship.");
     }
 
     public function saveDropship(Request $request, int $productId)
