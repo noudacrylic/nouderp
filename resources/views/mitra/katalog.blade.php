@@ -12,8 +12,8 @@
 </form>
 
 <p class="text-[11px] text-slate-500 mb-2 px-1">
-    <b>Saran jual</b> = harga produk yang sama di toko Shopee Noud (hanya saran — harga toko Anda bebas Anda tentukan).
-    Estimasi untung = saran jual − potongan marketplace ±{{ rtrim(rtrim(number_format($mitra->estimasi_fee_persen, 2, ',', '.'), '0'), ',') }}% − harga beli.
+    <b>Saran jual</b> hanya saran — harga toko Anda bebas Anda tentukan.
+    Estimasi untung = saran jual − potongan marketplace ±{{ rtrim(rtrim(number_format($mitra->estimasi_fee_persen, 2, ',', '.'), '0'), ',') }}%@if((float) $mitra->estimasi_fee_tetap > 0) + {{ $rp($mitra->estimasi_fee_tetap) }}/pesanan @endif − harga beli, per 1 pcs.
 </p>
 
 <div class="space-y-2">

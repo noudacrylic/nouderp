@@ -270,8 +270,8 @@ class JubelioMitraDropshipTest extends TestCase
         $this->get('/mitra/pesanan')->assertOk()->assertSee('SP-MITRA-1')->assertSee('Selesai · ditagih');
         $this->get('/mitra/pesanan?status=selesai')->assertOk()->assertSee('SP-MITRA-1');
         $this->get('/mitra/pesanan?status=proses')->assertOk()->assertDontSee('SP-MITRA-1');
-        // Laporan: jual 50.000 − fee 14% (7.000) − beli 30.000 = 13.000
-        $this->get('/mitra/laporan')->assertOk()->assertSee('Rp 50.000')->assertSee('Rp 13.000');
+        // Laporan: jual 50.000 − fee 14% (7.000) − biaya tetap 1.600 − beli 30.000 = 11.400
+        $this->get('/mitra/laporan')->assertOk()->assertSee('Rp 50.000')->assertSee('Rp 11.400');
         $this->get('/mitra/tagihan')->assertOk()->assertSee('Rp 30.000');
     }
 
@@ -594,7 +594,7 @@ class JubelioMitraDropshipTest extends TestCase
     {
         \App\Modules\Analysis\Models\ProductChannelPrice::create(['product_id' => $this->productId, 'channel' => 'dropship', 'price' => 18000]);
         \App\Modules\Analysis\Models\ProductChannelPrice::create(['product_id' => $this->productId, 'channel' => 'shopee', 'price' => 30000]);
-        $this->mitra->update(['estimasi_fee_persen' => 10]);
+        $this->mitra->update(['estimasi_fee_persen' => 10, 'estimasi_fee_tetap' => 0]);
 
         $k = app(MitraDropshipService::class)->katalog($this->mitra->fresh())->first();
         $this->assertEqualsWithDelta(30000.0, $k['acuan'], 0.01);
@@ -640,5 +640,40 @@ class JubelioMitraDropshipTest extends TestCase
 
         $this->delete(route('analisa.harga.dropship.keluar', $lain->id))->assertSessionHas('success');
         $this->get(route('analisa.harga.dropship'))->assertOk()->assertDontSee('TB-1'); // nama masih ada di pesan sukses
+    }
+
+    /** 13 Des 2026: saran jual partner lepas dari harga Shopee Noud, potongan ikut biaya tetap. */
+    public function test_saran_jual_partner_terpisah_dan_potongan_memuat_biaya_tetap(): void
+    {
+        \App\Modules\Analysis\Models\ProductChannelPrice::create(['product_id' => $this->productId, 'channel' => 'shopee', 'price' => 33000]);
+        $this->mitra->update(['estimasi_fee_persen' => 10, 'estimasi_fee_tetap' => 1600]);
+        $svc = app(MitraDropshipService::class);
+
+        $this->actingAs(\App\Models\User::factory()->create(['role' => 'super_admin', 'is_active' => true]));
+        $this->post(route('analisa.harga.dropship.save', $this->productId), ['price' => '18.000', 'saran_jual' => '30.000'])->assertSessionHas('success');
+
+        $k = $svc->katalog($this->mitra->fresh())->first();
+        $this->assertEqualsWithDelta(30000.0, $k['acuan'], 0.01, 'saran yang diisi, bukan harga Noud 33.000');
+        $this->assertEqualsWithDelta(4600.0, $k['potongan'], 0.01); // 10% + 1.600
+        $this->assertEqualsWithDelta(7400.0, $k['untung'], 0.01);
+        $this->get(route('analisa.harga.dropship'))->assertOk()->assertSee('Saran Jual')->assertSee('value="30.000"', false)->assertSee('lebih murah dari Noud');
+
+        // Simpan harga saja tak menyentuh saran; mengosongkan saran = kembali ikut harga Noud.
+        $this->post(route('analisa.harga.dropship.save', $this->productId), ['price' => '19.000']);
+        $this->assertEqualsWithDelta(30000.0, $svc->saranHargaShopee([$this->productId])[$this->productId], 0.01);
+        $this->post(route('analisa.harga.dropship.save', $this->productId), ['price' => '19.000', 'saran_jual' => '']);
+        $this->assertEqualsWithDelta(33000.0, $svc->saranHargaShopee([$this->productId])[$this->productId], 0.01);
+    }
+
+    /** Laporan partner: biaya tetap dihitung sekali per pesanan. */
+    public function test_laporan_partner_memotong_biaya_tetap_per_pesanan(): void
+    {
+        $this->hargaBeli(15000);
+        $this->mitra->update(['estimasi_fee_persen' => 0, 'estimasi_fee_tetap' => 1600]);
+        $link = $this->sync($this->pesanan())->syncOrderById(self::SO_ID);
+        $link->forceFill(['mitra_nilai_jual' => 50000])->save();
+        SalesOrder::whereKey($link->sales_order_id)->update(['order_date' => now()->toDateString()]);
+
+        $this->assertEqualsWithDelta(1600.0, app(MitraDropshipService::class)->laporanBulanan($this->mitra->fresh())[0]['fee'], 0.01);
     }
 }

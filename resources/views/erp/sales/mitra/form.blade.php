@@ -53,9 +53,16 @@
 
         <div>
             <label class="block text-xs font-semibold text-gray-600 mb-1">Estimasi potongan marketplace (%)</label>
-            <input type="number" step="0.1" min="0" max="60" name="estimasi_fee_persen" value="{{ old('estimasi_fee_persen', $mitra->estimasi_fee_persen ?? 14) }}"
+            <input type="number" step="0.1" min="0" max="60" name="estimasi_fee_persen" value="{{ old('estimasi_fee_persen', $mitra->estimasi_fee_persen ?? 14.8) }}"
                    class="w-full border rounded px-2 py-1.5 text-right">
             <p class="text-xs text-gray-400 mt-1">Hanya untuk estimasi untung di aplikasi partner.</p>
+        </div>
+
+        <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Biaya tetap marketplace per pesanan (Rp)</label>
+            <input type="text" inputmode="numeric" name="estimasi_fee_tetap" value="{{ old('estimasi_fee_tetap', number_format((float) ($mitra->estimasi_fee_tetap ?? 1600), 0, ',', '.')) }}"
+                   class="rupiah-input w-full border rounded px-2 py-1.5 text-right">
+            <p class="text-xs text-gray-400 mt-1">Biaya proses pesanan &amp; premi. Isi 0 bila partner tidak dikenai.</p>
         </div>
 
         <div class="col-span-2">

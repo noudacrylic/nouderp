@@ -98,8 +98,8 @@ class MitraDropshipService
     }
 
     /**
-     * Saran harga jual partner di Shopee = harga produk itu di toko Shopee Noud (harga kanal
-     * Shopee di Analisa, atau harga dasar bila kanal Shopee tak punya harga sendiri). Hanya
+     * Saran harga jual partner di Shopee: yang diisi di Analisa ▸ Harga ▸ Dropship; bila kosong
+     * ikut harga produk itu di toko Shopee Noud (harga kanal Shopee, atau harga dasar). Hanya
      * saran — partner bebas menentukan harga tokonya.
      *
      * @param array<int,int> $productIds
@@ -114,6 +114,10 @@ class MitraDropshipService
             ->where('channel', 'shopee')->where('price', '>', 0)
             ->whereIn('product_id', $productIds)
             ->pluck('price', 'product_id');
+        $saran = \App\Modules\Analysis\Models\ProductChannelPrice::query()
+            ->where('channel', self::KANAL_STANDAR)->where('saran_jual', '>', 0)
+            ->whereIn('product_id', $productIds)
+            ->pluck('saran_jual', 'product_id');
         $master = DB::table('product_prices')->where('channel', 'default')
             ->whereIn('product_id', $productIds)->orderBy('id')
             ->get(['product_id', 'price'])->groupBy('product_id')
@@ -122,7 +126,7 @@ class MitraDropshipService
 
         $hasil = [];
         foreach ($productIds as $pid) {
-            $harga = (float) ($kanal[$pid] ?? 0) ?: ((float) ($master[$pid] ?? 0) ?: (float) ($dasar[$pid] ?? 0));
+            $harga = (float) ($saran[$pid] ?? 0) ?: ((float) ($kanal[$pid] ?? 0) ?: ((float) ($master[$pid] ?? 0) ?: (float) ($dasar[$pid] ?? 0)));
             if ($harga > 0) {
                 $hasil[(int) $pid] = $harga;
             }
@@ -564,6 +568,7 @@ class MitraDropshipService
             return collect();
         }
         $fee = (float) $mitra->estimasi_fee_persen / 100;
+        $tetap = (float) $mitra->estimasi_fee_tetap;
         $saran = $this->saranHargaShopee(array_keys($berlaku));
 
         return \App\Core\Inventory\Product::query()
@@ -572,10 +577,10 @@ class MitraDropshipService
             ->when($cari, fn ($q) => $q->where(fn ($w) => $w->where('sku', 'like', "%$cari%")->orWhere('name', 'like', "%$cari%")))
             ->orderBy('name')
             ->get(['id', 'sku', 'name'])
-            ->map(function ($p) use ($berlaku, $fee, $saran) {
+            ->map(function ($p) use ($berlaku, $fee, $tetap, $saran) {
                 $beli = $berlaku[$p->id]['harga'];
                 $jual = $saran[$p->id] ?? null;
-                $potongan = $jual !== null ? round($jual * $fee) : null;
+                $potongan = $jual !== null ? round($jual * $fee + $tetap) : null;
                 $untung = $jual !== null ? round($jual - $potongan - $beli) : null;
 
                 return [
@@ -600,6 +605,7 @@ class MitraDropshipService
     {
         $dari = now()->subMonths($bulan - 1)->startOfMonth()->toDateString();
         $fee = (float) $mitra->estimasi_fee_persen / 100;
+        $tetap = (float) $mitra->estimasi_fee_tetap;
 
         return DB::table('sales_orders as so')
             ->leftJoin('jubelio_order_links as l', 'l.sales_order_id', '=', 'so.id')
@@ -607,14 +613,15 @@ class MitraDropshipService
             ->where('so.status', '!=', SalesOrderStatus::VOID->value)
             ->where(fn ($q) => $q->whereNull('l.last_status')->orWhere('l.last_status', '!=', 'canceled'))
             ->whereDate('so.order_date', '>=', $dari)
-            ->selectRaw("DATE_FORMAT(so.order_date, '%Y-%m') bulan, COUNT(*) pesanan, COALESCE(SUM(l.mitra_nilai_jual),0) jual, COALESCE(SUM(so.grand_total),0) beli")
+            ->selectRaw("DATE_FORMAT(so.order_date, '%Y-%m') bulan, COUNT(*) pesanan, COALESCE(SUM(l.mitra_nilai_jual > 0),0) berjual, COALESCE(SUM(l.mitra_nilai_jual),0) jual, COALESCE(SUM(so.grand_total),0) beli")
             ->groupBy('bulan')
             ->orderByDesc('bulan')
             ->get()
-            ->map(function ($r) use ($fee) {
+            ->map(function ($r) use ($fee, $tetap) {
                 $jual = (float) $r->jual;
                 $beli = (float) $r->beli;
-                $potongan = round($jual * $fee);
+                // Biaya tetap kena per pesanan; pesanan tanpa nilai jual memang tak punya potongan.
+                $potongan = round($jual * $fee + $tetap * (int) $r->berjual);
 
                 return [
                     'bulan'   => $r->bulan,

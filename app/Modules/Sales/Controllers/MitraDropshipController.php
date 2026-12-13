@@ -250,6 +250,7 @@ class MitraDropshipController extends Controller
             'batas_kredit' => 'nullable|string',
             'hari_setor'   => 'required|integer|between:1,7',
             'estimasi_fee_persen' => 'nullable|numeric|between:0,60',
+            'estimasi_fee_tetap'  => 'nullable|string|max:20',
             'info_setor'   => 'nullable|string|max:1000',
             'catatan'      => 'nullable|string|max:2000',
             'is_active'    => 'nullable|boolean',
@@ -267,7 +268,9 @@ class MitraDropshipController extends Controller
 
         $data['batas_kredit'] = (float) clean_number((string) ($data['batas_kredit'] ?? '0'));
         $data['is_active'] = $request->boolean('is_active');
-        $data['estimasi_fee_persen'] = (float) ($data['estimasi_fee_persen'] ?? 14);
+        $data['estimasi_fee_persen'] = (float) ($data['estimasi_fee_persen'] ?? 14.8);
+        // Kolom tak terkirim (null) ≠ nol: nol boleh, berarti partner tak kena biaya tetap.
+        $data['estimasi_fee_tetap'] = isset($data['estimasi_fee_tetap']) ? max(0, (float) clean_number($data['estimasi_fee_tetap'])) : 1600.0;
 
         return $data;
     }

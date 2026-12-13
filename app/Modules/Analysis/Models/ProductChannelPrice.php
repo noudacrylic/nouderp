@@ -18,6 +18,7 @@ class ProductChannelPrice extends Model
         'product_id',
         'channel',
         'price',
+        'saran_jual', // kanal `dropship`: saran harga jual partner
         'wholesale_price',
         'wholesale_min_qty',
         'affiliate_percent',
@@ -27,6 +28,7 @@ class ProductChannelPrice extends Model
 
     protected $casts = [
         'price'             => 'float',
+        'saran_jual'        => 'float',
         'wholesale_price'   => 'float',
         'wholesale_min_qty' => 'integer',
         'affiliate_percent' => 'float',

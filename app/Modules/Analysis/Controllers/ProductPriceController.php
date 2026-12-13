@@ -63,8 +63,9 @@ class ProductPriceController extends Controller
      *
      * Dibaca dari dua sisi: untung Noud (harga dropship − HPP, tanpa potongan kanal karena
      * partner yang menanggung potongan marketplace) dan untung partner bila ia menjual di
-     * harga Shopee Noud (saran) setelah potongan Shopee. Potongan Shopee di sini memakai
-     * potongan toko Shopee Noud sebagai perkiraan.
+     * harga saran setelah potongan Shopee. Saran bisa diisi sendiri (harga Noud sengaja dibuat
+     * lebih mahal dari partner); kosong = ikut harga Shopee Noud. Potongan memakai potongan
+     * NYATA toko Shopee Noud bila datanya cukup, kecuali sedang memakai andaian.
      *
      * Yang tampil bawaan hanya DAFTAR DROPSHIP: produk yang punya baris kanal `dropship`,
      * walau harganya masih kosong. Partner tetap hanya melihat yang sudah berharga.
@@ -74,22 +75,31 @@ class ProductPriceController extends Controller
         $shopee = $this->pricing->channel('shopee');
         abort_if(!$shopee, 404, 'Kanal Shopee belum dikonfigurasi.');
         $shopee = $this->withFeeAssumption($request, $shopee);
+        if ($shopee['fee_mode'] === 'dasar' && ($real = $shopee['fee_real'])) {
+            $shopee['fee'] = ['percent' => $real['percent'], 'fixed' => $real['fixed'], 'preorder' => (float) ($real['preorder'] ?? 0)];
+            $shopee['fee_mode'] = 'real';
+        }
         $persen = (float) $shopee['fee']['percent'];
         $tetap  = (float) $shopee['fee']['fixed'];
 
         $daftar = ProductChannelPrice::where('channel', \App\Modules\Sales\Services\MitraDropshipService::KANAL_STANDAR)
             ->pluck('price', 'product_id');
         $standar = $daftar->filter(fn ($v) => (float) $v > 0);
+        $saran = ProductChannelPrice::where('channel', \App\Modules\Sales\Services\MitraDropshipService::KANAL_STANDAR)
+            ->where('saran_jual', '>', 0)->pluck('saran_jual', 'product_id');
 
         $rows = $this->pricing->rows('shopee', $this->hppFilters(), null, $shopee['fee'])
-            ->map(function ($r) use ($daftar, $standar, $persen, $tetap) {
+            ->map(function ($r) use ($daftar, $standar, $saran, $persen, $tetap) {
                 $harga = isset($standar[$r['product']['id']]) ? (float) $standar[$r['product']['id']] : null;
+
+                $saranIsi = isset($saran[$r['product']['id']]) ? (float) $saran[$r['product']['id']] : null;
 
                 return $r + [
                     'dropship' => $harga,
+                    'saran'    => $saranIsi,
                     'terdaftar' => $daftar->has($r['product']['id']),
                     'noud'     => PricingMath::scenario($r['hpp'], $harga, 0, 0),
-                    'partner'  => PricingMath::scenario($harga, $harga === null ? null : $r['price'], $r['fee_percent'] ?? $persen, $tetap),
+                    'partner'  => PricingMath::scenario($harga, $harga === null ? null : ($saranIsi ?? $r['price']), $r['fee_percent'] ?? $persen, $tetap),
                 ];
             });
 
@@ -157,16 +167,21 @@ class ProductPriceController extends Controller
 
     public function saveDropship(Request $request, int $productId)
     {
-        $request->validate(['price' => 'nullable|string']);
+        $request->validate(['price' => 'nullable|string', 'saran_jual' => 'nullable|string']);
         $product = Product::findOrFail($productId);
         $price   = $this->rupiah($request->input('price'));
         if ($price !== null && $price <= 0) {
             $price = null;
         }
+        $isiSaran = [];
+        if ($request->has('saran_jual')) {
+            $nilai = $this->rupiah($request->input('saran_jual'));
+            $isiSaran = ['saran_jual' => $nilai > 0 ? $nilai : null];
+        }
 
         ProductChannelPrice::updateOrCreate(
             ['product_id' => $productId, 'channel' => \App\Modules\Sales\Services\MitraDropshipService::KANAL_STANDAR],
-            ['price' => $price],
+            ['price' => $price] + $isiSaran,
         );
 
         return back()->with('success', $price === null

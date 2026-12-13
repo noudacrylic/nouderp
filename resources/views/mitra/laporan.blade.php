@@ -29,7 +29,7 @@
 </div>
 
 <p class="text-[11px] text-slate-400 mt-2 px-1">
-    Potongan marketplace adalah taksiran ±{{ rtrim(rtrim(number_format($mitra->estimasi_fee_persen, 2, ',', '.'), '0'), ',') }}%.
+    Potongan marketplace adalah taksiran ±{{ rtrim(rtrim(number_format($mitra->estimasi_fee_persen, 2, ',', '.'), '0'), ',') }}%@if((float) $mitra->estimasi_fee_tetap > 0) + {{ $rp($mitra->estimasi_fee_tetap) }}/pesanan @endif.
     Angka pastinya ada di Seller Centre toko Anda; biaya iklan belum termasuk.
 </p>
 

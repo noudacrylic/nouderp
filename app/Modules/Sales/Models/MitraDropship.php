@@ -14,12 +14,13 @@ class MitraDropship extends Model
 {
     protected $table = 'mitra_dropship';
 
-    protected $fillable = ['customer_id', 'nama_toko', 'batas_kredit', 'hari_setor', 'estimasi_fee_persen', 'info_setor', 'catatan', 'is_active'];
+    protected $fillable = ['customer_id', 'nama_toko', 'batas_kredit', 'hari_setor', 'estimasi_fee_persen', 'estimasi_fee_tetap', 'info_setor', 'catatan', 'is_active'];
 
     protected $casts = [
         'batas_kredit' => 'decimal:2',
         'hari_setor'   => 'integer',
         'estimasi_fee_persen' => 'decimal:2',
+        'estimasi_fee_tetap' => 'decimal:2',
         'is_active'    => 'boolean',
     ];
 

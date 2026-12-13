@@ -17,10 +17,10 @@
                 Hanya produk yang diberi harga di sini (atau harga khusus) yang tampil di aplikasi partner.
             </p>
             <p class="text-xs text-slate-500 mt-1 max-w-3xl">
-                <strong>Saran jual</strong> = harga produk yang sama di toko Shopee Noud. Untung partner dihitung setelah
+                <strong>Saran jual partner</strong> tampil di aplikasi partner sebagai saran; kosongkan untuk mengikuti harga Shopee Noud. Untung partner dihitung setelah
                 potongan Shopee {{ $angka($shopee['fee']['percent']) }}%
                 @if($shopee['fee']['fixed'] > 0) + {{ $rp($shopee['fee']['fixed']) }}/pesanan @endif
-                (perkiraan, memakai potongan toko Shopee Noud). {{ $jumlahStandar }} dari {{ $jumlahDaftar }} produk di daftar sudah berharga.
+                ({{ ['real' => 'rata-rata potongan nyata toko Shopee Noud', 'andaian' => 'angka andaian dari tab Harga'][$shopee['fee_mode']] ?? 'potongan dasar toko Shopee Noud' }}), belum termasuk iklan. {{ $jumlahStandar }} dari {{ $jumlahDaftar }} produk di daftar sudah berharga.
             </p>
         </div>
         <a href="{{ route('sales.mitra.index') }}"
@@ -72,14 +72,15 @@
 
     <div class="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
-            <table class="w-full text-sm" style="min-width:1100px">
+            <table class="w-full text-sm" style="min-width:1250px">
                 <thead class="bg-slate-50 border-b border-slate-100 text-[10px] uppercase tracking-widest text-slate-400">
                     <tr>
                         <th class="px-5 py-3 text-left font-black">Produk</th>
                         <th class="px-3 py-3 text-right font-black">HPP</th>
                         <th class="px-3 py-3 text-right font-black bg-indigo-50">Harga<br>Dropship</th>
                         <th class="px-3 py-3 text-right font-black">Untung<br>Noud</th>
-                        <th class="px-3 py-3 text-right font-black bg-amber-50">Saran Jual<br>Shopee</th>
+                        <th class="px-3 py-3 text-right font-black">Harga Noud<br>di Shopee</th>
+                        <th class="px-3 py-3 text-right font-black bg-amber-50">Saran Jual<br>Partner</th>
                         <th class="px-3 py-3 text-right font-black bg-amber-50">Potongan<br>Shopee</th>
                         <th class="px-5 py-3 text-right font-black bg-emerald-50">Untung<br>Partner</th>
                     </tr>
@@ -108,12 +109,12 @@
                             <td class="px-3 py-3 text-right tabular-nums font-bold text-slate-800">{{ $rp($row['hpp']) }}</td>
 
                             <td class="px-3 py-3 text-right bg-indigo-50/60">
-                                <form method="POST" action="{{ route('analisa.harga.dropship.save', $pid) }}" class="flex items-center justify-end gap-1">
+                                <form method="POST" action="{{ route('analisa.harga.dropship.save', $pid) }}" id="dropship-{{ $pid }}" class="flex items-center justify-end gap-1">
                                     @csrf
                                     <input type="text" name="price" inputmode="numeric"
                                            value="{{ $row['dropship'] ? number_format($row['dropship'], 0, ',', '.') : '' }}" placeholder="—"
                                            class="rupiah-input border border-slate-200 rounded-lg px-2 py-1 text-sm w-28 text-right">
-                                    <button class="text-indigo-700 hover:text-indigo-900 text-xs font-bold" title="Simpan (kosongkan untuk menghapus)">✓</button>
+                                    <button class="text-indigo-700 hover:text-indigo-900 text-xs font-bold" title="Simpan harga & saran (kosongkan untuk menghapus)">✓</button>
                                 </form>
                             </td>
 
@@ -128,7 +129,27 @@
                                 @endif
                             </td>
 
-                            <td class="px-3 py-3 text-right tabular-nums bg-amber-50/60 text-slate-700">{{ $rp($row['price']) }}</td>
+                            <td class="px-3 py-3 text-right tabular-nums text-slate-700">
+                                {{ $rp($row['price']) }}
+                                @if($row['satuan']['profit'] !== null)
+                                    <span class="block text-[10px] text-slate-400">untung {{ $rp($row['satuan']['profit']) }}</span>
+                                @endif
+                            </td>
+
+                            <td class="px-3 py-3 text-right bg-amber-50/60">
+                                <div class="flex items-center justify-end gap-1">
+                                    <input type="text" name="saran_jual" form="dropship-{{ $pid }}" inputmode="numeric"
+                                           value="{{ $row['saran'] ? number_format($row['saran'], 0, ',', '.') : '' }}"
+                                           placeholder="{{ $row['price'] ? number_format($row['price'], 0, ',', '.') : '—' }}"
+                                           class="rupiah-input border border-slate-200 rounded-lg px-2 py-1 text-sm w-28 text-right">
+                                    <button form="dropship-{{ $pid }}" class="text-indigo-700 hover:text-indigo-900 text-xs font-bold" title="Simpan harga & saran">✓</button>
+                                </div>
+                                @if(!$row['saran'])
+                                    <span class="block text-[10px] text-slate-400">ikut harga Noud</span>
+                                @elseif($row['price'] > 0 && abs($row['saran'] - $row['price']) >= 1)
+                                    <span class="block text-[10px] {{ $row['saran'] < $row['price'] ? 'text-slate-400' : 'text-amber-600' }}">{{ $angka(abs($row['saran'] / $row['price'] - 1) * 100) }}% {{ $row['saran'] < $row['price'] ? 'lebih murah dari' : 'lebih mahal dari' }} Noud</span>
+                                @endif
+                            </td>
 
                             <td class="px-3 py-3 text-right tabular-nums bg-amber-50/60 text-slate-500">
                                 {{ $pt['deduction'] === null ? '—' : $rp($pt['deduction']) }}
@@ -145,7 +166,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="px-5 py-12 text-center text-slate-400">{{ $jumlahDaftar ? 'Tidak ada produk.' : 'Daftar dropship masih kosong. Klik “+ Tambah produk ke daftar dropship”.' }}</td>
+                            <td colspan="8" class="px-5 py-12 text-center text-slate-400">{{ $jumlahDaftar ? 'Tidak ada produk.' : 'Daftar dropship masih kosong. Klik “+ Tambah produk ke daftar dropship”.' }}</td>
                         </tr>
                     @endforelse
                 </tbody>
