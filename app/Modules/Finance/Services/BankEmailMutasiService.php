@@ -1,0 +1,517 @@
+<?php
+
+namespace App\Modules\Finance\Services;
+
+use App\Core\Accounting\Account;
+use App\Models\BankEmailMutation;
+use App\Models\MidtransSetting;
+use App\Models\PaymentSetting;
+use App\Models\User;
+use App\Modules\Notifications\Services\TelegramNotifier;
+use App\Support\GmailMailbox;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Pengingat mutasi bank dari email notifikasi — tahap 1: BRI keluar & masuk.
+ *
+ * Alur: email "Notification BRI" dibaca tiap jam → disimpan → mutasi yang 2 jam
+ * kemudian BELUM ada di buku dikirim ke Telegram owner dengan tombol akun →
+ * sekali tekan jadi Pengeluaran / Pemasukan / Transfer Bank yang langsung posted.
+ *
+ * Kenapa: rekonsiliasi Sep–Nov 2026 menemukan selisih yang hampir semuanya lupa
+ * dicatat, dobel, atau salah ketik nominal, baru ketahuan berbulan-bulan kemudian.
+ *
+ * "Sudah dicatat" = ada baris jurnal di akun bank yang sama, arah sama, nominal
+ * persis, tanggal ±1 hari, dan belum diklaim mutasi lain. Nominal yang hanya
+ * MIRIP (selisih kecil) tidak dianggap sama — justru diberi tanda "salah ketik?".
+ *
+ * Gmail & sandi aplikasinya memakai yang diisi di Pengaturan → Midtrans.
+ */
+class BankEmailMutasiService
+{
+    public const PENGIRIM_BRI = 'bankbri@bri.co.id';
+    public const TUNDA_JAM = 2;
+    public const MAKS_PESAN_SEKALI_JALAN = 20;
+    private const PER_HALAMAN = 8;
+
+    public function __construct(
+        private GmailMailbox $mailbox,
+        private CashDisbursementService $pengeluaran,
+        private CashReceiptService $pemasukan,
+        private BankTransferService $transfer,
+        private TelegramNotifier $telegram,
+    ) {}
+
+    // ───────────────────────────── membaca email ─────────────────────────────
+
+    /**
+     * Ambil angka dari isi email BRI. Null bila bukan kalimat mutasi BRI.
+     *
+     * @return array{amount:float, arah:string, rekening:string, waktu:Carbon, keterangan:string}|null
+     */
+    public static function bacaBri(string $isi): ?array
+    {
+        $teks = html_entity_decode(strip_tags(preg_replace('/<(br|\/p|\/td|\/tr|\/div)[^>]*>/i', ' $0', $isi)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $teks = trim(preg_replace('/\s+/u', ' ', str_replace("\u{a0}", ' ', $teks)));
+
+        $pola = '/Dana\s+Rp\.?\s*([\d.]+(?:,\d{1,2})?)\s+(keluar\s+dari|masuk\s+ke)\s+rekening\s+\*+(\d{3,})\s+pada\s+'
+            . '(\d{1,2})\/(\d{1,2})\/(\d{2,4})\s+(\d{1,2}:\d{2}(?::\d{2})?)\.?\s*Ket\.?\s*:?\s*(.*?)\s*'
+            . '(?:JANGAN\s+MEMBERIKAN|Tips\s+untuk|$)/iu';
+        if (! preg_match($pola, $teks, $m)) {
+            return null;
+        }
+
+        $tahun = strlen($m[6]) === 2 ? 2000 + (int) $m[6] : (int) $m[6];
+        $amount = (float) clean_number($m[1]);
+        if ($amount <= 0) {
+            return null;
+        }
+
+        return [
+            'amount'     => $amount,
+            'arah'       => stripos($m[2], 'keluar') === 0 ? BankEmailMutation::KELUAR : BankEmailMutation::MASUK,
+            'rekening'   => $m[3],
+            'waktu'      => Carbon::createFromFormat('Y-n-j H:i:s', sprintf('%d-%d-%d %s', $tahun, $m[5], $m[4],
+                strlen($m[7]) <= 5 ? $m[7] . ':00' : $m[7]), config('app.timezone')),
+            'keterangan' => mb_substr(trim($m[8], " .-"), 0, 500),
+        ];
+    }
+
+    /**
+     * Keterangan dinormalkan untuk "ingatan": nomor acak per transaksi dibuang,
+     * pengenal tetap (nomor meter PLN, BRIVA, nama penerima, merchant QRIS) disimpan.
+     */
+    public static function kunci(string $ket): string
+    {
+        $k = strtoupper($ket);
+        if (preg_match('/^QRIS\w*?\d*#(\d+)/', $k, $m)) {
+            return 'QRIS#' . $m[1];                              // id merchant, bukan nomor ref
+        }
+        $k = preg_replace('/NBMB\d+X*\d*/', ' ', $k);            // ref BRImo: NBMB532659XXXXXXXX82
+        $k = preg_replace('/X{3,}\d*/', ' ', $k);                // nomor tersamar
+        $k = preg_replace('/#[A-Z0-9-]{6,}$/', ' ', $k);         // id transaksi di ujung (CN#PT ECART …#ID…)
+        $k = preg_replace('/\b\d{1,2}[\/:]\d{2}\b/', ' ', $k);    // jam/tanggal
+
+        return mb_substr(trim(preg_replace('/\s+/', ' ', $k)), 0, 120);
+    }
+
+    /** Akun bank ERP dari 4 digit akhir rekening (daftar rekening di Pengaturan → Pembayaran). */
+    public static function akunRekening(string $bank, string $akhir): ?int
+    {
+        foreach ((array) (PaymentSetting::first()?->bank_accounts ?? []) as $r) {
+            $no = preg_replace('/\D/', '', (string) ($r['account_number'] ?? ''));
+            if ($no !== '' && str_ends_with($no, $akhir) && stripos((string) ($r['bank_name'] ?? ''), $bank) !== false
+                && ! empty($r['cash_account_id'])) {
+                return (int) $r['cash_account_id'];
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array{ok:bool, pesan:string} */
+    public function tarik(?Carbon $sejak = null): array
+    {
+        $ps = PaymentSetting::first();
+        $mt = MidtransSetting::singleton();
+        if (! $mt->payout_gmail || ! $mt->payout_sandi) {
+            return $this->selesai($ps, false, 'Gmail / sandi aplikasi belum diisi di Pengaturan → Midtrans.');
+        }
+
+        // Jendela: sejak mutasi terakhir yang tersimpan (mundur 2 hari), atau 35 hari;
+        // tak pernah sebelum tanggal mulai. Mengulang email aman (message_id unik).
+        if (! $sejak) {
+            $terakhir = BankEmailMutation::max('waktu');
+            $sejak = $terakhir ? Carbon::parse($terakhir)->subDays(2) : now()->subDays(35);
+        }
+        if ($ps?->mutasi_mulai && $sejak->lt(Carbon::parse($ps->mutasi_mulai))) {
+            $sejak = Carbon::parse($ps->mutasi_mulai);
+        }
+
+        try {
+            $email = $this->mailbox->cari($mt->payout_gmail, $mt->payout_sandi, self::PENGIRIM_BRI, 'Notification BRI', $sejak);
+        } catch (\Throwable $e) {
+            Log::warning('Mutasi bank email: gagal membaca Gmail — ' . $e->getMessage());
+
+            return $this->selesai($ps, false, 'Gagal masuk Gmail: ' . mb_substr($e->getMessage(), 0, 300));
+        }
+
+        $baru = 0;
+        foreach ($email as $m) {
+            if (GmailMailbox::alamat($m['from']) !== self::PENGIRIM_BRI) {
+                continue; // pengirim tiruan — jangan pernah dibukukan
+            }
+            $baru += $this->simpan($m, $ps) ? 1 : 0;
+        }
+
+        $kirim = $this->ingatkan();
+
+        return $this->selesai($ps, true, count($email) . " email BRI dibaca, {$baru} mutasi baru, {$kirim} dikirim ke Telegram.");
+    }
+
+    /** Simpan satu email. True bila mutasi baru tersimpan. */
+    public function simpan(array $m, ?PaymentSetting $ps = null): bool
+    {
+        if (BankEmailMutation::where('message_id', $m['message_id'])->exists()) {
+            return false;
+        }
+        $isi = self::bacaBri((string) $m['html']);
+        if (! $isi) {
+            return false; // email BRI lain (promo, OTP) — bukan mutasi
+        }
+        $ps ??= PaymentSetting::first();
+        if ($ps?->mutasi_mulai && $isi['waktu']->lt(Carbon::parse($ps->mutasi_mulai)->startOfDay())) {
+            return false;
+        }
+
+        BankEmailMutation::create([
+            'message_id'      => $m['message_id'],
+            'bank'            => 'bri',
+            'rekening'        => $isi['rekening'],
+            'cash_account_id' => self::akunRekening('BRI', $isi['rekening']),
+            'arah'            => $isi['arah'],
+            'amount'          => $isi['amount'],
+            'waktu'           => $isi['waktu'],
+            'keterangan'      => $isi['keterangan'],
+            'kunci'           => self::kunci($isi['keterangan']),
+            'status'          => BankEmailMutation::BARU,
+        ]);
+
+        return true;
+    }
+
+    // ──────────────────────────── cocok dengan buku ────────────────────────────
+
+    /** Baris jurnal pasangan mutasi ini (nominal persis, ±1 hari), atau null. */
+    public function pasangan(BankEmailMutation $m): ?object
+    {
+        if (! $m->cash_account_id) {
+            return null;
+        }
+        $kolom = $m->keluar() ? 'l.credit' : 'l.debit';
+        $tgl = $m->waktu->toDateString();
+
+        return DB::table('journal_lines as l')->join('journals as j', 'j.id', '=', 'l.journal_id')
+            ->where('l.account_id', $m->cash_account_id)->where('j.status', 'posted')
+            ->where($kolom, $m->amount)
+            ->whereBetween('j.date', [$m->waktu->copy()->subDay()->toDateString(), $m->waktu->copy()->addDay()->toDateString()])
+            ->whereNotIn('l.id', BankEmailMutation::whereNotNull('journal_line_id')->where('id', '!=', $m->id)->select('journal_line_id'))
+            ->orderByRaw('ABS(DATEDIFF(j.date, ?))', [$tgl])->orderBy('l.id')
+            ->first(['l.id', 'j.reference_type', 'j.reference_id', 'j.reference_number', 'j.date']);
+    }
+
+    /** Catatan yang nominalnya MIRIP (kemungkinan salah ketik), maks 2. */
+    public function mirip(BankEmailMutation $m): array
+    {
+        if (! $m->cash_account_id) {
+            return [];
+        }
+        $kolom = $m->keluar() ? 'l.credit' : 'l.debit';
+        $jarak = max(1000, round((float) $m->amount * 0.005));
+
+        return DB::table('journal_lines as l')->join('journals as j', 'j.id', '=', 'l.journal_id')
+            ->where('l.account_id', $m->cash_account_id)->where('j.status', 'posted')
+            ->whereBetween($kolom, [(float) $m->amount - $jarak, (float) $m->amount + $jarak])
+            ->where($kolom, '!=', $m->amount)
+            ->whereBetween('j.date', [$m->waktu->copy()->subDays(3)->toDateString(), $m->waktu->copy()->addDays(3)->toDateString()])
+            ->limit(2)->get(['j.reference_number', 'j.date', $kolom . ' as nominal'])->all();
+    }
+
+    /**
+     * Kirim mutasi yang sudah lewat 2 jam dan belum ada di buku; tandai yang ternyata
+     * sudah dicatat (dan perbarui pesannya bila sempat terkirim). Return jumlah terkirim.
+     */
+    public function ingatkan(): int
+    {
+        $terkirim = 0;
+        $antre = BankEmailMutation::where('status', BankEmailMutation::BARU)
+            ->where('waktu', '<=', now()->subHours(self::TUNDA_JAM))
+            ->orderBy('waktu')->get();
+
+        foreach ($antre as $m) {
+            if ($p = $this->pasangan($m)) {
+                $this->tandaiSudahAda($m, $p);
+                continue;
+            }
+            if ($m->dikirim_at || $terkirim >= self::MAKS_PESAN_SEKALI_JALAN) {
+                continue;
+            }
+            $pesan = [];
+            foreach ($this->telegram->ownerChatIds() as $chat) {
+                if ($id = $this->telegram->sendAndGetMessageId($chat, $this->teks($m), ['reply_markup' => json_encode($this->tombolUtama($m))])) {
+                    $pesan[$chat] = $id;
+                }
+            }
+            if ($pesan) {
+                $m->forceFill(['dikirim_at' => now(), 'pesan_telegram' => $pesan])->save();
+                $terkirim++;
+            }
+        }
+
+        return $terkirim;
+    }
+
+    private function tandaiSudahAda(BankEmailMutation $m, object $p, ?User $oleh = null): void
+    {
+        $m->forceFill([
+            'status' => BankEmailMutation::SUDAH_ADA, 'journal_line_id' => $p->id,
+            'dokumen_type' => $p->reference_type, 'dokumen_id' => $p->reference_id, 'dokumen_number' => $p->reference_number,
+            'diputus_oleh' => $oleh?->id, 'diputus_at' => now(),
+        ])->save();
+        $this->perbaruiPesan($m, '✅ Sudah tercatat di ERP sebagai <b>' . e((string) $p->reference_number) . '</b>.');
+    }
+
+    // ─────────────────────────────── Telegram ───────────────────────────────
+
+    public function teks(BankEmailMutation $m): string
+    {
+        $ikon = $m->keluar() ? '💸' : '💰';
+        $t = "{$ikon} <b>" . strtoupper($m->bank) . ' ' . ($m->keluar() ? 'keluar' : 'masuk') . ' Rp'
+            . number_format((float) $m->amount, 0, ',', '.') . '</b> — ' . $m->waktu->translatedFormat('j M H.i') . "\n"
+            . '<code>' . e((string) $m->keterangan) . "</code>\n"
+            . ($m->cash_account_id ? '' : "⚠️ Rekening ***{$m->rekening} belum terdaftar di Pengaturan → Pembayaran.\n")
+            . 'Belum ada di buku ' . ($m->cashAccount?->name ?? 'bank') . '. Pilih akunnya:';
+
+        foreach ($this->mirip($m) as $x) {
+            $t .= "\n⚠️ Ada catatan mirip: <b>" . e($x->reference_number) . '</b> Rp'
+                . number_format((float) $x->nominal, 0, ',', '.') . ' (' . Carbon::parse($x->date)->format('j/n') . ') — salah ketik?';
+        }
+
+        return $t;
+    }
+
+    /** @return array{inline_keyboard: array} */
+    public function tombolUtama(BankEmailMutation $m): array
+    {
+        $rows = [];
+        if ($m->cash_account_id) {
+            $saran = DB::table('bank_email_ingatan as i')->join('accounts as a', 'a.id', '=', 'i.account_id')
+                ->where('i.arah', $m->arah)->where('i.kunci', $m->kunci)->where('a.is_active', 1)
+                ->orderByDesc('i.jumlah')->limit(3)->get(['i.jenis', 'i.account_id', 'a.name']);
+            foreach ($saran as $s) {
+                $rows[] = [['text' => ($s->jenis === 'transfer' ? '🔁 ' : '⭐ ') . mb_substr($s->name, 0, 40),
+                    'callback_data' => 'mb:' . ($s->jenis === 'transfer' ? 't' : 'a') . ":{$m->id}:{$s->account_id}"]];
+            }
+            $rows[] = [
+                ['text' => $m->keluar() ? '📒 Pilih akun beban' : '📒 Pilih akun pendapatan', 'callback_data' => "mb:l:{$m->id}:0"],
+                ['text' => $m->keluar() ? '🔁 Ke rekening sendiri' : '🔁 Dari saldo / rekening', 'callback_data' => "mb:tl:{$m->id}"],
+            ];
+            if (! $m->keluar()) {
+                $rows[] = [['text' => '🧾 Pembayaran pelanggan (buka ERP)', 'url' => route('sales.payment.create')]];
+            }
+        }
+        $rows[] = [
+            ['text' => '✅ Sudah dicatat', 'callback_data' => "mb:s:{$m->id}"],
+            ['text' => '🙈 Abaikan', 'callback_data' => "mb:x:{$m->id}"],
+        ];
+
+        return ['inline_keyboard' => $rows];
+    }
+
+    private function daftarAkun(BankEmailMutation $m, bool $transfer)
+    {
+        $q = Account::where('is_active', 1)->orderBy('code');
+        if ($transfer) {
+            return $q->where('is_cash_account', 1)->where('id', '!=', $m->cash_account_id)->get(['id', 'code', 'name']);
+        }
+
+        return $q->where('is_cash_account', 0)
+            ->whereIn('type', $m->keluar() ? ['expense', 'equity', 'liability'] : ['revenue', 'liability', 'equity'])
+            ->get(['id', 'code', 'name']);
+    }
+
+    private function tombolDaftar(BankEmailMutation $m, bool $transfer, int $hal): array
+    {
+        $akun = $this->daftarAkun($m, $transfer);
+        $jumlahHal = max(1, (int) ceil($akun->count() / self::PER_HALAMAN));
+        $hal = max(0, min($hal, $jumlahHal - 1));
+        $rows = [];
+        foreach ($akun->slice($hal * self::PER_HALAMAN, self::PER_HALAMAN)->chunk(2) as $pasang) {
+            $rows[] = $pasang->map(fn ($a) => ['text' => mb_substr("{$a->code} {$a->name}", 0, 32),
+                'callback_data' => 'mb:' . ($transfer ? 't' : 'a') . ":{$m->id}:{$a->id}"])->values()->all();
+        }
+        $nav = [];
+        if (! $transfer && $hal > 0) {
+            $nav[] = ['text' => '◀', 'callback_data' => "mb:l:{$m->id}:" . ($hal - 1)];
+        }
+        $nav[] = ['text' => '↩ Kembali', 'callback_data' => "mb:b:{$m->id}"];
+        if (! $transfer && $hal < $jumlahHal - 1) {
+            $nav[] = ['text' => '▶ ' . ($hal + 2) . "/{$jumlahHal}", 'callback_data' => "mb:l:{$m->id}:" . ($hal + 1)];
+        }
+        $rows[] = $nav;
+
+        return ['inline_keyboard' => $rows];
+    }
+
+    /**
+     * Tangani tombol "mb:…". Return [jawaban singkat, tampilkan sebagai alert?].
+     * Pengeklik sudah dipastikan owner oleh pengendali webhook.
+     */
+    public function tombol(string $data, User $user, string $chatId, int $messageId): array
+    {
+        if (! preg_match('/^mb:(a|t|l|tl|b|s|x):(\d+)(?::(\d+))?$/', $data, $x)) {
+            return ['', false];
+        }
+        [$aksi, $id, $arg] = [$x[1], (int) $x[2], isset($x[3]) ? (int) $x[3] : 0];
+        $m = BankEmailMutation::find($id);
+        if (! $m) {
+            return ['Mutasi tidak ditemukan.', true];
+        }
+        if ($m->status !== BankEmailMutation::BARU) {
+            $this->perbaruiPesan($m, $this->ringkasStatus($m));
+
+            return ['Sudah diproses sebelumnya.', true];
+        }
+
+        // Navigasi: hanya ganti tombol pada pesan yang diklik.
+        if (in_array($aksi, ['l', 'tl', 'b'], true)) {
+            $kb = match ($aksi) {
+                'l'  => $this->tombolDaftar($m, false, $arg),
+                'tl' => $this->tombolDaftar($m, true, 0),
+                'b'  => $this->tombolUtama($m),
+            };
+            $this->telegram->editMessageText($chatId, $messageId, $this->teks($m), ['reply_markup' => json_encode($kb)]);
+
+            return ['', false];
+        }
+
+        if ($aksi === 'x') {
+            $m->forceFill(['status' => BankEmailMutation::DIABAIKAN, 'diputus_oleh' => $user->id, 'diputus_at' => now()])->save();
+            $this->perbaruiPesan($m, $this->ringkasStatus($m));
+
+            return ['Diabaikan.', false];
+        }
+
+        // Sebelum mencatat apa pun: mungkin admin sudah mencatatnya sejak pesan terkirim.
+        if ($p = $this->pasangan($m)) {
+            $this->tandaiSudahAda($m, $p, $user);
+
+            return ['Sudah tercatat sebagai ' . $p->reference_number . ' — tidak dibuat lagi.', true];
+        }
+
+        if ($aksi === 's') {
+            $m->forceFill(['status' => BankEmailMutation::SUDAH_ADA, 'diputus_oleh' => $user->id, 'diputus_at' => now()])->save();
+            $this->perbaruiPesan($m, $this->ringkasStatus($m));
+
+            return ['Ditandai sudah dicatat.', false];
+        }
+
+        try {
+            $dok = $aksi === 't' ? $this->catatTransfer($m, $arg) : $this->catatAkun($m, $arg);
+        } catch (\Throwable $e) {
+            Log::warning("Mutasi bank #{$m->id} gagal dicatat: " . $e->getMessage());
+
+            return ['❌ Gagal: ' . mb_substr($e->getMessage(), 0, 180), true];
+        }
+
+        $this->ingat($m, $aksi === 't' ? 'transfer' : 'akun', $arg);
+        $m->forceFill([
+            'status' => BankEmailMutation::TERCATAT, 'dokumen_type' => $dok['type'], 'dokumen_id' => $dok['id'],
+            'dokumen_number' => $dok['number'], 'journal_line_id' => $dok['journal_line_id'],
+            'diputus_oleh' => $user->id, 'diputus_at' => now(),
+        ])->save();
+        $this->perbaruiPesan($m, $this->ringkasStatus($m));
+
+        return ['Tercatat ' . $dok['number'], false];
+    }
+
+    /** @return array{type:string, id:int, number:string, journal_line_id:?int} */
+    private function catatAkun(BankEmailMutation $m, int $akunId): array
+    {
+        $akun = Account::where('is_active', 1)->where('is_cash_account', 0)->findOrFail($akunId);
+        $ket = strtoupper($m->bank) . ': ' . $m->keterangan;
+        $data = [
+            'date' => $m->waktu->toDateString(), 'type' => 'general', 'cash_account_id' => $m->cash_account_id,
+            'reference' => 'Email ' . strtoupper($m->bank) . ' ' . $m->waktu->format('d/m H:i'), 'notes' => $ket,
+            'lines' => [['account_id' => $akun->id, 'amount' => (float) $m->amount, 'description' => $ket]],
+        ];
+
+        return DB::transaction(function () use ($m, $data) {
+            if ($m->keluar()) {
+                $dok = $this->pengeluaran->post($this->pengeluaran->createDraft($data));
+                $tipe = 'cash_disbursement';
+            } else {
+                $dok = $this->pemasukan->post($this->pemasukan->createDraft($data));
+                $tipe = 'cash_receipt';
+            }
+
+            return ['type' => $tipe, 'id' => $dok->id, 'number' => $dok->number,
+                'journal_line_id' => $this->barisKas($dok->journal_id, $m)];
+        });
+    }
+
+    private function catatTransfer(BankEmailMutation $m, int $akunId): array
+    {
+        $lawan = Account::where('is_active', 1)->where('is_cash_account', 1)->findOrFail($akunId);
+
+        return DB::transaction(function () use ($m, $lawan) {
+            $bt = $this->transfer->createDraft([
+                'date'            => $m->waktu->toDateString(),
+                'from_account_id' => $m->keluar() ? $m->cash_account_id : $lawan->id,
+                'to_account_id'   => $m->keluar() ? $lawan->id : $m->cash_account_id,
+                'amount'          => (float) $m->amount,
+                'admin_fee'       => 0,
+                'reference'       => 'Email ' . strtoupper($m->bank) . ' ' . $m->waktu->format('d/m H:i'),
+                'notes'           => strtoupper($m->bank) . ': ' . $m->keterangan,
+            ]);
+            $bt = $this->transfer->post($bt);
+
+            return ['type' => 'bank_transfer', 'id' => $bt->id, 'number' => $bt->number,
+                'journal_line_id' => $this->barisKas($bt->journal_id, $m)];
+        });
+    }
+
+    private function barisKas(?int $journalId, BankEmailMutation $m): ?int
+    {
+        return $journalId ? DB::table('journal_lines')->where('journal_id', $journalId)
+            ->where('account_id', $m->cash_account_id)->value('id') : null;
+    }
+
+    private function ingat(BankEmailMutation $m, string $jenis, int $akunId): void
+    {
+        if (! $m->kunci) {
+            return;
+        }
+        $ada = DB::table('bank_email_ingatan')->where(['arah' => $m->arah, 'kunci' => $m->kunci, 'jenis' => $jenis, 'account_id' => $akunId]);
+        if ($ada->exists()) {
+            $ada->update(['jumlah' => DB::raw('jumlah + 1'), 'updated_at' => now()]);
+        } else {
+            DB::table('bank_email_ingatan')->insert(['arah' => $m->arah, 'kunci' => $m->kunci, 'jenis' => $jenis,
+                'account_id' => $akunId, 'jumlah' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        }
+    }
+
+    private function ringkasStatus(BankEmailMutation $m): string
+    {
+        $oleh = $m->diputus_oleh ? ' oleh ' . e((string) User::whereKey($m->diputus_oleh)->value('name')) : '';
+
+        return match ($m->status) {
+            BankEmailMutation::TERCATAT  => '✅ Dicatat sebagai <b>' . e((string) $m->dokumen_number) . '</b>' . $oleh
+                . '. Salah akun? Void dokumennya di ERP lalu catat ulang.',
+            BankEmailMutation::SUDAH_ADA => '✅ Sudah tercatat' . ($m->dokumen_number ? ' sebagai <b>' . e($m->dokumen_number) . '</b>' : '') . $oleh . '.',
+            BankEmailMutation::DIABAIKAN => '🙈 Diabaikan' . $oleh . '.',
+            default                      => '',
+        };
+    }
+
+    /** Ganti tombol di semua pesan Telegram mutasi ini dengan keterangan hasilnya. */
+    private function perbaruiPesan(BankEmailMutation $m, string $hasil): void
+    {
+        $kepala = ($m->keluar() ? '💸 ' : '💰 ') . strtoupper($m->bank) . ' ' . $m->arah . ' Rp'
+            . number_format((float) $m->amount, 0, ',', '.') . ' — ' . $m->waktu->translatedFormat('j M H.i') . "\n"
+            . '<code>' . e((string) $m->keterangan) . "</code>\n";
+        foreach ((array) ($m->pesan_telegram ?? []) as $chat => $pesanId) {
+            $this->telegram->editMessageText((string) $chat, (int) $pesanId, $kepala . $hasil,
+                ['reply_markup' => json_encode(['inline_keyboard' => []])]);
+        }
+    }
+
+    private function selesai(?PaymentSetting $ps, bool $ok, string $pesan): array
+    {
+        $ps?->forceFill(['mutasi_cek_at' => now(), 'mutasi_hasil' => mb_substr($pesan, 0, 500)])->save();
+
+        return ['ok' => $ok, 'pesan' => $pesan];
+    }
+}

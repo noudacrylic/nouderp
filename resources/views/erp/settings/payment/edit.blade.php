@@ -335,6 +335,57 @@
         </form>
     </div>
 
+    {{-- Pengingat mutasi bank dari email — form terpisah dari form utama. --}}
+    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mt-6">
+        <div class="flex items-start justify-between gap-4">
+            <div>
+                <h3 class="text-sm font-bold text-gray-700 mb-1">
+                    Pengingat Mutasi Bank (Email BRI)
+                    @if($setting->mutasi_email_aktif)
+                        <span class="ml-1 text-[11px] font-semibold bg-emerald-600 text-white rounded px-1.5 py-0.5">AKTIF</span>
+                    @else
+                        <span class="ml-1 text-[11px] font-semibold bg-gray-400 text-white rounded px-1.5 py-0.5">MATI</span>
+                    @endif
+                </h3>
+                <p class="text-xs text-gray-500">
+                    Tiap jam ERP membaca email <b>"Notification BRI"</b>. Mutasi yang <b>2 jam</b> kemudian belum ada di buku
+                    dikirim ke <b>Telegram owner</b> dengan tombol akun — sekali tekan langsung tercatat (Pengeluaran / Pemasukan /
+                    Transfer Bank, posted). Akun yang dipilih diingat untuk keterangan serupa. Gmail & sandi aplikasi memakai yang
+                    diisi di <a href="{{ route('settings.midtrans.edit') }}" class="text-blue-600 hover:underline">Pengaturan → Midtrans</a>.
+                    Rekening BRI dikenali dari daftar rekening di atas.
+                </p>
+                @if($setting->mutasi_cek_at)
+                    <p class="text-xs text-gray-600 mt-2">Terakhir dicek {{ $setting->mutasi_cek_at->format('d/m/Y H:i') }}: {{ $setting->mutasi_hasil }}</p>
+                @endif
+                @if($mutasi->isNotEmpty())
+                    <p class="text-xs text-gray-600 mt-1">
+                        Mutasi tersimpan:
+                        {{ (int) ($mutasi['baru'] ?? 0) }} menunggu ·
+                        {{ (int) ($mutasi['tercatat'] ?? 0) }} dicatat lewat Telegram ·
+                        {{ (int) ($mutasi['sudah_ada'] ?? 0) }} sudah ada di buku ·
+                        {{ (int) ($mutasi['diabaikan'] ?? 0) }} diabaikan
+                    </p>
+                @endif
+            </div>
+            <form method="POST" action="{{ route('settings.payment.mutasi-tarik') }}">
+                @csrf
+                <button class="border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-2 rounded text-sm font-semibold whitespace-nowrap">Tarik Sekarang</button>
+            </form>
+        </div>
+        <form method="POST" action="{{ route('settings.payment.mutasi') }}" class="mt-4 flex flex-wrap items-end gap-4">
+            @csrf
+            <label class="flex items-center gap-2 text-sm font-semibold text-gray-700">
+                <input type="checkbox" name="mutasi_email_aktif" value="1" class="rounded border-gray-300" {{ $setting->mutasi_email_aktif ? 'checked' : '' }}>
+                Nyalakan pengingat
+            </label>
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 mb-1">Mulai dari tanggal</label>
+                <input type="date" name="mutasi_mulai" value="{{ $setting->mutasi_mulai?->toDateString() }}" class="border rounded px-3 py-1.5 text-sm">
+            </div>
+            <button class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm font-semibold">Simpan</button>
+        </form>
+    </div>
+
     {{-- Unggah QRIS statis — form terpisah (upload berkas, bukan bagian form utama) --}}
     <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mt-6">
         <h3 class="text-sm font-bold text-gray-700 mb-1">Unggah QRIS Statis</h3>

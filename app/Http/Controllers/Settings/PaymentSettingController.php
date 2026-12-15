@@ -14,6 +14,28 @@ use Illuminate\Http\Request;
  */
 class PaymentSettingController extends Controller
 {
+    /** Sakelar & tanggal mulai pengingat mutasi bank (form terpisah dari form utama). */
+    public function simpanMutasi(Request $request)
+    {
+        $data = $request->validate(['mutasi_mulai' => 'nullable|date']);
+        $aktif = $request->boolean('mutasi_email_aktif');
+        $mt = \App\Models\MidtransSetting::singleton();
+        if ($aktif && (! $mt->payout_gmail || ! $mt->payout_sandi)) {
+            return back()->with('error', 'Isi Gmail & sandi aplikasi dulu di Pengaturan → Midtrans (bagian Pencairan Otomatis).');
+        }
+        PaymentSetting::singleton()->forceFill(['mutasi_email_aktif' => $aktif, 'mutasi_mulai' => $data['mutasi_mulai'] ?? null])->save();
+
+        return back()->with('success', 'Pengingat mutasi bank ' . ($aktif ? 'dinyalakan.' : 'dimatikan.'));
+    }
+
+    /** Baca email BRI & kirim pengingat sekarang juga — logika sama dengan jadwal tiap jam. */
+    public function tarikMutasi(\App\Modules\Finance\Services\BankEmailMutasiService $mutasi)
+    {
+        $r = $mutasi->tarik();
+
+        return back()->with($r['ok'] ? 'success' : 'error', 'Mutasi bank: ' . $r['pesan']);
+    }
+
     public function edit()
     {
         $setting = PaymentSetting::singleton();
@@ -26,7 +48,9 @@ class PaymentSettingController extends Controller
             ->where('type', 'expense')
             ->orderBy('code')->get();
 
-        return view('erp.settings.payment.edit', compact('setting', 'cashAccounts', 'expenseAccounts'));
+        $mutasi = \App\Models\BankEmailMutation::selectRaw('status, count(*) n')->groupBy('status')->pluck('n', 'status');
+
+        return view('erp.settings.payment.edit', compact('setting', 'cashAccounts', 'expenseAccounts', 'mutasi'));
     }
 
     public function update(Request $request)

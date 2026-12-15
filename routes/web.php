@@ -420,6 +420,8 @@ Route::prefix('erp')->group(function () {
         Route::get ('/payment', [\App\Http\Controllers\Settings\PaymentSettingController::class, 'edit'])->name('settings.payment.edit');
         Route::post('/payment', [\App\Http\Controllers\Settings\PaymentSettingController::class, 'update'])->name('settings.payment.update');
         Route::post('/payment/qris-upload', [\App\Http\Controllers\Settings\PaymentSettingController::class, 'uploadQris'])->name('settings.payment.qris-upload');
+        Route::post('/payment/mutasi', [\App\Http\Controllers\Settings\PaymentSettingController::class, 'simpanMutasi'])->name('settings.payment.mutasi');
+        Route::post('/payment/mutasi/tarik', [\App\Http\Controllers\Settings\PaymentSettingController::class, 'tarikMutasi'])->name('settings.payment.mutasi-tarik');
 
         // Integrasi — Cloudflare R2 (penyimpanan media etalase / Produk Store)
         Route::get ('/r2',      [\App\Http\Controllers\Settings\R2SettingController::class, 'edit'])->name('settings.r2.edit');

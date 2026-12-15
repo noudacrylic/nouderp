@@ -1,0 +1,296 @@
+<?php
+
+namespace Tests\Feature\Finance;
+
+use App\Core\Accounting\Account;
+use App\Models\BankEmailMutation;
+use App\Models\MidtransSetting;
+use App\Models\PaymentSetting;
+use App\Models\User;
+use App\Modules\Finance\Services\BankEmailMutasiService;
+use App\Modules\Notifications\Services\TelegramNotifier;
+use App\Support\GmailMailbox;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/**
+ * Pengingat mutasi BRI dari email ke Telegram owner. Yang dijaga: angka email terbaca
+ * benar, email tiruan & ganda tak pernah jadi mutasi, mutasi yang sudah ada di buku
+ * tidak dikirim, dan tombol mencatat tepat satu dokumen (tidak dobel).
+ * Semua data rekaan.
+ */
+class BankEmailMutasiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Account $bri;
+    private Account $bca;
+    private Account $beban;
+    private Account $pendapatan;
+    private User $owner;
+    /** @var array<int, array> email palsu di "Gmail" */
+    private array $kotak = [];
+    private array $terkirim = [];
+    private array $diedit = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-12-15 20:00:00');
+
+        $this->bri = Account::firstOrCreate(['code' => '1103'], ['name' => 'Bank BRI', 'type' => 'asset', 'normal_balance' => 'debit', 'is_cash_account' => 1, 'is_active' => 1]);
+        $this->bca = Account::firstOrCreate(['code' => '1102'], ['name' => 'Bank BCA', 'type' => 'asset', 'normal_balance' => 'debit', 'is_cash_account' => 1, 'is_active' => 1]);
+        $this->beban = Account::firstOrCreate(['code' => '6201'], ['name' => 'Beban Listrik', 'type' => 'expense', 'normal_balance' => 'debit', 'is_cash_account' => 0, 'is_active' => 1]);
+        $this->pendapatan = Account::firstOrCreate(['code' => '4020'], ['name' => 'Pendapatan Bunga Bank', 'type' => 'revenue', 'normal_balance' => 'credit', 'is_cash_account' => 0, 'is_active' => 1]);
+
+        PaymentSetting::singleton()->forceFill([
+            'bank_accounts' => [['bank_name' => 'BRI', 'account_number' => '0000-01-000001-23-4', 'account_holder' => 'PEMILIK TOKO', 'cash_account_id' => $this->bri->id]],
+            'mutasi_email_aktif' => true,
+        ])->save();
+        MidtransSetting::singleton()->forceFill(['payout_gmail' => 'toko@gmail.com', 'payout_sandi' => 'abcdefghijklmnop'])->save();
+
+        $this->owner = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        $this->actingAs($this->owner);
+
+        $uji = $this;
+        $this->app->instance(GmailMailbox::class, new class($uji) extends GmailMailbox {
+            public function __construct(private $uji) {}
+
+            public function cari(string $gmail, string $sandi, string $pengirim, string $subjek, Carbon $sejak): array
+            {
+                return $this->uji->kotakSurat();
+            }
+        });
+
+        $this->mock(TelegramNotifier::class, function ($m) {
+            $m->shouldReceive('ownerChatIds')->andReturn(collect(['111']));
+            $m->shouldReceive('sendAndGetMessageId')->andReturnUsing(function ($chat, $teks, $opsi = []) {
+                $this->terkirim[] = ['teks' => $teks, 'tombol' => json_decode($opsi['reply_markup'] ?? '[]', true)];
+
+                return 500 + count($this->terkirim);
+            });
+            $m->shouldReceive('editMessageText')->andReturnUsing(function ($chat, $id, $teks) {
+                $this->diedit[] = $teks;
+
+                return true;
+            });
+        });
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    public function kotakSurat(): array
+    {
+        return $this->kotak;
+    }
+
+    private function isi(string $nominal, string $arah, string $waktu, string $ket): string
+    {
+        $kata = $arah === 'keluar' ? 'keluar dari' : 'masuk ke';
+
+        return "<p>Nasabah Yth,</p><p>Dana Rp {$nominal} {$kata} rekening ***1234 pada {$waktu}. Ket.: {$ket}</p>"
+            . '<p>JANGAN MEMBERIKAN kode OTP kepada siapa pun.</p>';
+    }
+
+    private function email(string $id, string $isi, string $from = 'BankBRI@bri.co.id'): void
+    {
+        $this->kotak[] = ['message_id' => $id, 'email_at' => now(), 'subject' => 'Notification BRI', 'from' => strtolower($from), 'html' => $isi];
+    }
+
+    private function svc(): BankEmailMutasiService
+    {
+        return app(BankEmailMutasiService::class);
+    }
+
+    public function test_membaca_email_keluar_dan_masuk(): void
+    {
+        $k = BankEmailMutasiService::bacaBri($this->isi('1.000.000,00', 'keluar', '15/12/26 17:49:24', 'NBMB PEMILIK TOKO TO PENERIMA CONTOH'));
+        $this->assertSame(1000000.0, $k['amount']);
+        $this->assertSame('keluar', $k['arah']);
+        $this->assertSame('1234', $k['rekening']);
+        $this->assertSame('2026-12-15 17:49:24', $k['waktu']->format('Y-m-d H:i:s'));
+        $this->assertSame('NBMB PEMILIK TOKO TO PENERIMA CONTOH', $k['keterangan']);
+
+        $m = BankEmailMutasiService::bacaBri($this->isi('2.345,67', 'masuk', '01/12/26 08:05:00', 'BUNGA'));
+        $this->assertSame(2345.67, $m['amount']);
+        $this->assertSame('masuk', $m['arah']);
+
+        $this->assertNull(BankEmailMutasiService::bacaBri('<p>Promo BRImo akhir tahun!</p>'));
+    }
+
+    public function test_kunci_membuang_nomor_acak(): void
+    {
+        $this->assertSame(
+            BankEmailMutasiService::kunci('NBMB532659XXXXXXXX82 PEMILIK TO TOKO LISTRIK'),
+            BankEmailMutasiService::kunci('NBMB998877XXXXXXXX11 PEMILIK TO TOKO LISTRIK'),
+        );
+        $this->assertSame('QRIS#12345', BankEmailMutasiService::kunci('QRIS3456#12345 WARUNG CONTOH REF 998877'));
+    }
+
+    public function test_tarik_menyimpan_sekali_dan_menolak_pengirim_tiruan(): void
+    {
+        $this->email('<a1@bri>', $this->isi('150.000,00', 'keluar', '15/12/26 10:00:00', 'NBMB PEMILIK TO TOKO LISTRIK'));
+        $this->email('<a2@evil>', $this->isi('9.999.000,00', 'keluar', '15/12/26 10:05:00', 'PALSU'), 'bankbri@bri.co.id.evil.id');
+
+        $this->svc()->tarik();
+        $this->svc()->tarik(); // email yang sama terbaca lagi
+
+        $this->assertSame(1, BankEmailMutation::count());
+        $m = BankEmailMutation::first();
+        $this->assertSame($this->bri->id, (int) $m->cash_account_id);
+        $this->assertSame('150000.00', (string) $m->amount);
+        $this->assertCount(1, $this->terkirim, 'Mutasi 10:00 sudah lewat 2 jam → dikirim, tapi hanya sekali');
+    }
+
+    public function test_menunggu_dua_jam_sebelum_mengirim(): void
+    {
+        $this->email('<b1@bri>', $this->isi('75.000,00', 'keluar', '15/12/26 19:00:00', 'NBMB PEMILIK TO TOKO'));
+        $this->svc()->tarik();
+        $this->assertCount(0, $this->terkirim);
+
+        Carbon::setTestNow('2026-12-15 21:30:00');
+        $this->svc()->ingatkan();
+        $this->assertCount(1, $this->terkirim);
+        $this->assertStringContainsString('Rp75.000', $this->terkirim[0]['teks']);
+    }
+
+    public function test_tidak_dikirim_bila_sudah_ada_di_buku(): void
+    {
+        $this->catatanTangan(150000, '2026-12-15');
+        $this->email('<c1@bri>', $this->isi('150.000,00', 'keluar', '15/12/26 10:00:00', 'NBMB PEMILIK TO TOKO'));
+
+        $this->svc()->tarik();
+
+        $this->assertCount(0, $this->terkirim);
+        $this->assertSame(BankEmailMutation::SUDAH_ADA, BankEmailMutation::first()->status);
+    }
+
+    public function test_nominal_mirip_diberi_tanda_salah_ketik(): void
+    {
+        $this->catatanTangan(220899, '2026-12-15');
+        $this->email('<d1@bri>', $this->isi('220.890,00', 'keluar', '15/12/26 10:00:00', 'NBMB PEMILIK TO TOKO'));
+
+        $this->svc()->tarik();
+
+        $this->assertCount(1, $this->terkirim);
+        $this->assertStringContainsString('salah ketik', $this->terkirim[0]['teks']);
+    }
+
+    public function test_tombol_akun_mencatat_pengeluaran_dan_mengingat(): void
+    {
+        $this->email('<e1@bri>', $this->isi('150.000,00', 'keluar', '15/12/26 10:00:00', 'NBMB111XXXXX22 PEMILIK TO TOKO LISTRIK'));
+        $this->svc()->tarik();
+        $m = BankEmailMutation::first();
+
+        [$jawab] = $this->svc()->tombol("mb:a:{$m->id}:{$this->beban->id}", $this->owner, '111', 501);
+        $this->assertStringStartsWith('Tercatat', $jawab);
+
+        $m->refresh();
+        $this->assertSame(BankEmailMutation::TERCATAT, $m->status);
+        $this->assertSame('cash_disbursement', $m->dokumen_type);
+        $this->assertSame(1, DB::table('cash_disbursements')->count());
+        $this->assertEquals(150000, DB::table('journal_lines')->where('id', $m->journal_line_id)->value('credit'));
+
+        // Klik kedua (owner lain / klik ganda) tidak membuat dokumen baru.
+        [$jawab2] = $this->svc()->tombol("mb:a:{$m->id}:{$this->beban->id}", $this->owner, '111', 501);
+        $this->assertSame('Sudah diproses sebelumnya.', $jawab2);
+        $this->assertSame(1, DB::table('cash_disbursements')->count());
+
+        // Mutasi berikutnya dengan keterangan serupa → akun tadi muncul sebagai saran ⭐.
+        $this->email('<e2@bri>', $this->isi('160.000,00', 'keluar', '15/12/26 11:00:00', 'NBMB999XXXXX33 PEMILIK TO TOKO LISTRIK'));
+        $this->svc()->tarik();
+        $tombol = end($this->terkirim)['tombol']['inline_keyboard'];
+        $this->assertSame('⭐ Beban Listrik', $tombol[0][0]['text']);
+    }
+
+    public function test_tombol_masuk_mencatat_pemasukan(): void
+    {
+        $this->email('<f1@bri>', $this->isi('2.345,00', 'masuk', '15/12/26 10:00:00', 'BUNGA'));
+        $this->svc()->tarik();
+        $m = BankEmailMutation::first();
+
+        $this->svc()->tombol("mb:a:{$m->id}:{$this->pendapatan->id}", $this->owner, '111', 501);
+
+        $this->assertSame('cash_receipt', $m->refresh()->dokumen_type);
+        $this->assertEquals(2345, DB::table('journal_lines')->where('id', $m->journal_line_id)->value('debit'));
+    }
+
+    public function test_tombol_transfer_membuat_transfer_bank(): void
+    {
+        $this->email('<g1@bri>', $this->isi('500.000,00', 'keluar', '15/12/26 10:00:00', 'NBMB PEMILIK TO PEMILIK BCA'));
+        $this->svc()->tarik();
+        $m = BankEmailMutation::first();
+
+        $this->svc()->tombol("mb:t:{$m->id}:{$this->bca->id}", $this->owner, '111', 501);
+
+        $m->refresh();
+        $this->assertSame('bank_transfer', $m->dokumen_type);
+        $bt = DB::table('bank_transfers')->first();
+        $this->assertSame($this->bri->id, (int) $bt->from_account_id);
+        $this->assertSame($this->bca->id, (int) $bt->to_account_id);
+    }
+
+    public function test_dicatat_admin_sebelum_tombol_ditekan_tidak_dobel(): void
+    {
+        $this->email('<h1@bri>', $this->isi('150.000,00', 'keluar', '15/12/26 10:00:00', 'NBMB PEMILIK TO TOKO'));
+        $this->svc()->tarik();
+        $m = BankEmailMutation::first();
+        $this->catatanTangan(150000, '2026-12-15'); // admin mencatat setelah pesan terkirim
+
+        [$jawab, $alert] = $this->svc()->tombol("mb:a:{$m->id}:{$this->beban->id}", $this->owner, '111', 501);
+
+        $this->assertTrue($alert);
+        $this->assertStringContainsString('tidak dibuat lagi', $jawab);
+        $this->assertSame(1, DB::table('cash_disbursements')->count());
+        $this->assertSame(BankEmailMutation::SUDAH_ADA, $m->refresh()->status);
+    }
+
+    public function test_abaikan(): void
+    {
+        $this->email('<i1@bri>', $this->isi('10.000,00', 'keluar', '15/12/26 10:00:00', 'BIAYA ADM'));
+        $this->svc()->tarik();
+        $m = BankEmailMutation::first();
+
+        $this->svc()->tombol("mb:x:{$m->id}", $this->owner, '111', 501);
+
+        $this->assertSame(BankEmailMutation::DIABAIKAN, $m->refresh()->status);
+        $this->assertSame(0, DB::table('cash_disbursements')->count());
+    }
+
+    public function test_tanggal_mulai_membatasi_mutasi_lama(): void
+    {
+        PaymentSetting::first()->forceFill(['mutasi_mulai' => '2026-12-10'])->save();
+        $this->email('<j1@bri>', $this->isi('10.000,00', 'keluar', '05/12/26 10:00:00', 'LAMA'));
+        $this->email('<j2@bri>', $this->isi('20.000,00', 'keluar', '12/12/26 10:00:00', 'BARU'));
+
+        $this->svc()->tarik();
+
+        $this->assertSame(['BARU'], BankEmailMutation::pluck('keterangan')->all());
+    }
+
+    public function test_halaman_pengaturan_dan_sakelar(): void
+    {
+        $this->get(route('settings.payment.edit'))->assertOk()->assertSee('Pengingat Mutasi Bank');
+
+        $this->post(route('settings.payment.mutasi'), ['mutasi_mulai' => '2026-12-01'])->assertRedirect();
+        $ps = PaymentSetting::first();
+        $this->assertFalse($ps->mutasi_email_aktif);
+        $this->assertSame('2026-12-01', $ps->mutasi_mulai->toDateString());
+    }
+
+    /** Pengeluaran tangan dari BRI lewat jalur biasa (bukan dari email). */
+    private function catatanTangan(float $nominal, string $tgl): void
+    {
+        $svc = app(\App\Modules\Finance\Services\CashDisbursementService::class);
+        $svc->post($svc->createDraft([
+            'date' => $tgl, 'type' => 'general', 'cash_account_id' => $this->bri->id, 'reference' => 'manual',
+            'lines' => [['account_id' => $this->beban->id, 'amount' => $nominal, 'description' => 'manual']],
+        ]));
+    }
+}

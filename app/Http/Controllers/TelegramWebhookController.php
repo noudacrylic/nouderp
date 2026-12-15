@@ -129,6 +129,10 @@ class TelegramWebhookController extends Controller
             $this->handleIzinCallback($telegram, $callback);
             return;
         }
+        if (str_starts_with($data, 'mb:')) {
+            $this->handleMutasiCallback($telegram, $callback);
+            return;
+        }
 
         $user = User::where('telegram_chat_id', $chatId)->first();
         if (! $user || ! $user->canManageUsers()) {
@@ -242,6 +246,28 @@ class TelegramWebhookController extends Controller
         } catch (\RuntimeException $e) {
             $telegram->answerCallback($callbackId, '❌ ' . mb_substr($e->getMessage(), 0, 190), true);
         }
+    }
+
+    /**
+     * Tombol pengingat mutasi bank (BankEmailMutasiService). Hanya owner — sama dengan
+     * pencatatan via bot. Pengeklik dikenali dari from.id.
+     */
+    private function handleMutasiCallback(TelegramNotifier $telegram, array $callback): void
+    {
+        $callbackId = (string) data_get($callback, 'id');
+        $fromId     = (string) data_get($callback, 'from.id');
+        $user = $fromId !== '' ? User::where('telegram_chat_id', $fromId)->where('is_active', true)->first() : null;
+
+        if (! $user || ! app(TugasOwnerService::class)->owner($user)) {
+            $telegram->answerCallback($callbackId, '⛔ Hanya owner yang bisa mencatat mutasi bank.', true);
+            return;
+        }
+
+        Auth::login($user); // created_by dokumen yang dibuat
+        [$jawab, $alert] = app(\App\Modules\Finance\Services\BankEmailMutasiService::class)->tombol(
+            (string) data_get($callback, 'data'), $user,
+            (string) data_get($callback, 'message.chat.id'), (int) data_get($callback, 'message.message_id'));
+        $telegram->answerCallback($callbackId, mb_substr($jawab, 0, 190), $alert);
     }
 
     private function handleStart(TelegramNotifier $telegram, string $chatId, string $text): void

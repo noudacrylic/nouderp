@@ -37,6 +37,9 @@ class PaymentSetting extends Model
         'unique_code_max'    => 'integer',
         'escalation_minutes' => 'integer',
         'expiry_hours'       => 'integer',
+        'mutasi_email_aktif' => 'boolean',
+        'mutasi_mulai'       => 'date',
+        'mutasi_cek_at'      => 'datetime',
         // Kredensial adapter (IMAP/Moota) terenkripsi at-rest.
         'config'             => 'encrypted:array',
     ];

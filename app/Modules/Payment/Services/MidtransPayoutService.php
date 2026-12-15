@@ -8,6 +8,7 @@ use App\Models\PaymentSetting;
 use App\Modules\Finance\Models\BankTransfer;
 use App\Modules\Finance\Services\BankTransferService;
 use App\Modules\Notifications\Services\TelegramNotifier;
+use App\Support\GmailMailbox;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -107,7 +108,7 @@ class MidtransPayoutService
         }
 
         foreach ($email as $m) {
-            if (self::alamatPengirim($m['from']) !== MidtransPayoutMailbox::PENGIRIM) {
+            if (GmailMailbox::alamat($m['from']) !== MidtransPayoutMailbox::PENGIRIM) {
                 continue; // bukan dari Midtrans (termasuk tiruan seperti noreply@midtrans.com.xyz) — jangan dibukukan
             }
             $baris = $this->catat($m, $s);
@@ -118,16 +119,6 @@ class MidtransPayoutService
             . $hitung['sudah_ada'] . ' sudah tercatat tangan, ' . $hitung['gagal'] . ' gagal.';
 
         return $this->selesai($s, $hitung['gagal'] === 0, $pesan, $hitung);
-    }
-
-    /** Alamat email persis dari header From ("Nama <a@b.c>" atau "a@b.c"), huruf kecil. */
-    public static function alamatPengirim(string $from): string
-    {
-        if (preg_match('/<\s*([^<>\s]+@[^<>\s]+)\s*>/', $from, $m)) {
-            return strtolower($m[1]);
-        }
-
-        return strtolower(trim($from, " \t\"'"));
     }
 
     /** Catat satu email. Aman diulang: email yang sudah beres dikembalikan apa adanya. */
