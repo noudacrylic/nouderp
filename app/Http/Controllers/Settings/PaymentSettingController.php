@@ -28,12 +28,19 @@ class PaymentSettingController extends Controller
         return back()->with('success', 'Pengingat mutasi bank ' . ($aktif ? 'dinyalakan.' : 'dimatikan.'));
     }
 
-    /** Baca email BRI & kirim pengingat sekarang juga — logika sama dengan jadwal tiap jam. */
-    public function tarikMutasi(\App\Modules\Finance\Services\BankEmailMutasiService $mutasi)
+    /**
+     * Baca email BRI & kirim pengingat sekarang juga — logika sama dengan jadwal tiap jam.
+     * Dijalankan SETELAH halaman dikirim: Gmail dari server lambat (±1 detik per email),
+     * sehingga menunggu di browser bisa melewati batas waktu web (504).
+     */
+    public function tarikMutasi()
     {
-        $r = $mutasi->tarik();
+        dispatch(function () {
+            @set_time_limit(600);
+            app(\App\Modules\Finance\Services\BankEmailMutasiService::class)->tarik();
+        })->afterResponse();
 
-        return back()->with($r['ok'] ? 'success' : 'error', 'Mutasi bank: ' . $r['pesan']);
+        return back()->with('success', 'Mutasi bank sedang ditarik di belakang. Muat ulang halaman ini 1–2 menit lagi untuk melihat hasilnya; pengingat masuk ke Telegram.');
     }
 
     public function edit()

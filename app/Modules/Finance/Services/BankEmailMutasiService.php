@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Modules\Notifications\Services\TelegramNotifier;
 use App\Support\GmailMailbox;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -111,8 +112,27 @@ class BankEmailMutasiService
         return null;
     }
 
-    /** @return array{ok:bool, pesan:string} */
+    /**
+     * Satu putaran: baca Gmail → simpan → kirim pengingat. Dikunci supaya jadwal dan
+     * tombol "Tarik Sekarang" tak berjalan bersamaan (bisa mengirim pesan dobel).
+     *
+     * @return array{ok:bool, pesan:string}
+     */
     public function tarik(?Carbon $sejak = null): array
+    {
+        $kunci = Cache::lock('bank-mutasi-email', 600);
+        if (! $kunci->get()) {
+            return ['ok' => true, 'pesan' => 'Penarikan lain masih berjalan — tunggu 1–2 menit lalu muat ulang halaman.'];
+        }
+
+        try {
+            return $this->tarikTanpaKunci($sejak);
+        } finally {
+            $kunci->release();
+        }
+    }
+
+    private function tarikTanpaKunci(?Carbon $sejak): array
     {
         $ps = PaymentSetting::first();
         $mt = MidtransSetting::singleton();

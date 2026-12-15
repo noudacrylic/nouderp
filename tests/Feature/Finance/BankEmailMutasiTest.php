@@ -284,6 +284,29 @@ class BankEmailMutasiTest extends TestCase
         $this->assertSame('2026-12-01', $ps->mutasi_mulai->toDateString());
     }
 
+    public function test_tombol_tarik_sekarang_berjalan_setelah_halaman_kembali(): void
+    {
+        $this->email('<k1@bri>', $this->isi('10.000,00', 'keluar', '15/12/26 10:00:00', 'BIAYA ADM'));
+
+        $this->post(route('settings.payment.mutasi-tarik'))->assertRedirect()->assertSessionHas('success');
+
+        $this->assertSame(1, BankEmailMutation::count());
+        $this->assertNotNull(PaymentSetting::first()->mutasi_cek_at);
+    }
+
+    public function test_tidak_berjalan_bersamaan(): void
+    {
+        $kunci = \Illuminate\Support\Facades\Cache::lock('bank-mutasi-email', 600);
+        $kunci->get();
+        $this->email('<l1@bri>', $this->isi('10.000,00', 'keluar', '15/12/26 10:00:00', 'BIAYA ADM'));
+
+        $r = $this->svc()->tarik();
+
+        $this->assertStringContainsString('masih berjalan', $r['pesan']);
+        $this->assertSame(0, BankEmailMutation::count());
+        $kunci->release();
+    }
+
     /** Pengeluaran tangan dari BRI lewat jalur biasa (bukan dari email). */
     private function catatanTangan(float $nominal, string $tgl): void
     {
