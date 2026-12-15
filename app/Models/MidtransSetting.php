@@ -24,6 +24,11 @@ class MidtransSetting extends Model
         'active_channels',
         'cash_account_id',
         'fee_account_id',
+        'payout_email_aktif',
+        'payout_gmail',
+        'payout_sandi',
+        'payout_bank_account_id',
+        'payout_mulai',
     ];
 
     protected $casts = [
@@ -38,7 +43,14 @@ class MidtransSetting extends Model
         'customer_fee_amount' => 'decimal:2',
         'channel_fees' => 'array',
         'active_channels' => 'array',
+        'payout_email_aktif' => 'boolean',
+        'payout_sandi' => 'encrypted',
+        'payout_mulai' => 'date',
+        'payout_cek_at' => 'datetime',
     ];
+
+    /** Sandi aplikasi Gmail tidak pernah ikut terserialisasi (log, JSON, dump). */
+    protected $hidden = ['payout_sandi'];
 
     /**
      * Metode yang tidak butuh pengajuan terpisah ke Midtrans — aman jadi bawaan bila

@@ -290,6 +290,10 @@ Schedule::command('payments:cancel-expired')->hourly()->name('payments-cancel-ex
 // pernah tersusul. Tiap 15 menit sudah cukup: webhook tetap jalur utama yang seketika.
 Schedule::command('midtrans:reconcile-pending')->everyFifteenMinutes()->name('midtrans-reconcile-pending')->withoutOverlapping(60);
 
+// Midtrans — pencairan saldo ke bank (±04.15, email ±04.55) dicatat dari email "Payout Request".
+// Tiap jam: kalau Gmail sempat gagal, jam berikutnya menyusul. Mati bila sakelar di Pengaturan → Midtrans mati.
+Schedule::command('midtrans:catat-pencairan')->hourlyAt(20)->name('midtrans-catat-pencairan')->withoutOverlapping(30);
+
 // Jubelio riwayat sinkron — buang log lebih lama dari 90 hari (jejak audit, bukan sumber kebenaran).
 Schedule::call(fn() => \App\Modules\Marketplace\Jubelio\Models\JubelioSyncLog::where('created_at', '<', now()->subDays(90))->delete())
     ->dailyAt('02:30')->name('jubelio-prune-sync-logs');

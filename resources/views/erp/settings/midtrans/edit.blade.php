@@ -50,6 +50,65 @@
             </div>
         </div>
 
+        {{-- Pencairan otomatis: ringkasan + tombol tarik. Form terpisah dari form pengaturan
+             (alasan sama dengan tombol di atas); isian Gmail/sandinya ada di form bawah. --}}
+        <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-4 mb-6">
+            <div class="flex items-start justify-between gap-4">
+                <div>
+                    <h3 class="text-sm font-bold text-emerald-800 mb-1">
+                        Pencairan ke Bank
+                        @if($setting->payout_email_aktif)
+                            <span class="ml-1 text-[11px] font-semibold bg-emerald-600 text-white rounded px-1.5 py-0.5">OTOMATIS</span>
+                        @else
+                            <span class="ml-1 text-[11px] font-semibold bg-gray-400 text-white rounded px-1.5 py-0.5">MATI</span>
+                        @endif
+                    </h3>
+                    <p class="text-xs text-emerald-900">
+                        Midtrans mencairkan saldo ke rekening bank tiap pagi. ERP membaca email <b>"Payout Request"</b>
+                        dari noreply@midtrans.com tiap jam lalu membuat <b>Transfer Bank</b> Saldo Midtrans → bank sebesar
+                        <i>Net Payout Amount</i>. Email tidak ditandai dibaca. Pencairan yang sudah dicatat tangan ditautkan, tidak dobel.
+                    </p>
+                    @if($setting->payout_cek_at)
+                        <p class="text-xs text-emerald-800 mt-2">
+                            Terakhir dicek {{ $setting->payout_cek_at->format('d/m/Y H:i') }}: {{ $setting->payout_hasil }}
+                        </p>
+                    @endif
+                </div>
+                <form method="POST" action="{{ route('settings.midtrans.pencairan') }}">
+                    @csrf
+                    <button class="border border-emerald-300 hover:bg-emerald-100 text-emerald-800 px-4 py-2 rounded text-sm font-semibold whitespace-nowrap transition">
+                        Tarik Pencairan Sekarang
+                    </button>
+                </form>
+            </div>
+            @if($payouts->isNotEmpty())
+                <table class="w-full text-xs mt-3 bg-white rounded border border-emerald-100">
+                    <thead class="text-gray-500">
+                        <tr><th class="text-left px-2 py-1">Email</th><th class="text-left px-2 py-1">Payout</th>
+                            <th class="text-right px-2 py-1">Bersih</th><th class="text-left px-2 py-1">Status</th></tr>
+                    </thead>
+                    <tbody>
+                    @foreach($payouts as $p)
+                        <tr class="border-t">
+                            <td class="px-2 py-1 whitespace-nowrap">{{ $p->email_at?->format('d/m/Y H:i') }}</td>
+                            <td class="px-2 py-1 font-mono">{{ $p->payout_id ?? '—' }}</td>
+                            <td class="px-2 py-1 text-right">{{ $p->net_amount !== null ? number_format((float) $p->net_amount, 0, ',', '.') : '—' }}</td>
+                            <td class="px-2 py-1">
+                                @php $warna = ['dicatat' => 'text-emerald-700', 'sudah_ada' => 'text-slate-600', 'gagal' => 'text-red-600 font-semibold'][$p->status] ?? 'text-gray-500'; @endphp
+                                <span class="{{ $warna }}">{{ ['dicatat' => 'Dicatat', 'sudah_ada' => 'Sudah ada', 'gagal' => 'Gagal', 'dilewati' => 'Dilewati'][$p->status] ?? $p->status }}</span>
+                                @if($p->bankTransfer)
+                                    <a href="{{ route('finance.cash-bank.transfers.show', $p->bankTransfer->id) }}" class="text-blue-600 hover:underline ml-1">{{ $p->bankTransfer->number }}</a>
+                                @elseif($p->status === 'gagal')
+                                    <span class="text-gray-500" title="{{ $p->catatan }}">— {{ \Illuminate\Support\Str::limit($p->catatan, 60) }}</span>
+                                @endif
+                            </td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            @endif
+        </div>
+
         <form method="POST" action="{{ route('settings.midtrans.update') }}" class="space-y-8">
             @csrf
 
@@ -196,6 +255,48 @@
                     jangan dicentang sebelum disetujui, karena pembeli yang memilihnya akan mentok di halaman Midtrans.
                     Tarif di baris yang tidak aktif tetap disimpan untuk pembukuan.
                 </p>
+            </div>
+
+            {{-- ===== Pencairan otomatis dari email ===== --}}
+            <div>
+                <h3 class="text-sm font-bold uppercase tracking-wider text-gray-500 mb-3">Pencairan Otomatis (Email)</h3>
+                <label class="flex items-center gap-2 text-sm font-semibold text-gray-700 mb-3">
+                    <input type="checkbox" name="payout_email_aktif" value="1" class="rounded border-gray-300"
+                           {{ old('payout_email_aktif', $setting->payout_email_aktif) ? 'checked' : '' }}>
+                    Catat pencairan Midtrans otomatis dari email (tiap jam)
+                </label>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-1">Gmail penerima email Midtrans</label>
+                        <input type="email" name="payout_gmail" value="{{ old('payout_gmail', $setting->payout_gmail) }}"
+                               placeholder="nama@gmail.com" class="w-full border rounded px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-1">Sandi aplikasi Google</label>
+                        <input type="password" name="payout_sandi" autocomplete="new-password"
+                               placeholder="{{ $setting->payout_sandi ? '•••••• (tersimpan — kosongkan bila tidak diganti)' : '16 huruf dari myaccount.google.com/apppasswords' }}"
+                               class="w-full border rounded px-3 py-2">
+                        <p class="text-xs text-gray-500 mt-1">Bukan sandi Gmail biasa. Spasi boleh ikut, akan dibuang.</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-1">Bank tujuan pencairan</label>
+                        <select name="payout_bank_account_id" class="w-full border rounded px-3 py-2">
+                            <option value="">— pilih —</option>
+                            @foreach($cashAccounts as $a)
+                                <option value="{{ $a->id }}" {{ (int) old('payout_bank_account_id', $setting->payout_bank_account_id) === $a->id ? 'selected' : '' }}>
+                                    {{ $a->code }} — {{ $a->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                        <p class="text-xs text-gray-500 mt-1">Dipakai bila nomor rekening di email tidak ada di daftar rekening Pengaturan → Pembayaran.</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-1">Mulai mencatat sejak</label>
+                        <input type="date" name="payout_mulai" value="{{ old('payout_mulai', $setting->payout_mulai?->toDateString()) }}"
+                               class="w-full border rounded px-3 py-2">
+                        <p class="text-xs text-gray-500 mt-1">Email sebelum tanggal ini dilewati (pencairan lama sudah dicatat tangan).</p>
+                    </div>
+                </div>
             </div>
 
             {{-- ===== Akun ===== --}}
