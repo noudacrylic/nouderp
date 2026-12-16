@@ -71,6 +71,7 @@ class BankEmailMutasiTest extends TestCase
 
                 return 500 + count($this->terkirim);
             });
+            $m->shouldReceive('notifyOwners')->andReturn(1);
             $m->shouldReceive('editMessageText')->andReturnUsing(function ($chat, $id, $teks) {
                 $this->diedit[] = $teks;
 
@@ -169,6 +170,33 @@ class BankEmailMutasiTest extends TestCase
 
         $this->assertCount(0, $this->terkirim);
         $this->assertSame(BankEmailMutation::SUDAH_ADA, BankEmailMutation::first()->status);
+    }
+
+    public function test_pencairan_lazada_dicatat_otomatis(): void
+    {
+        $lazada = Account::firstOrCreate(['code' => '1293'], ['name' => 'Saldo Penjualan Lazada', 'type' => 'asset', 'normal_balance' => 'debit', 'is_cash_account' => 1, 'is_active' => 1]);
+        $this->email('<lz1@bri>', $this->isi('222.204,00', 'masuk', '14/12/26 09:51:21', 'CN#PT ECART W#CITIIDJX#ID00XXXXXX-202612'));
+        $this->email('<lz2@bri>', $this->isi('91.051,00', 'masuk', '15/12/26 09:00:00', 'PT ECART WEBPORTAL INDONESIA-CITIBANK-ID'));
+        $this->catatanTransferLazada($lazada, 91051, '2026-12-15'); // yang kedua sudah dicatat tangan
+
+        $this->svc()->tarik();
+        $this->svc()->tarik();
+
+        $this->assertCount(0, $this->terkirim, 'Tidak ada tombol yang dikirim');
+        $this->assertSame(2, DB::table('bank_transfers')->count(), 'Satu catatan tangan + satu otomatis, tidak dobel');
+        $m = BankEmailMutation::where('message_id', '<lz1@bri>')->first();
+        $this->assertSame(BankEmailMutation::TERCATAT, $m->status);
+        $bt = DB::table('bank_transfers')->find($m->dokumen_id);
+        $this->assertSame($lazada->id, (int) $bt->from_account_id);
+        $this->assertSame($this->bri->id, (int) $bt->to_account_id);
+        $this->assertEquals(222204, $bt->amount);
+        $this->assertSame(BankEmailMutation::SUDAH_ADA, BankEmailMutation::where('message_id', '<lz2@bri>')->value('status'));
+    }
+
+    private function catatanTransferLazada(Account $lazada, float $nominal, string $tgl): void
+    {
+        $svc = app(\App\Modules\Finance\Services\BankTransferService::class);
+        $svc->post($svc->createDraft(['date' => $tgl, 'from_account_id' => $lazada->id, 'to_account_id' => $this->bri->id, 'amount' => $nominal]));
     }
 
     public function test_transfer_dengan_admin_dianggap_sudah_ada(): void

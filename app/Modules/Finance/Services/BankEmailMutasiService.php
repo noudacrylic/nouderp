@@ -40,6 +40,17 @@ class BankEmailMutasiService
     public const BIAYA_ADMIN = [2500, 6500];
     public const AKUN_ADMIN_BANK = '5103';
 
+    /**
+     * Mutasi yang polanya selalu sama dicatat sendiri tanpa bertanya: Transfer Bank dari
+     * akun kas `dari` ke rekening bank ini (tanpa admin). Tetap menunggu 2 jam dan tetap
+     * dicek "sudah ada di buku" dulu, jadi catatan tangan tidak pernah didobel.
+     */
+    public const ATURAN_OTOMATIS = [
+        // Lazada mencairkan saldo tiap Senin: "CN#PT ECART W#CITIIDJX#…" / "PT ECART WEBPORTAL INDONESIA-CITIBANK-ID".
+        // Selama ini dicatat BT 1293 Saldo Penjualan Lazada → Bank BRI (BT-2026-0151 s/d 0165).
+        ['arah' => 'masuk', 'pola' => '/PT\s*ECART/i', 'dari' => '1293', 'nama' => 'Pencairan saldo Lazada'],
+    ];
+
     public function __construct(
         private GmailMailbox $mailbox,
         private CashDisbursementService $pengeluaran,
@@ -278,6 +289,9 @@ class BankEmailMutasiService
                 $this->tandaiSudahAda($m, $p);
                 continue;
             }
+            if ($this->catatOtomatis($m)) {
+                continue;
+            }
             if ($m->dikirim_at || $terkirim >= self::MAKS_PESAN_SEKALI_JALAN) {
                 continue;
             }
@@ -294,6 +308,55 @@ class BankEmailMutasiService
         }
 
         return $terkirim;
+    }
+
+    /** Aturan otomatis yang cocok untuk mutasi ini, atau null. */
+    public static function aturanOtomatis(BankEmailMutation $m): ?array
+    {
+        foreach (self::ATURAN_OTOMATIS as $a) {
+            if ($a['arah'] === $m->arah && preg_match($a['pola'], (string) $m->keterangan)) {
+                return $a;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Catat mutasi berpola tetap tanpa bertanya. True bila tercatat. Gagal (mis. akun
+     * tidak ada) → false, dan mutasi dikirim ke Telegram seperti biasa.
+     */
+    private function catatOtomatis(BankEmailMutation $m): bool
+    {
+        $aturan = self::aturanOtomatis($m);
+        $dari = $aturan && $m->cash_account_id
+            ? Account::where('code', $aturan['dari'])->where('is_active', 1)->where('is_cash_account', 1)->value('id') : null;
+        if (! $dari) {
+            return false;
+        }
+
+        try {
+            $dok = $this->catatTransfer($m, (int) $dari);
+        } catch (\Throwable $e) {
+            Log::warning("Mutasi bank #{$m->id} gagal dicatat otomatis: " . $e->getMessage());
+
+            return false;
+        }
+
+        $m->forceFill([
+            'status' => BankEmailMutation::TERCATAT, 'dokumen_type' => $dok['type'], 'dokumen_id' => $dok['id'],
+            'dokumen_number' => $dok['number'], 'journal_line_id' => $dok['journal_line_id'], 'diputus_at' => now(),
+        ])->save();
+
+        $hasil = '🤖 ' . $aturan['nama'] . ' — dicatat otomatis sebagai <b>' . e($dok['number']) . '</b>.';
+        if ($m->pesan_telegram) {
+            $this->perbaruiPesan($m, $hasil); // pesan lama (sebelum aturan ada) diganti hasilnya
+        } else {
+            $this->telegram->notifyOwners('💰 ' . strtoupper($m->bank) . ' masuk Rp' . number_format((float) $m->amount, 0, ',', '.')
+                . ' — ' . $m->waktu->translatedFormat('j M H.i') . "\n" . $hasil);
+        }
+
+        return true;
     }
 
     private function tandaiSudahAda(BankEmailMutation $m, object $p, ?User $oleh = null): void
@@ -562,7 +625,7 @@ class BankEmailMutasiService
         $oleh = $m->diputus_oleh ? ' oleh ' . e((string) User::whereKey($m->diputus_oleh)->value('name')) : '';
 
         return match ($m->status) {
-            BankEmailMutation::TERCATAT  => '✅ Dicatat sebagai <b>' . e((string) $m->dokumen_number) . '</b>' . $oleh
+            BankEmailMutation::TERCATAT  => '✅ Dicatat' . ($m->diputus_oleh ? '' : ' otomatis') . ' sebagai <b>' . e((string) $m->dokumen_number) . '</b>' . $oleh
                 . '. Salah akun? Void dokumennya di ERP lalu catat ulang.',
             BankEmailMutation::SUDAH_ADA => '✅ Sudah tercatat' . ($m->dokumen_number ? ' sebagai <b>' . e($m->dokumen_number) . '</b>' : '') . $oleh . '.',
             BankEmailMutation::DIABAIKAN => '🙈 Diabaikan' . $oleh . '.',
