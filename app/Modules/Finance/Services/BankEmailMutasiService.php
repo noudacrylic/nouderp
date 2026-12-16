@@ -36,6 +36,9 @@ class BankEmailMutasiService
     public const TUNDA_JAM = 2;
     public const MAKS_PESAN_SEKALI_JALAN = 20;
     private const PER_HALAMAN = 8;
+    /** Biaya transfer antarbank BRImo yang umum: BI-FAST & online. */
+    public const BIAYA_ADMIN = [2500, 6500];
+    public const AKUN_ADMIN_BANK = '5103';
 
     public function __construct(
         private GmailMailbox $mailbox,
@@ -391,10 +394,11 @@ class BankEmailMutasiService
      */
     public function tombol(string $data, User $user, string $chatId, int $messageId): array
     {
-        if (! preg_match('/^mb:(a|t|l|tl|b|s|x):(\d+)(?::(\d+))?$/', $data, $x)) {
+        if (! preg_match('/^mb:(a|t|tf|l|tl|b|s|x):(\d+)(?::(\d+))?(?::(\d+))?$/', $data, $x)) {
             return ['', false];
         }
-        [$aksi, $id, $arg] = [$x[1], (int) $x[2], isset($x[3]) ? (int) $x[3] : 0];
+        [$aksi, $id, $arg] = [$x[1], (int) $x[2], isset($x[3]) && $x[3] !== '' ? (int) $x[3] : 0];
+        $biaya = isset($x[4]) ? (int) $x[4] : 0;
         $m = BankEmailMutation::find($id);
         if (! $m) {
             return ['Mutasi tidak ditemukan.', true];
@@ -403,6 +407,17 @@ class BankEmailMutasiService
             $this->perbaruiPesan($m, $this->ringkasStatus($m));
 
             return ['Sudah diproses sebelumnya.', true];
+        }
+
+        // Transfer KELUAR: tanya biaya admin dulu — email BRI hanya menyebut nilai transfer,
+        // potongan admin (BI-FAST 2.500 / online 6.500) tak pernah ada di email.
+        if ($aksi === 't' && $m->keluar()) {
+            $lawan = Account::find($arg);
+            $this->telegram->editMessageText($chatId, $messageId,
+                $this->teks($m) . "\n\n🔁 Ke <b>" . e((string) $lawan?->name) . '</b>. Ada biaya admin bank?',
+                ['reply_markup' => json_encode($this->tombolBiaya($m, $arg))]);
+
+            return ['', false];
         }
 
         // Navigasi: hanya ganti tombol pada pesan yang diklik.
@@ -439,14 +454,14 @@ class BankEmailMutasiService
         }
 
         try {
-            $dok = $aksi === 't' ? $this->catatTransfer($m, $arg) : $this->catatAkun($m, $arg);
+            $dok = in_array($aksi, ['t', 'tf'], true) ? $this->catatTransfer($m, $arg, $biaya) : $this->catatAkun($m, $arg);
         } catch (\Throwable $e) {
             Log::warning("Mutasi bank #{$m->id} gagal dicatat: " . $e->getMessage());
 
             return ['❌ Gagal: ' . mb_substr($e->getMessage(), 0, 180), true];
         }
 
-        $this->ingat($m, $aksi === 't' ? 'transfer' : 'akun', $arg);
+        $this->ingat($m, in_array($aksi, ['t', 'tf'], true) ? 'transfer' : 'akun', $arg);
         $m->forceFill([
             'status' => BankEmailMutation::TERCATAT, 'dokumen_type' => $dok['type'], 'dokumen_id' => $dok['id'],
             'dokumen_number' => $dok['number'], 'journal_line_id' => $dok['journal_line_id'],
@@ -482,17 +497,36 @@ class BankEmailMutasiService
         });
     }
 
-    private function catatTransfer(BankEmailMutation $m, int $akunId): array
+    /** Pilihan biaya admin untuk transfer keluar. */
+    private function tombolBiaya(BankEmailMutation $m, int $akunId): array
+    {
+        $b = fn (int $fee, string $label) => ['text' => $label, 'callback_data' => "mb:tf:{$m->id}:{$akunId}:{$fee}"];
+
+        return ['inline_keyboard' => [
+            [$b(0, 'Tanpa admin')],
+            [$b(2500, 'Admin 2.500 (BI-FAST)'), $b(6500, 'Admin 6.500 (online)')],
+            [['text' => '↩ Kembali', 'callback_data' => "mb:b:{$m->id}"]],
+        ]];
+    }
+
+    private function catatTransfer(BankEmailMutation $m, int $akunId, int $biaya = 0): array
     {
         $lawan = Account::where('is_active', 1)->where('is_cash_account', 1)->findOrFail($akunId);
+        $biaya = $m->keluar() && in_array($biaya, self::BIAYA_ADMIN, true) ? $biaya : 0;
+        $akunBiaya = $biaya > 0 ? Account::where('code', self::AKUN_ADMIN_BANK)->where('is_active', 1)->value('id') : null;
+        if ($biaya > 0 && ! $akunBiaya) {
+            throw new \DomainException('Akun ' . self::AKUN_ADMIN_BANK . ' (Beban Administrasi Bank) tidak ditemukan.');
+        }
 
-        return DB::transaction(function () use ($m, $lawan) {
+        return DB::transaction(function () use ($m, $lawan, $biaya, $akunBiaya) {
             $bt = $this->transfer->createDraft([
                 'date'            => $m->waktu->toDateString(),
                 'from_account_id' => $m->keluar() ? $m->cash_account_id : $lawan->id,
                 'to_account_id'   => $m->keluar() ? $lawan->id : $m->cash_account_id,
                 'amount'          => (float) $m->amount,
-                'admin_fee'       => 0,
+                'admin_fee'            => $biaya,
+                'admin_fee_account_id' => $akunBiaya,
+                'fee_borne_by'         => 'source', // admin dipotong dari rekening pengirim
                 'reference'       => 'Email ' . strtoupper($m->bank) . ' ' . $m->waktu->format('d/m H:i'),
                 'notes'           => strtoupper($m->bank) . ': ' . $m->keterangan,
             ]);

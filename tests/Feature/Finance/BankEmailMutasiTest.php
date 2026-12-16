@@ -244,13 +244,41 @@ class BankEmailMutasiTest extends TestCase
         $this->svc()->tarik();
         $m = BankEmailMutation::first();
 
-        $this->svc()->tombol("mb:t:{$m->id}:{$this->bca->id}", $this->owner, '111', 501);
+        $this->svc()->tombol("mb:tf:{$m->id}:{$this->bca->id}:0", $this->owner, '111', 501);
 
         $m->refresh();
         $this->assertSame('bank_transfer', $m->dokumen_type);
         $bt = DB::table('bank_transfers')->first();
         $this->assertSame($this->bri->id, (int) $bt->from_account_id);
         $this->assertSame($this->bca->id, (int) $bt->to_account_id);
+    }
+
+    public function test_transfer_keluar_menanyakan_biaya_admin(): void
+    {
+        $admin = Account::firstOrCreate(['code' => '5103'], ['name' => 'Beban Administrasi Bank', 'type' => 'expense', 'normal_balance' => 'debit', 'is_cash_account' => 0, 'is_active' => 1]);
+        $this->email('<tf1@bri>', $this->isi('11.000.000,00', 'keluar', '15/12/26 10:00:00', 'NBMB#TRFMP'));
+        $this->svc()->tarik();
+        $m = BankEmailMutation::first();
+
+        // Pilih rekening tujuan → belum dicatat, muncul pilihan biaya.
+        $this->svc()->tombol("mb:t:{$m->id}:{$this->bca->id}", $this->owner, '111', 501);
+        $this->assertSame(0, DB::table('bank_transfers')->count());
+        $this->assertStringContainsString('biaya admin', end($this->diedit));
+
+        $this->svc()->tombol("mb:tf:{$m->id}:{$this->bca->id}:6500", $this->owner, '111', 501);
+
+        $bt = DB::table('bank_transfers')->first();
+        $this->assertEquals(6500, $bt->admin_fee);
+        $this->assertSame($admin->id, (int) $bt->admin_fee_account_id);
+        $this->assertEquals(11006500, DB::table('journal_lines')->where('journal_id', $bt->journal_id)->where('account_id', $this->bri->id)->value('credit'));
+        $this->assertSame(BankEmailMutation::TERCATAT, $m->refresh()->status);
+
+        // Biaya di luar pilihan (data tombol diutak-atik) diabaikan, bukan dibukukan.
+        $this->email('<tf2@bri>', $this->isi('50.000,00', 'keluar', '15/12/26 11:00:00', 'NBMB#TRFMP'));
+        $this->svc()->tarik();
+        $m2 = BankEmailMutation::where('message_id', '<tf2@bri>')->first();
+        $this->svc()->tombol("mb:tf:{$m2->id}:{$this->bca->id}:99999", $this->owner, '111', 502);
+        $this->assertEquals(0, DB::table('bank_transfers')->orderByDesc('id')->value('admin_fee'));
     }
 
     public function test_dicatat_admin_sebelum_tombol_ditekan_tidak_dobel(): void
