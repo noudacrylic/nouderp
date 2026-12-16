@@ -2011,6 +2011,11 @@ class JubelioOrderSyncService
         $link->invoice_posted = true;
         // Jangan timpa dgn null bila dipanggil tanpa payload Jubelio (jalur tombol Proses).
         $link->jubelio_invoice_id = $detail['invoice_id'] ?? $link->jubelio_invoice_id;
+        // Mitra: rupiah yang disisihkan partner (Lampiran C) dibekukan saat ditagih — ditagih
+        // bersama faktur tapi di luar faktur (melunasi pinjaman iklan / tabungan modal).
+        if ($mitra && $invoice && !$this->fakturMitraNol) {
+            $link->mitra_disisihkan = $this->mitraSvc()->hitungDisisihkan($invoice);
+        }
         $link->save();
 
         if (!$invoice) {

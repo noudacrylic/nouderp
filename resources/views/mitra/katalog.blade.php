@@ -14,6 +14,7 @@
 <p class="text-[11px] text-slate-500 mb-2 px-1">
     <b>Saran jual</b> hanya saran — harga toko Anda bebas Anda tentukan.
     Estimasi untung = saran jual − potongan marketplace ±{{ rtrim(rtrim(number_format($mitra->estimasi_fee_persen, 2, ',', '.'), '0'), ',') }}%@if((float) $mitra->estimasi_fee_tetap > 0) + {{ $rp($mitra->estimasi_fee_tetap) }}/pesanan @endif − harga beli, per 1 pcs.
+    <b>Disisihkan</b> = bagian per barang yang disetor bersama tagihan untuk melunasi pinjaman iklan, lalu menjadi tabungan modal Anda.
 </p>
 
 <div class="space-y-2">
@@ -36,6 +37,9 @@
                     @if($k['untung'] !== null)
                         <p class="font-bold {{ $k['untung'] < 0 ? 'text-red-600' : 'text-emerald-700' }}">{{ $rp($k['untung']) }}</p>
                         <p class="text-[10px] text-slate-400">{{ $k['margin'] }}% dari harga jual</p>
+                        @if($k['disisihkan'])
+                            <p class="text-[10px] text-slate-500">disisihkan {{ $rp($k['disisihkan']) }}</p>
+                        @endif
                     @else
                         <p class="text-slate-400">—</p>
                     @endif

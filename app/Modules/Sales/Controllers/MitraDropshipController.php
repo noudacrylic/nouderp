@@ -76,7 +76,38 @@ class MitraDropshipController extends Controller
                 ->whereIn('account_category', ['cash', 'cash_equivalent'])->orderBy('code')->get(['id', 'code', 'name']),
             'penyelesaian' => JubelioOrderSyncService::PENYELESAIAN_MITRA,
             'akun'        => $mitra->users()->orderBy('username')->get(['id', 'username', 'name', 'is_active', 'last_login_at']),
+            'modal'       => $this->svc->posisiModal($mitra),
+            'mutasi'      => $mitra->modalMutasi()->latest('tanggal')->latest('id')->limit(30)->get(),
         ]);
+    }
+
+    /** Cairkan pinjaman iklan (Pasal 2A): Dr 1151 Piutang Pinjaman Iklan Mitra / Cr kas. */
+    public function cairkanPinjaman(Request $request, int $id)
+    {
+        $mitra = MitraDropship::findOrFail($id);
+        $data = $request->validate([
+            'tanggal'         => 'required|date|before_or_equal:today',
+            'jumlah'          => 'required|string|max:30',
+            'cash_account_id' => 'required|exists:accounts,id',
+            'bukti'           => 'nullable|file|mimes:jpg,jpeg,png,webp,heic,pdf|max:8192',
+            'catatan'         => 'nullable|string|max:500',
+        ], [], ['cash_account_id' => 'Akun kas', 'bukti' => 'Bukti']);
+        $data['jumlah'] = (float) clean_number((string) $data['jumlah']);
+
+        try {
+            $this->svc->cairkanPinjaman($mitra, $data, $request->file('bukti'), auth()->id());
+        } catch (\Throwable $e) {
+            return back()->withInput()->with('error', 'Pinjaman gagal dicatat: ' . $e->getMessage());
+        }
+
+        return back()->with('success', 'Pinjaman iklan Rp ' . number_format($data['jumlah'], 0, ',', '.') . ' dicatat (Piutang Pinjaman Iklan Mitra).');
+    }
+
+    public function buktiPinjaman(int $id, int $mutasiId)
+    {
+        $mutasi = \App\Modules\Sales\Models\MitraModalMutasi::where('mitra_dropship_id', $id)->whereNotNull('bukti_path')->findOrFail($mutasiId);
+
+        return \Illuminate\Support\Facades\Storage::disk('local')->response($mutasi->bukti_path);
     }
 
     public function harga(Request $request, int $id)
@@ -248,6 +279,7 @@ class MitraDropshipController extends Controller
             'customer_id'  => 'required|exists:customers,id|unique:mitra_dropship,customer_id' . ($kecualiId ? ',' . $kecualiId : ''),
             'nama_toko'    => 'required|string|max:100',
             'batas_kredit' => 'nullable|string',
+            'batas_pinjaman' => 'nullable|string',
             'hari_setor'   => 'required|integer|between:1,7',
             'estimasi_fee_persen' => 'nullable|numeric|between:0,60',
             'estimasi_fee_tetap'  => 'nullable|string|max:20',
@@ -267,6 +299,7 @@ class MitraDropshipController extends Controller
         }
 
         $data['batas_kredit'] = (float) clean_number((string) ($data['batas_kredit'] ?? '0'));
+        $data['batas_pinjaman'] = (float) clean_number((string) ($data['batas_pinjaman'] ?? '0'));
         $data['is_active'] = $request->boolean('is_active');
         $data['estimasi_fee_persen'] = (float) ($data['estimasi_fee_persen'] ?? 14.8);
         // Kolom tak terkirim (null) ≠ nol: nol boleh, berarti partner tak kena biaya tetap.

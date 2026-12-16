@@ -7,8 +7,15 @@
 
 @section('content')
 <div class="bg-white rounded-2xl shadow-sm p-4 mb-3">
+    @php $totalSetor = $ringkasan['piutang'] + $modal['belum_disetor']; @endphp
     <p class="text-xs text-slate-500">Total yang perlu disetor</p>
-    <p class="text-2xl font-bold text-slate-800">{{ $rp($ringkasan['piutang']) }}</p>
+    <p class="text-2xl font-bold text-slate-800">{{ $rp($totalSetor) }}</p>
+    @if($modal['belum_disetor'] > 0)
+        <div class="mt-1 text-xs text-slate-500 space-y-0.5">
+            <p class="flex justify-between"><span>Faktur dropship</span><span>{{ $rp($ringkasan['piutang']) }}</span></p>
+            <p class="flex justify-between"><span>Disisihkan ({{ $modal['sisa_pinjaman'] > 0 ? 'cicilan pinjaman iklan' : 'tabungan modal' }})</span><span>{{ $rp($modal['belum_disetor']) }}</span></p>
+        </div>
+    @endif
     <p class="text-xs text-slate-500 mt-1">Setor setiap <b>{{ \App\Modules\Sales\Models\MitraDropship::HARI[$mitra->hari_setor] ?? '—' }}</b> untuk pesanan yang selesai pekan sebelumnya.</p>
     @if($mitra->info_setor)
         <div class="mt-3 rounded-xl bg-blue-50 text-blue-900 text-xs p-3 whitespace-pre-line">{{ $mitra->info_setor }}</div>
@@ -39,7 +46,7 @@
             </label>
             <label class="block">
                 <span class="text-xs text-slate-500">Jumlah (Rp)</span>
-                <input type="text" name="jumlah" required inputmode="numeric" value="{{ old('jumlah', $ringkasan['piutang'] > 0 ? number_format($ringkasan['piutang'], 0, ',', '.') : '') }}"
+                <input type="text" name="jumlah" required inputmode="numeric" value="{{ old('jumlah', $totalSetor > 0 ? number_format($totalSetor, 0, ',', '.') : '') }}"
                        class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-right">
             </label>
         </div>
@@ -57,6 +64,34 @@
         <button class="w-full bg-blue-800 text-white font-semibold rounded-xl py-2.5">Kirim</button>
     </form>
 </details>
+
+@if($modal['dicairkan'] > 0 || $modal['tabungan'] > 0)
+    <div class="bg-white rounded-2xl shadow-sm p-4 mb-3">
+        <h2 class="font-semibold text-sm mb-2">Pinjaman iklan &amp; tabungan modal</h2>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="rounded-xl bg-amber-50 p-2">
+                <p class="text-slate-500">Sisa pinjaman iklan</p>
+                <p class="font-bold text-amber-800">{{ $rp($modal['sisa_pinjaman']) }}</p>
+                <p class="text-[10px] text-slate-400">dari {{ $rp($modal['dicairkan']) }}</p>
+            </div>
+            <div class="rounded-xl bg-emerald-50 p-2">
+                <p class="text-slate-500">Tabungan modal Anda</p>
+                <p class="font-bold text-emerald-800">{{ $rp($modal['tabungan']) }}</p>
+                <p class="text-[10px] text-slate-400">untuk modal usaha Anda nanti</p>
+            </div>
+        </div>
+        @if($mutasi->isNotEmpty())
+            <ul class="mt-3 divide-y divide-slate-100 text-xs">
+                @foreach($mutasi as $m)
+                    <li class="flex justify-between py-1.5">
+                        <span>{{ $m->tanggal->translatedFormat('d M Y') }} · {{ (\App\Modules\Sales\Models\MitraModalMutasi::JENIS[$m->jenis] ?? [$m->jenis])[0] }}</span>
+                        <span class="font-semibold">{{ $rp($m->jumlah) }}</span>
+                    </li>
+                @endforeach
+            </ul>
+        @endif
+    </div>
+@endif
 
 @if($setoran->isNotEmpty())
     <h2 class="font-semibold text-sm mb-2 px-1">Riwayat setor</h2>

@@ -407,10 +407,13 @@ class MitraDropshipService
     }
 
     /**
-     * Terima setoran → pembayaran pelanggan yang melunasi faktur TERTUA dulu. Satu pembayaran
-     * per faktur (mesin pembayaran menolak multi-faktur yang tak lunas penuh); sisa uang
-     * yang melebihi semua tagihan menjadi saldo pelanggan (kelebihan bayar) di pembayaran
-     * terakhir, otomatis terpakai untuk faktur berikutnya.
+     * Terima setoran. Urutan pemakaian uangnya:
+     *  1. faktur dropship, TERTUA dulu → pembayaran pelanggan, satu per faktur (mesin pembayaran
+     *     menolak multi-faktur yang tak lunas penuh);
+     *  2. bagian disisihkan yang belum disetor → cicilan pinjaman iklan (Cr 1151) sampai lunas,
+     *     selebihnya tabungan modal partner (Cr 2131). Bukan omzet, jadi tidak lewat faktur;
+     *  3. sisanya lagi menjadi saldo pelanggan (kelebihan bayar) di pembayaran faktur terakhir,
+     *     otomatis terpakai untuk faktur berikutnya.
      */
     public function terimaSetoran(MitraSetoran $setoran, int $cashAccountId, ?int $userId): MitraSetoran
     {
@@ -421,12 +424,19 @@ class MitraDropshipService
             }
             $mitra = $setoran->mitra;
             $faktur = $this->fakturTerbuka($mitra)->orderBy('id')->get();
-            if ($faktur->isEmpty()) {
-                throw new \DomainException('Tidak ada faktur terbuka untuk dilunasi. Tolak setoran ini atau tunggu fakturnya terbit.');
+            $jumlah = round((float) $setoran->jumlah, 2);
+            $totalFaktur = round((float) $faktur->sum(fn ($i) => max(0, $i->remaining_amount)), 2);
+            $sisih = round(min($this->posisiModal($mitra)['belum_disetor'], max(0, $jumlah - $totalFaktur)), 2);
+            $untukFaktur = round($jumlah - $sisih, 2);
+
+            if ($untukFaktur > 0.004 && $faktur->isEmpty()) {
+                throw new \DomainException($sisih > 0
+                    ? 'Setoran melebihi bagian disisihkan yang belum disetor (Rp ' . number_format($sisih, 0, ',', '.') . ') dan tidak ada faktur terbuka untuk sisanya. Tolak setoran ini atau tunggu fakturnya terbit.'
+                    : 'Tidak ada faktur terbuka maupun bagian disisihkan yang belum disetor. Tolak setoran ini atau tunggu fakturnya terbit.');
             }
 
             $paymentSvc = app(CustomerPaymentService::class);
-            $sisa = round((float) $setoran->jumlah, 2);
+            $sisa = $untukFaktur;
             $paymentIds = [];
 
             foreach ($faktur as $i => $inv) {
@@ -451,6 +461,10 @@ class MitraDropshipService
                 $sisa = round($sisa - $bayar, 2);
             }
 
+            if ($sisih > 0.004) {
+                $this->bukukanDisisihkan($setoran, $sisih, $cashAccountId, $userId);
+            }
+
             $setoran->update([
                 'status'            => 'diterima',
                 'cash_account_id'   => $cashAccountId,
@@ -462,6 +476,175 @@ class MitraDropshipService
 
             return $setoran;
         });
+    }
+
+    // ───────────────────────── Pinjaman iklan & tabungan modal (Pasal 2A) ─────────────────────────
+    // Rupiah yang disisihkan per barang (Lampiran C) ditagih bersama faktur dropship tetapi
+    // TIDAK masuk faktur: uang itu milik partner — melunasi pinjaman iklan dulu, lalu menjadi
+    // tabungan modal usaha partner. Masuk faktur = terhitung omzet Noud (PPh final), keliru.
+
+    /**
+     * Rupiah disisihkan per barang yang diisi di Analisa ▸ Harga ▸ Dropship.
+     *
+     * @param array<int,int>|null $productIds null = semua
+     * @return array<int,float>
+     */
+    public function disisihkanStandar(?array $productIds = null): array
+    {
+        return \App\Modules\Analysis\Models\ProductChannelPrice::query()
+            ->where('channel', self::KANAL_STANDAR)
+            ->where('disisihkan', '>', 0)
+            ->when($productIds !== null, fn ($q) => $q->whereIn('product_id', $productIds))
+            ->pluck('disisihkan', 'product_id')
+            ->map(fn ($v) => (float) $v)
+            ->all();
+    }
+
+    /** Total disisihkan untuk barang-barang di faktur dropship ini (qty yang benar-benar ditagih). */
+    public function hitungDisisihkan(SalesInvoice $invoice): float
+    {
+        $items = $invoice->items()->whereNotNull('product_id')->get(['product_id', 'qty']);
+        $tarif = $this->disisihkanStandar($items->pluck('product_id')->map(fn ($v) => (int) $v)->unique()->all());
+
+        return round($items->sum(fn ($it) => (float) $it->qty * ($tarif[(int) $it->product_id] ?? 0)), 2);
+    }
+
+    /**
+     * Bagian disisihkan yang menjadi kewajiban partner: hanya pesanan yang SELESAI dan sudah
+     * berfaktur. Pesanan retur/batal setelah kirim (diputuskan di halaman mitra) tak dihitung —
+     * partner tak mendapat untung dari pesanan itu.
+     */
+    public function kewajibanDisisihkan(MitraDropship $mitra): float
+    {
+        return round((float) JubelioOrderLink::query()
+            ->where('invoice_posted', true)
+            ->where('last_status', 'completed')
+            ->whereNull('mitra_penyelesaian')
+            ->whereIn('sales_order_id', SalesOrder::where('customer_id', $mitra->customer_id)
+                ->where('status', '!=', SalesOrderStatus::VOID->value)->select('id'))
+            ->sum('mitra_disisihkan'), 2);
+    }
+
+    /**
+     * @return array{dicairkan:float,dicicil:float,sisa_pinjaman:float,tabungan:float,kewajiban:float,disetor:float,belum_disetor:float}
+     */
+    public function posisiModal(MitraDropship $mitra): array
+    {
+        $per = \App\Modules\Sales\Models\MitraModalMutasi::where('mitra_dropship_id', $mitra->id)
+            ->selectRaw('jenis, SUM(jumlah) total')->groupBy('jenis')->pluck('total', 'jenis')
+            ->map(fn ($v) => (float) $v);
+        $dicairkan = round($per['pencairan'] ?? 0, 2);
+        $dicicil = round($per['cicilan'] ?? 0, 2);
+        $tabungan = round($per['tabungan'] ?? 0, 2);
+        $kewajiban = $this->kewajibanDisisihkan($mitra);
+        $disetor = round($dicicil + $tabungan, 2);
+
+        return [
+            'dicairkan'     => $dicairkan,
+            'dicicil'       => $dicicil,
+            'sisa_pinjaman' => round(max(0, $dicairkan - $dicicil), 2),
+            'tabungan'      => $tabungan,
+            'kewajiban'     => $kewajiban,
+            'disetor'       => $disetor,
+            'belum_disetor' => round(max(0, $kewajiban - $disetor), 2),
+        ];
+    }
+
+    /** Noud mencairkan pinjaman iklan ke partner (mis. membayar isi saldo iklan toko partner). */
+    public function cairkanPinjaman(MitraDropship $mitra, array $data, ?\Illuminate\Http\UploadedFile $bukti, ?int $userId): \App\Modules\Sales\Models\MitraModalMutasi
+    {
+        $jumlah = round((float) $data['jumlah'], 2);
+        if ($jumlah <= 0) {
+            throw new \DomainException('Jumlah pinjaman belum diisi.');
+        }
+        $batas = (float) $mitra->batas_pinjaman;
+        $sudah = $this->posisiModal($mitra)['dicairkan'];
+        if ($batas > 0 && $sudah + $jumlah > $batas + 0.5) {
+            throw new \DomainException('Melebihi batas pinjaman iklan Rp ' . number_format($batas, 0, ',', '.')
+                . ' (sudah dicairkan Rp ' . number_format($sudah, 0, ',', '.') . ').');
+        }
+        $akunPinjaman = $this->akunWajib(\App\Modules\Sales\Models\MitraModalMutasi::AKUN_PINJAMAN);
+        $path = $bukti?->store('mitra-setoran/' . $mitra->id . '/pinjaman', 'local');
+
+        return DB::transaction(function () use ($mitra, $data, $jumlah, $akunPinjaman, $path, $userId) {
+            $mutasi = \App\Modules\Sales\Models\MitraModalMutasi::create([
+                'mitra_dropship_id' => $mitra->id,
+                'tanggal'           => $data['tanggal'],
+                'jenis'             => 'pencairan',
+                'jumlah'            => $jumlah,
+                'cash_account_id'   => (int) $data['cash_account_id'],
+                'bukti_path'        => $path,
+                'catatan'           => $data['catatan'] ?? null,
+                'created_by'        => $userId,
+            ]);
+            $journal = app(\App\Core\Journal\JournalPostingService::class)->post(new \App\DTO\JournalEntryDTO(
+                date: $mutasi->tanggal->toDateString(),
+                reference_type: 'mitra_pinjaman',
+                reference_id: $mutasi->id,
+                description: 'Pinjaman iklan ' . $mitra->nama_toko . ($mutasi->catatan ? ' — ' . $mutasi->catatan : ''),
+                lines: [
+                    new \App\DTO\JournalLineDTO(account_id: $akunPinjaman, debit: $jumlah, credit: 0, description: 'Pinjaman iklan ' . $mitra->nama_toko),
+                    new \App\DTO\JournalLineDTO(account_id: (int) $data['cash_account_id'], debit: 0, credit: $jumlah, description: 'Pinjaman iklan ' . $mitra->nama_toko),
+                ],
+            ));
+            $mutasi->update(['journal_id' => $journal->id]);
+
+            return $mutasi;
+        });
+    }
+
+    /**
+     * Bagian disisihkan dari satu setoran: lunasi pinjaman iklan dulu, sisanya tabungan modal.
+     * Satu jurnal per setoran (Dr kas / Cr 1151 / Cr 2131). Dipanggil di dalam transaksi
+     * terimaSetoran.
+     */
+    private function bukukanDisisihkan(MitraSetoran $setoran, float $sisih, int $cashAccountId, ?int $userId): void
+    {
+        $mitra = $setoran->mitra;
+        $cicilan = round(min($sisih, $this->posisiModal($mitra)['sisa_pinjaman']), 2);
+        $tabungan = round($sisih - $cicilan, 2);
+        $tanggal = $setoran->tanggal->toDateString();
+        $ket = 'Disisihkan ' . $mitra->nama_toko . ' (setoran #' . $setoran->id . ')';
+
+        $lines = [new \App\DTO\JournalLineDTO(account_id: $cashAccountId, debit: $sisih, credit: 0, description: $ket)];
+        if ($cicilan > 0) {
+            $lines[] = new \App\DTO\JournalLineDTO(account_id: $this->akunWajib(\App\Modules\Sales\Models\MitraModalMutasi::AKUN_PINJAMAN), debit: 0, credit: $cicilan, description: 'Cicilan pinjaman iklan ' . $mitra->nama_toko);
+        }
+        if ($tabungan > 0) {
+            $lines[] = new \App\DTO\JournalLineDTO(account_id: $this->akunWajib(\App\Modules\Sales\Models\MitraModalMutasi::AKUN_TABUNGAN), debit: 0, credit: $tabungan, description: 'Tabungan modal ' . $mitra->nama_toko);
+        }
+        $journal = app(\App\Core\Journal\JournalPostingService::class)->post(new \App\DTO\JournalEntryDTO(
+            date: $tanggal,
+            reference_type: 'mitra_setoran',
+            reference_id: $setoran->id,
+            description: $ket,
+            lines: $lines,
+        ));
+
+        foreach (['cicilan' => $cicilan, 'tabungan' => $tabungan] as $jenis => $nilai) {
+            if ($nilai > 0) {
+                \App\Modules\Sales\Models\MitraModalMutasi::create([
+                    'mitra_dropship_id' => $mitra->id,
+                    'tanggal'           => $tanggal,
+                    'jenis'             => $jenis,
+                    'jumlah'            => $nilai,
+                    'mitra_setoran_id'  => $setoran->id,
+                    'cash_account_id'   => $cashAccountId,
+                    'journal_id'        => $journal->id,
+                    'created_by'        => $userId,
+                ]);
+            }
+        }
+    }
+
+    private function akunWajib(string $kode): int
+    {
+        $id = \App\Core\Accounting\Account::where('code', $kode)->value('id');
+        if (!$id) {
+            throw new \DomainException("Akun $kode belum ada di bagan akun (jalankan migrasi).");
+        }
+
+        return (int) $id;
     }
 
     public function tolakSetoran(MitraSetoran $setoran, string $alasan, ?int $userId): MitraSetoran
@@ -570,6 +753,7 @@ class MitraDropshipService
         $fee = (float) $mitra->estimasi_fee_persen / 100;
         $tetap = (float) $mitra->estimasi_fee_tetap;
         $saran = $this->saranHargaShopee(array_keys($berlaku));
+        $sisih = $this->disisihkanStandar(array_keys($berlaku));
 
         return \App\Core\Inventory\Product::query()
             ->whereIn('id', array_keys($berlaku))
@@ -577,7 +761,7 @@ class MitraDropshipService
             ->when($cari, fn ($q) => $q->where(fn ($w) => $w->where('sku', 'like', "%$cari%")->orWhere('name', 'like', "%$cari%")))
             ->orderBy('name')
             ->get(['id', 'sku', 'name'])
-            ->map(function ($p) use ($berlaku, $fee, $tetap, $saran) {
+            ->map(function ($p) use ($berlaku, $fee, $tetap, $saran, $sisih) {
                 $beli = $berlaku[$p->id]['harga'];
                 $jual = $saran[$p->id] ?? null;
                 $potongan = $jual !== null ? round($jual * $fee + $tetap) : null;
@@ -591,6 +775,7 @@ class MitraDropshipService
                     'potongan' => $potongan,
                     'untung'   => $untung,
                     'margin'   => $untung !== null && $jual > 0 ? round($untung / $jual * 100) : null,
+                    'disisihkan' => $sisih[$p->id] ?? null,
                 ];
             });
     }

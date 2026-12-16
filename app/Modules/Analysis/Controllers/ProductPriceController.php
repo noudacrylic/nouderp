@@ -87,9 +87,11 @@ class ProductPriceController extends Controller
         $standar = $daftar->filter(fn ($v) => (float) $v > 0);
         $saran = ProductChannelPrice::where('channel', \App\Modules\Sales\Services\MitraDropshipService::KANAL_STANDAR)
             ->where('saran_jual', '>', 0)->pluck('saran_jual', 'product_id');
+        $sisih = ProductChannelPrice::where('channel', \App\Modules\Sales\Services\MitraDropshipService::KANAL_STANDAR)
+            ->where('disisihkan', '>', 0)->pluck('disisihkan', 'product_id');
 
         $rows = $this->pricing->rows('shopee', $this->hppFilters(), null, $shopee['fee'])
-            ->map(function ($r) use ($daftar, $standar, $saran, $persen, $tetap) {
+            ->map(function ($r) use ($daftar, $standar, $saran, $sisih, $persen, $tetap) {
                 $harga = isset($standar[$r['product']['id']]) ? (float) $standar[$r['product']['id']] : null;
 
                 $saranIsi = isset($saran[$r['product']['id']]) ? (float) $saran[$r['product']['id']] : null;
@@ -97,6 +99,7 @@ class ProductPriceController extends Controller
                 return $r + [
                     'dropship' => $harga,
                     'saran'    => $saranIsi,
+                    'disisihkan' => isset($sisih[$r['product']['id']]) ? (float) $sisih[$r['product']['id']] : null,
                     'terdaftar' => $daftar->has($r['product']['id']),
                     'noud'     => PricingMath::scenario($r['hpp'], $harga, 0, 0),
                     'partner'  => PricingMath::scenario($harga, $harga === null ? null : ($saranIsi ?? $r['price']), $r['fee_percent'] ?? $persen, $tetap),
@@ -167,7 +170,7 @@ class ProductPriceController extends Controller
 
     public function saveDropship(Request $request, int $productId)
     {
-        $request->validate(['price' => 'nullable|string', 'saran_jual' => 'nullable|string']);
+        $request->validate(['price' => 'nullable|string', 'saran_jual' => 'nullable|string', 'disisihkan' => 'nullable|string']);
         $product = Product::findOrFail($productId);
         $price   = $this->rupiah($request->input('price'));
         if ($price !== null && $price <= 0) {
@@ -177,6 +180,11 @@ class ProductPriceController extends Controller
         if ($request->has('saran_jual')) {
             $nilai = $this->rupiah($request->input('saran_jual'));
             $isiSaran = ['saran_jual' => $nilai > 0 ? $nilai : null];
+        }
+        // Rupiah per barang yang disisihkan partner (Lampiran C perjanjian) — ditagih di luar faktur.
+        if ($request->has('disisihkan')) {
+            $nilai = $this->rupiah($request->input('disisihkan'));
+            $isiSaran['disisihkan'] = $nilai > 0 ? $nilai : null;
         }
 
         ProductChannelPrice::updateOrCreate(

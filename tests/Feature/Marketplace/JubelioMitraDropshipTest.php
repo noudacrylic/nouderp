@@ -676,4 +676,103 @@ class JubelioMitraDropshipTest extends TestCase
 
         $this->assertEqualsWithDelta(1600.0, app(MitraDropshipService::class)->laporanBulanan($this->mitra->fresh())[0]['fee'], 0.01);
     }
+
+    // ───────────── Pinjaman iklan & tabungan modal (Pasal 2A) ─────────────
+
+    private function disisihkan(float $rupiah): void
+    {
+        \App\Modules\Analysis\Models\ProductChannelPrice::updateOrCreate(
+            ['product_id' => $this->productId, 'channel' => MitraDropshipService::KANAL_STANDAR],
+            ['disisihkan' => $rupiah],
+        );
+    }
+
+    private function saldoAkun(string $kode): float
+    {
+        $id = Account::where('code', $kode)->value('id');
+
+        return (float) \Illuminate\Support\Facades\DB::table('journal_lines')->where('account_id', $id)
+            ->selectRaw('COALESCE(SUM(debit - credit), 0) s')->value('s');
+    }
+
+    public function test_disisihkan_melunasi_pinjaman_dulu_lalu_jadi_tabungan_di_luar_faktur(): void
+    {
+        $this->hargaBeli(15000);
+        $this->disisihkan(1000);
+        $svc = app(MitraDropshipService::class);
+
+        $svc->cairkanPinjaman($this->mitra, ['tanggal' => now()->toDateString(), 'jumlah' => 3000, 'cash_account_id' => $this->akunBank()], null, null);
+        $this->assertEqualsWithDelta(3000.0, $this->saldoAkun('1151'), 0.01, 'pinjaman = piutang 1151');
+
+        $this->fakturMitra(2); // 2 pesanan × 2 pcs → disisihkan 4.000
+        $inv = SalesInvoice::where('customer_id', $this->mitraCustomerId)->get();
+        $this->assertEqualsWithDelta(60000.0, (float) $inv->sum('grand_total'), 0.01, 'faktur tetap harga dropship saja');
+        $this->assertEqualsWithDelta(4000.0, (float) \App\Modules\Marketplace\Jubelio\Models\JubelioOrderLink::sum('mitra_disisihkan'), 0.01);
+
+        $posisi = $svc->posisiModal($this->mitra);
+        $this->assertEqualsWithDelta(4000.0, $posisi['belum_disetor'], 0.01);
+        $this->assertEqualsWithDelta(3000.0, $posisi['sisa_pinjaman'], 0.01);
+
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $bukti = \Illuminate\Http\UploadedFile::fake()->image('tf.jpg');
+        $setoran = $svc->simpanSetoran($this->mitra, ['tanggal' => now()->toDateString(), 'jumlah' => 64000], $bukti, null);
+        $svc->terimaSetoran($setoran, $this->akunBank(), null);
+
+        foreach ($inv as $f) {
+            $this->assertEqualsWithDelta(0.0, (float) $f->fresh()->remaining_amount, 0.01, 'faktur lunas dulu');
+        }
+        $this->assertEqualsWithDelta(0.0, (float) \App\Models\CustomerOverpayment::where('customer_id', $this->mitraCustomerId)->sum('amount'), 0.01,
+            'bagian disisihkan bukan kelebihan bayar');
+        $posisi = $svc->posisiModal($this->mitra);
+        $this->assertEqualsWithDelta(0.0, $posisi['sisa_pinjaman'], 0.01, 'pinjaman lunas');
+        $this->assertEqualsWithDelta(1000.0, $posisi['tabungan'], 0.01, 'sisanya tabungan modal');
+        $this->assertEqualsWithDelta(0.0, $posisi['belum_disetor'], 0.01);
+        $this->assertEqualsWithDelta(0.0, $this->saldoAkun('1151'), 0.01);
+        $this->assertEqualsWithDelta(-1000.0, $this->saldoAkun('2131'), 0.01, 'tabungan = kewajiban ke partner');
+    }
+
+    public function test_setoran_khusus_disisihkan_boleh_tanpa_faktur_terbuka_dan_batas_pinjaman(): void
+    {
+        $this->hargaBeli(15000);
+        $this->disisihkan(500);
+        $this->fakturMitra(1); // disisihkan 1.000
+        $svc = app(MitraDropshipService::class);
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $bukti = \Illuminate\Http\UploadedFile::fake()->image('tf.jpg');
+
+        $svc->terimaSetoran($svc->simpanSetoran($this->mitra, ['tanggal' => now()->toDateString(), 'jumlah' => 30000], $bukti, null), $this->akunBank(), null);
+        $this->assertEqualsWithDelta(1000.0, $svc->posisiModal($this->mitra)['belum_disetor'], 0.01, 'setoran pas faktur → disisihkan masih terutang');
+
+        $svc->terimaSetoran($svc->simpanSetoran($this->mitra, ['tanggal' => now()->toDateString(), 'jumlah' => 1000], $bukti, null), $this->akunBank(), null);
+        $this->assertEqualsWithDelta(1000.0, $svc->posisiModal($this->mitra)['tabungan'], 0.01, 'tanpa pinjaman → langsung tabungan');
+
+        $this->mitra->update(['batas_pinjaman' => 2000]);
+        $this->expectException(\DomainException::class);
+        $svc->cairkanPinjaman($this->mitra->fresh(), ['tanggal' => now()->toDateString(), 'jumlah' => 2500, 'cash_account_id' => $this->akunBank()], null, null);
+    }
+
+    public function test_halaman_pinjaman_admin_partner_dan_kolom_disisihkan(): void
+    {
+        $this->hargaBeli(15000);
+        $admin = \App\Models\User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        $this->actingAs($admin);
+
+        $this->post(route('analisa.harga.dropship.save', $this->productId), ['price' => '15.000', 'disisihkan' => '1.000'])->assertSessionHas('success');
+        $this->assertEqualsWithDelta(1000.0, app(MitraDropshipService::class)->disisihkanStandar()[$this->productId] ?? 0, 0.01);
+        $this->get(route('analisa.harga.dropship'))->assertOk()->assertSee('Disisihkan');
+
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $this->post(route('sales.mitra.pinjaman', $this->mitra->id), [
+            'tanggal' => now()->toDateString(), 'jumlah' => '1.000.000', 'cash_account_id' => $this->akunBank(),
+            'catatan' => 'Isi saldo iklan', 'bukti' => \Illuminate\Http\UploadedFile::fake()->image('va.jpg'),
+        ])->assertSessionHas('success');
+        $mutasi = \App\Modules\Sales\Models\MitraModalMutasi::firstOrFail();
+        $this->get(route('sales.mitra.show', $this->mitra->id))->assertOk()->assertSee('Pinjaman iklan dicairkan')->assertSee('Rp 1.000.000');
+        $this->get(route('sales.mitra.pinjaman.bukti', [$this->mitra->id, $mutasi->id]))->assertOk();
+
+        $this->actingAs($this->akunMitra());
+        $this->get('/mitra/tagihan')->assertOk()->assertSee('Sisa pinjaman iklan')->assertSee('Rp 1.000.000');
+        $this->get('/mitra')->assertOk()->assertSee('Tabungan modal');
+        $this->get('/mitra/katalog')->assertOk()->assertSee('disisihkan Rp 1.000');
+    }
 }

@@ -39,6 +39,89 @@
     </div>
 </div>
 
+<div class="bg-white rounded shadow mb-4">
+    <h2 class="font-semibold text-sm px-3 py-2 border-b">Pinjaman iklan &amp; tabungan modal
+        <span class="font-normal text-xs text-gray-400">— bagian disisihkan per barang (Lampiran C), di luar faktur</span>
+    </h2>
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 p-3 text-sm">
+        <div>
+            <div class="text-xs text-gray-500">Sisa pinjaman iklan</div>
+            <div class="text-lg font-semibold {{ $modal['sisa_pinjaman'] > 0 ? 'text-amber-700' : '' }}">{{ $rp($modal['sisa_pinjaman']) }}</div>
+            <div class="text-[11px] text-gray-400">dicairkan {{ $rp($modal['dicairkan']) }} · batas {{ (float) $mitra->batas_pinjaman > 0 ? $rp($mitra->batas_pinjaman) : 'tanpa batas' }}</div>
+        </div>
+        <div>
+            <div class="text-xs text-gray-500">Tabungan modal partner</div>
+            <div class="text-lg font-semibold text-emerald-700">{{ $rp($modal['tabungan']) }}</div>
+            <div class="text-[11px] text-gray-400">akun 2131, milik partner</div>
+        </div>
+        <div>
+            <div class="text-xs text-gray-500">Disisihkan dari pesanan selesai</div>
+            <div class="text-lg font-semibold">{{ $rp($modal['kewajiban']) }}</div>
+            <div class="text-[11px] text-gray-400">sudah disetor {{ $rp($modal['disetor']) }}</div>
+        </div>
+        <div>
+            <div class="text-xs text-gray-500">Disisihkan belum disetor</div>
+            <div class="text-lg font-semibold">{{ $rp($modal['belum_disetor']) }}</div>
+            <div class="text-[11px] text-gray-400">ikut ditagih bersama faktur</div>
+        </div>
+    </div>
+
+    <details class="border-t" @if($errors->any() || session('error')) open @endif>
+        <summary class="px-3 py-2 text-sm text-blue-700 cursor-pointer">+ Cairkan pinjaman iklan</summary>
+        <form method="POST" action="{{ route('sales.mitra.pinjaman', $mitra->id) }}" enctype="multipart/form-data"
+              class="grid grid-cols-2 md:grid-cols-6 gap-2 p-3 text-sm items-end"
+              onsubmit="return confirm('Catat pinjaman iklan ' + this.jumlah.value + ' untuk {{ $mitra->nama_toko }}?')">
+            @csrf
+            <label class="block"><span class="text-xs text-gray-500">Tanggal</span>
+                <input type="date" name="tanggal" required max="{{ now()->toDateString() }}" value="{{ old('tanggal', now()->toDateString()) }}" class="w-full border rounded px-2 py-1.5"></label>
+            <label class="block"><span class="text-xs text-gray-500">Jumlah</span>
+                <input type="text" name="jumlah" required inputmode="numeric" value="{{ old('jumlah', '1.000.000') }}" class="rupiah-input w-full border rounded px-2 py-1.5 text-right"></label>
+            <label class="block"><span class="text-xs text-gray-500">Dibayar dari akun</span>
+                <select name="cash_account_id" required class="w-full border rounded px-2 py-1.5">
+                    <option value="">—</option>
+                    @foreach($akunKas as $a)
+                        <option value="{{ $a->id }}" @selected(old('cash_account_id') == $a->id)>{{ $a->code }} {{ $a->name }}</option>
+                    @endforeach
+                </select></label>
+            <label class="block md:col-span-2"><span class="text-xs text-gray-500">Catatan</span>
+                <input type="text" name="catatan" maxlength="500" value="{{ old('catatan', 'Isi saldo iklan Shopee ' . $mitra->nama_toko) }}" class="w-full border rounded px-2 py-1.5"></label>
+            <label class="block"><span class="text-xs text-gray-500">Bukti (opsional)</span>
+                <input type="file" name="bukti" accept="image/*,application/pdf" class="w-full text-xs"></label>
+            <p class="col-span-2 md:col-span-5 text-[11px] text-gray-400">Jurnal: Debit 1151 Piutang Pinjaman Iklan Mitra, Kredit akun kas. Tanpa bunga; dilunasi dari bagian yang disisihkan.</p>
+            <button class="bg-blue-600 text-white rounded px-3 py-1.5">Catat pinjaman</button>
+        </form>
+    </details>
+
+    @if($mutasi->isNotEmpty())
+        <table class="w-full text-sm border-t">
+            <thead class="bg-gray-50 text-gray-600">
+                <tr>
+                    <th class="px-3 py-2 text-left">Tanggal</th>
+                    <th class="px-3 py-2 text-left">Jenis</th>
+                    <th class="px-3 py-2 text-left">Keterangan</th>
+                    <th class="px-3 py-2 text-right">Jumlah</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($mutasi as $m)
+                    @php [$mLabel, $mWarna] = \App\Modules\Sales\Models\MitraModalMutasi::JENIS[$m->jenis] ?? [$m->jenis, '']; @endphp
+                    <tr class="border-t">
+                        <td class="px-3 py-2">{{ $m->tanggal->format('d/m/Y') }}</td>
+                        <td class="px-3 py-2"><span class="px-2 py-0.5 rounded text-xs {{ $mWarna }}">{{ $mLabel }}</span></td>
+                        <td class="px-3 py-2 text-xs text-gray-600">
+                            {{ $m->catatan ?: ($m->mitra_setoran_id ? 'Dari setoran #' . $m->mitra_setoran_id : '—') }}
+                            @if($m->bukti_path)
+                                · <a href="{{ route('sales.mitra.pinjaman.bukti', [$mitra->id, $m->id]) }}" target="_blank" class="text-blue-700 hover:underline">bukti</a>
+                            @endif
+                        </td>
+                        <td class="px-3 py-2 text-right font-semibold">{{ $rp($m->jumlah) }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
+</div>
+
 @if($toko->isEmpty())
     <div class="bg-yellow-50 border border-yellow-200 text-yellow-800 rounded p-3 text-sm mb-4">
         Belum ada toko Jubelio yang dipetakan ke pelanggan ini. Petakan toko partner di
@@ -82,7 +165,7 @@
                         @if($st->status === 'menunggu')
                             <div class="flex flex-col gap-1 items-end">
                                 <form method="POST" action="{{ route('sales.mitra.setoran.terima', [$mitra->id, $st->id]) }}" class="flex gap-1"
-                                      onsubmit="return confirm('Terima setoran {{ $rp($st->jumlah) }}? Akan dicatat sebagai pembayaran yang melunasi faktur tertua dulu.')">
+                                      onsubmit="return confirm('Terima setoran {{ $rp($st->jumlah) }}? Dipakai melunasi faktur tertua dulu, lalu bagian disisihkan (pinjaman iklan, kemudian tabungan modal).')">
                                     @csrf
                                     <select name="cash_account_id" required class="border rounded px-1 py-1 text-xs">
                                         <option value="">— masuk ke akun —</option>

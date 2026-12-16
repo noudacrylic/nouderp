@@ -42,6 +42,13 @@
         </div>
 
         <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Batas pinjaman iklan</label>
+            <input type="text" name="batas_pinjaman" value="{{ old('batas_pinjaman', number_format((float) ($mitra->batas_pinjaman ?? 2000000), 0, ',', '.')) }}"
+                   class="rupiah-input w-full border rounded px-2 py-1.5 text-right" placeholder="0 = tanpa batas">
+            <p class="text-xs text-gray-400 mt-1">Total pinjaman iklan yang boleh dicairkan (perjanjian Pasal 2A).</p>
+        </div>
+
+        <div>
             <label class="block text-xs font-semibold text-gray-600 mb-1">Hari setor *</label>
             <select name="hari_setor" class="w-full border rounded px-2 py-1.5">
                 @foreach(\App\Modules\Sales\Models\MitraDropship::HARI as $n => $hari)

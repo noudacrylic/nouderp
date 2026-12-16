@@ -29,6 +29,7 @@ class MitraAppController extends Controller
         return view('mitra.beranda', [
             'mitra'     => $mitra,
             'ringkasan' => $this->svc->ringkasan($mitra),
+            'modal'     => $this->svc->posisiModal($mitra),
             'bulanIni'  => $laporan[0] ?? null,
             'diproses'  => $this->svc->pesanan($mitra, 'proses')->count(),
             'dikirim'   => $this->svc->pesanan($mitra, 'kirim')->count(),
@@ -78,6 +79,8 @@ class MitraAppController extends Controller
         return view('mitra.tagihan', [
             'mitra'      => $mitra,
             'ringkasan'  => $this->svc->ringkasan($mitra),
+            'modal'      => $this->svc->posisiModal($mitra),
+            'mutasi'     => $mitra->modalMutasi()->latest('tanggal')->latest('id')->limit(10)->get(['id', 'tanggal', 'jenis', 'jumlah']),
             'faktur'     => $this->svc->fakturTerbuka($mitra)->with('items:id,sales_invoice_id,description,qty,unit_price')->get(),
             'akanDitagih' => $this->svc->akanDitagih($mitra),
             'setoran'    => \App\Modules\Sales\Models\MitraSetoran::where('mitra_dropship_id', $mitra->id)->latest('id')->limit(10)->get(),

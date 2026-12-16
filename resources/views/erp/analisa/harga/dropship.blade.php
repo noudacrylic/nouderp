@@ -72,7 +72,7 @@
 
     <div class="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
-            <table class="w-full text-sm" style="min-width:1250px">
+            <table class="w-full text-sm" style="min-width:1400px">
                 <thead class="bg-slate-50 border-b border-slate-100 text-[10px] uppercase tracking-widest text-slate-400">
                     <tr>
                         <th class="px-5 py-3 text-left font-black">Produk</th>
@@ -83,6 +83,7 @@
                         <th class="px-3 py-3 text-right font-black bg-amber-50">Saran Jual<br>Partner</th>
                         <th class="px-3 py-3 text-right font-black bg-amber-50">Potongan<br>Shopee</th>
                         <th class="px-5 py-3 text-right font-black bg-emerald-50">Untung<br>Partner</th>
+                        <th class="px-5 py-3 text-right font-black bg-emerald-50" title="Rupiah per barang yang disisihkan partner untuk melunasi pinjaman iklan lalu tabungan modal (Lampiran C). Ditagih di luar faktur.">Disisihkan<br>per barang</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-50">
@@ -163,10 +164,22 @@
                                     <span class="text-slate-300">—</span>
                                 @endif
                             </td>
+
+                            <td class="px-5 py-3 text-right bg-emerald-50/60">
+                                <div class="flex items-center justify-end gap-1">
+                                    <input type="text" name="disisihkan" form="dropship-{{ $pid }}" inputmode="numeric"
+                                           value="{{ $row['disisihkan'] ? number_format($row['disisihkan'], 0, ',', '.') : '' }}" placeholder="—"
+                                           class="rupiah-input border border-slate-200 rounded-lg px-2 py-1 text-sm w-24 text-right">
+                                    <button form="dropship-{{ $pid }}" class="text-indigo-700 hover:text-indigo-900 text-xs font-bold" title="Simpan">✓</button>
+                                </div>
+                                @if($pt['profit'] !== null && $pt['profit'] > 0)
+                                    <span class="block text-[10px] text-slate-400">20% untung = {{ $rp(round($pt['profit'] * 0.2)) }}</span>
+                                @endif
+                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="px-5 py-12 text-center text-slate-400">{{ $jumlahDaftar ? 'Tidak ada produk.' : 'Daftar dropship masih kosong. Klik “+ Tambah produk ke daftar dropship”.' }}</td>
+                            <td colspan="9" class="px-5 py-12 text-center text-slate-400">{{ $jumlahDaftar ? 'Tidak ada produk.' : 'Daftar dropship masih kosong. Klik “+ Tambah produk ke daftar dropship”.' }}</td>
                         </tr>
                     @endforelse
                 </tbody>

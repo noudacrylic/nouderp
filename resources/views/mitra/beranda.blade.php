@@ -41,8 +41,8 @@
     <a href="{{ route('mitra.tagihan') }}" class="block bg-white rounded-2xl shadow-sm p-4">
         <div class="flex items-center justify-between">
             <div>
-                <p class="text-xs text-slate-500">Tagihan ke Noud</p>
-                <p class="text-xl font-bold text-slate-800">{{ $rp($ringkasan['piutang']) }}</p>
+                <p class="text-xs text-slate-500">Perlu disetor ke Noud</p>
+                <p class="text-xl font-bold text-slate-800">{{ $rp($ringkasan['piutang'] + $modal['belum_disetor']) }}</p>
             </div>
             <span class="text-[11px] bg-blue-50 text-blue-800 rounded-full px-3 py-1">Setor tiap {{ \App\Modules\Sales\Models\MitraDropship::HARI[$mitra->hari_setor] ?? '—' }}</span>
         </div>
@@ -53,6 +53,19 @@
             </p>
         @endif
     </a>
+
+    @if($modal['dicairkan'] > 0 || $modal['tabungan'] > 0)
+        <a href="{{ route('mitra.tagihan') }}" class="grid grid-cols-2 gap-2 bg-white rounded-2xl shadow-sm p-4">
+            <div>
+                <p class="text-xs text-slate-500">Sisa pinjaman iklan</p>
+                <p class="font-bold text-amber-700">{{ $rp($modal['sisa_pinjaman']) }}</p>
+            </div>
+            <div>
+                <p class="text-xs text-slate-500">Tabungan modal</p>
+                <p class="font-bold text-emerald-700">{{ $rp($modal['tabungan']) }}</p>
+            </div>
+        </a>
+    @endif
 
     <a href="{{ route('mitra.katalog') }}" class="flex items-center justify-between bg-blue-800 text-white rounded-2xl shadow-sm p-4">
         <div>

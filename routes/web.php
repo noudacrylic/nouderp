@@ -1191,6 +1191,8 @@ Route::prefix('erp/sales')->name('sales.')->group(function () {
     Route::post('/mitra/{id}/setoran/{setoranId}/terima', [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'terimaSetoran'])->whereNumber(['id', 'setoranId'])->name('mitra.setoran.terima');
     Route::post('/mitra/{id}/setoran/{setoranId}/tolak',  [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'tolakSetoran'])->whereNumber(['id', 'setoranId'])->name('mitra.setoran.tolak');
     Route::get ('/mitra/{id}/setoran/{setoranId}/bukti',  [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'buktiSetoran'])->whereNumber(['id', 'setoranId'])->name('mitra.setoran.bukti');
+    Route::post('/mitra/{id}/pinjaman',           [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'cairkanPinjaman'])->whereNumber('id')->name('mitra.pinjaman');
+    Route::get ('/mitra/{id}/pinjaman/{mutasiId}/bukti', [\App\Modules\Sales\Controllers\MitraDropshipController::class, 'buktiPinjaman'])->whereNumber(['id', 'mutasiId'])->name('mitra.pinjaman.bukti');
 
     // RETUR UANG
     Route::get('/returns', [\App\Modules\Sales\Controllers\SalesReturnController::class, 'index'])->name('returns.index');

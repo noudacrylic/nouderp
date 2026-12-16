@@ -14,10 +14,11 @@ class MitraDropship extends Model
 {
     protected $table = 'mitra_dropship';
 
-    protected $fillable = ['customer_id', 'nama_toko', 'batas_kredit', 'hari_setor', 'estimasi_fee_persen', 'estimasi_fee_tetap', 'info_setor', 'catatan', 'is_active'];
+    protected $fillable = ['customer_id', 'nama_toko', 'batas_kredit', 'batas_pinjaman', 'hari_setor', 'estimasi_fee_persen', 'estimasi_fee_tetap', 'info_setor', 'catatan', 'is_active'];
 
     protected $casts = [
         'batas_kredit' => 'decimal:2',
+        'batas_pinjaman' => 'decimal:2',
         'hari_setor'   => 'integer',
         'estimasi_fee_persen' => 'decimal:2',
         'estimasi_fee_tetap' => 'decimal:2',
@@ -40,5 +41,10 @@ class MitraDropship extends Model
     public function harga()
     {
         return $this->hasMany(MitraHarga::class);
+    }
+
+    public function modalMutasi()
+    {
+        return $this->hasMany(MitraModalMutasi::class);
     }
 }
