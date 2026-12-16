@@ -102,11 +102,9 @@
         <a href="{{ $tautanSaring(['pemilik' => 'belum']) }}"
            class="flex-1 min-w-0 flex items-center justify-center gap-1 {{ $belumTab ? $tabAktif : $tabDiam }}"
            title="Chat Open yang dipegang AI (belum dioper ke manusia){{ $belumDibacaTanpaPemilik > 0 ? ' — ' . $belumDibacaTanpaPemilik . ' belum dibaca' : '' }}">
+            {{-- Tanpa angka (owner 16 Des 2026): chat milik AI bukan pekerjaan admin; angkanya
+                 selalu 99+ dan menenggelamkan angka Milik Saya. --}}
             <span class="truncate">🤖 Milik AI</span>
-            <span data-lencana-belum-dioper
-                  class="shrink-0 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full
-                         text-[10px] font-bold leading-none
-                         {{ $belumTab ? 'bg-white text-emerald-700' : ($belumDibacaTanpaPemilik > 0 ? 'bg-red-600 text-white' : 'bg-gray-200 text-gray-600') }}">{{ $angkaLencana((int) $belumDioper) }}</span>
         </a>
 
         {{-- Angka belum-dibaca menempel di tab ini, bukan cuma di chip "Belum

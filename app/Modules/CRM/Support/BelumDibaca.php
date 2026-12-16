@@ -14,11 +14,11 @@ use App\Modules\CRM\Models\CrmConversation;
  * membuat keduanya berhenti dipercaya. "3 chat menunggu" juga lebih bisa
  * dikerjakan daripada "17 pesan" — yang dibuka orang memang chatnya.
  *
- * CAKUPANNYA = PEKERJAAN ORANG INI, untuk SIAPA PUN termasuk super admin
- * (8 Okt 2026): chat "Belum dioper" (antrean bersama) + chat "Milik Saya".
- * Chat baru di tangan agen lain TIDAK dihitung — itu pekerjaan mereka, dan
- * lencana yang menyala karena pesan orang lain membuat yang melihatnya membuka
- * Inbox untuk menemukan tab kerjanya sendiri kosong.
+ * CAKUPANNYA = CHAT "MILIK SAYA" SAJA, untuk siapa pun termasuk super admin.
+ * Dulu (8 Okt 2026) ikut menghitung chat "Belum dioper"; sejak AI memegang chat
+ * yang belum dioper, antrean itu pekerjaan AI dan angkanya selalu 99+ sehingga
+ * chat milik sendiri tenggelam (keputusan owner 16 Des 2026). Chat di tangan
+ * agen lain juga tidak dihitung — itu pekerjaan mereka.
  */
 class BelumDibaca
 {
@@ -31,9 +31,7 @@ class BelumDibaca
         return CrmConversation::query()
             ->where('status', CrmConversation::STATUS_AKTIF)
             ->perluDibaca()
-            ->where(fn ($q) => $q
-                ->whereNull('owner_user_id')
-                ->orWhere('owner_user_id', $pengguna->id))
+            ->where('owner_user_id', $pengguna->id)
             ->count();
     }
 }

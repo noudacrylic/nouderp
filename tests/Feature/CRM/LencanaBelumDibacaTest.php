@@ -53,18 +53,18 @@ class LencanaBelumDibacaTest extends TestCase
     {
         $admin = $this->admin();
 
-        $this->chat(7);
-        $this->chat(3);
-        $this->chat(0);
+        $this->chat(7, $admin->id);
+        $this->chat(3, $admin->id);
+        $this->chat(0, $admin->id);
 
         $this->assertSame(2, BelumDibaca::untuk($admin));
     }
 
     /**
-     * Yang dihitung = PEKERJAAN orang ini: chat Belum dioper + chat Milik Saya
-     * (8 Okt 2026). Chat baru di tangan agen lain bukan urusannya.
+     * Yang dihitung = chat Milik Saya saja (owner 16 Des 2026). Chat milik AI (belum
+     * dioper) dan chat agen lain tidak menyalakan lencana.
      */
-    public function test_agen_menghitung_belum_dioper_dan_miliknya(): void
+    public function test_agen_hanya_menghitung_miliknya(): void
     {
         $agen = $this->agen();
         $lain = $this->agen();
@@ -73,7 +73,7 @@ class LencanaBelumDibacaTest extends TestCase
         $this->chat(1, $lain->id);
         $this->chat(1, null);
 
-        $this->assertSame(2, BelumDibaca::untuk($agen));
+        $this->assertSame(1, BelumDibaca::untuk($agen));
     }
 
     /** Super admin pun sama — chat milik agen lain tidak menyalakan lencananya. */
@@ -86,7 +86,7 @@ class LencanaBelumDibacaTest extends TestCase
         $this->chat(1, null);
         $this->chat(1, $admin->id);
 
-        $this->assertSame(2, BelumDibaca::untuk($admin));
+        $this->assertSame(1, BelumDibaca::untuk($admin));
     }
 
     /** Chat yang sudah diarsipkan bukan pekerjaan yang menunggu. */
@@ -150,8 +150,9 @@ class LencanaBelumDibacaTest extends TestCase
         $this->actingAs($admin)->getJson(route('crm.lencana'))
             ->assertOk()->assertJson(['belum_dibaca' => 0]);
 
-        $this->chat(2);
-        $this->chat(1);
+        $this->chat(2, $admin->id);
+        $this->chat(1, $admin->id);
+        $this->chat(4);   // milik AI: tidak dihitung
 
         $this->actingAs($admin)->getJson(route('crm.lencana'))
             ->assertOk()->assertJson(['belum_dibaca' => 2]);
@@ -300,7 +301,7 @@ class LencanaBelumDibacaTest extends TestCase
         $admin = $this->admin();
 
         for ($i = 0; $i < 101; $i++) {
-            $this->chat(1);
+            $this->chat(1, $admin->id);
         }
 
         $this->assertSame(101, BelumDibaca::untuk($admin));
@@ -322,7 +323,8 @@ class LencanaBelumDibacaTest extends TestCase
          */
         $this->actingAs($admin)->get('/erp/crm?pemilik=' . $admin->id)->assertOk()
             ->assertSee('Semua chat · 2 belum dibaca', false)
-            ->assertSeeInOrder(['data-lencana-belum-dioper', '>1<'], false)
+            // Tab Milik AI tanpa angka (owner 16 Des 2026).
+            ->assertDontSee('data-lencana-belum-dioper', false)
             ->assertDontSee('data-lencana-milik-saya', false)
             ->assertSee($agen->name . ' · 1 belum dibaca', false);
     }
