@@ -171,6 +171,23 @@ class BankEmailMutasiTest extends TestCase
         $this->assertSame(BankEmailMutation::SUDAH_ADA, BankEmailMutation::first()->status);
     }
 
+    public function test_transfer_dengan_admin_dianggap_sudah_ada(): void
+    {
+        $bsi = Account::firstOrCreate(['code' => '1002'], ['name' => 'Bank BSI', 'type' => 'asset', 'normal_balance' => 'debit', 'is_cash_account' => 1, 'is_active' => 1]);
+        $admin = Account::firstOrCreate(['code' => '5103'], ['name' => 'Beban Admin Bank', 'type' => 'expense', 'normal_balance' => 'debit', 'is_cash_account' => 0, 'is_active' => 1]);
+        $svc = app(\App\Modules\Finance\Services\BankTransferService::class);
+        $svc->post($svc->createDraft([
+            'date' => '2026-12-15', 'from_account_id' => $this->bri->id, 'to_account_id' => $bsi->id,
+            'amount' => 11000000, 'admin_fee' => 6500, 'admin_fee_account_id' => $admin->id, 'fee_borne_by' => 'source',
+        ]));
+        $this->email('<t1@bri>', $this->isi('11.000.000,00', 'keluar', '15/12/26 10:00:00', 'NBMB#TRFMP'));
+
+        $this->svc()->tarik();
+
+        $this->assertCount(0, $this->terkirim);
+        $this->assertSame(BankEmailMutation::SUDAH_ADA, BankEmailMutation::first()->status);
+    }
+
     public function test_nominal_mirip_diberi_tanda_salah_ketik(): void
     {
         $this->catatanTangan(220899, '2026-12-15');

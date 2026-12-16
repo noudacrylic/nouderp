@@ -212,14 +212,34 @@ class BankEmailMutasiService
         }
         $kolom = $m->keluar() ? 'l.credit' : 'l.debit';
         $tgl = $m->waktu->toDateString();
+        $rentang = [$m->waktu->copy()->subDay()->toDateString(), $m->waktu->copy()->addDay()->toDateString()];
+        $sudahDiklaim = BankEmailMutation::whereNotNull('journal_line_id')->where('id', '!=', $m->id)->select('journal_line_id');
+        $kolomHasil = ['l.id', 'j.reference_type', 'j.reference_id', 'j.reference_number', 'j.date'];
 
-        return DB::table('journal_lines as l')->join('journals as j', 'j.id', '=', 'l.journal_id')
+        $persis = DB::table('journal_lines as l')->join('journals as j', 'j.id', '=', 'l.journal_id')
             ->where('l.account_id', $m->cash_account_id)->where('j.status', 'posted')
             ->where($kolom, $m->amount)
-            ->whereBetween('j.date', [$m->waktu->copy()->subDay()->toDateString(), $m->waktu->copy()->addDay()->toDateString()])
-            ->whereNotIn('l.id', BankEmailMutation::whereNotNull('journal_line_id')->where('id', '!=', $m->id)->select('journal_line_id'))
+            ->whereBetween('j.date', $rentang)
+            ->whereNotIn('l.id', $sudahDiklaim)
             ->orderByRaw('ABS(DATEDIFF(j.date, ?))', [$tgl])->orderBy('l.id')
-            ->first(['l.id', 'j.reference_type', 'j.reference_id', 'j.reference_number', 'j.date']);
+            ->first($kolomHasil);
+        if ($persis) {
+            return $persis;
+        }
+
+        // Transfer Bank dengan biaya admin: email BRI hanya menyebut nilai transfer (11.000.000),
+        // sedangkan baris BRI di jurnal = transfer + admin (11.006.500). Cocokkan dari nilai
+        // transfernya. (Kasus BT-2026-0147 vs BT-2026-0249, 16 Des 2026.)
+        return DB::table('bank_transfers as t')
+            ->join('journals as j', 'j.id', '=', 't.journal_id')
+            ->join('journal_lines as l', fn ($q) => $q->on('l.journal_id', '=', 'j.id')->where('l.account_id', $m->cash_account_id))
+            ->where('t.status', 'posted')->where('j.status', 'posted')
+            ->where($m->keluar() ? 't.from_account_id' : 't.to_account_id', $m->cash_account_id)
+            ->where('t.amount', $m->amount)
+            ->whereBetween('t.date', $rentang)
+            ->whereNotIn('l.id', $sudahDiklaim)
+            ->orderByRaw('ABS(DATEDIFF(t.date, ?))', [$tgl])->orderBy('l.id')
+            ->first($kolomHasil);
     }
 
     /** Catatan yang nominalnya MIRIP (kemungkinan salah ketik), maks 2. */
