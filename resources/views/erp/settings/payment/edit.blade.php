@@ -340,7 +340,7 @@
         <div class="flex items-start justify-between gap-4">
             <div>
                 <h3 class="text-sm font-bold text-gray-700 mb-1">
-                    Pengingat Mutasi Bank (Email BRI)
+                    Pengingat Mutasi Bank (Email BRI &amp; BCA)
                     @if($setting->mutasi_email_aktif)
                         <span class="ml-1 text-[11px] font-semibold bg-emerald-600 text-white rounded px-1.5 py-0.5">AKTIF</span>
                     @else
@@ -348,11 +348,11 @@
                     @endif
                 </h3>
                 <p class="text-xs text-gray-500">
-                    Tiap jam ERP membaca email <b>"Notification BRI"</b>. Mutasi yang <b>2 jam</b> kemudian belum ada di buku
+                    Tiap jam ERP membaca email <b>"Notification BRI"</b> (keluar &amp; masuk) dan <b>"Internet Transaction Journal"</b> BCA (transaksi myBCA — uang masuk BCA tidak ada emailnya). Mutasi yang <b>2 jam</b> kemudian belum ada di buku
                     dikirim ke <b>Telegram owner</b> dengan tombol akun — sekali tekan langsung tercatat (Pengeluaran / Pemasukan /
                     Transfer Bank, posted). Akun yang dipilih diingat untuk keterangan serupa. Gmail & sandi aplikasi memakai yang
                     diisi di <a href="{{ route('settings.midtrans.edit') }}" class="text-blue-600 hover:underline">Pengaturan → Midtrans</a>.
-                    Rekening BRI dikenali dari daftar rekening di atas.
+                    Rekening dikenali dari daftar rekening di atas.
                 </p>
                 @if($setting->mutasi_cek_at)
                     <p class="text-xs text-gray-600 mt-2">Terakhir dicek {{ $setting->mutasi_cek_at->format('d/m/Y H:i') }}: {{ $setting->mutasi_hasil }}</p>

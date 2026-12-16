@@ -380,6 +380,84 @@ class BankEmailMutasiTest extends TestCase
         $kunci->release();
     }
 
+    /** Email BCA rekaan berbentuk tabel seperti aslinya. */
+    private function bca(array $baris): string
+    {
+        $tr = '';
+        foreach ($baris as $label => $nilai) {
+            $tr .= "<tr><td>{$label}</td><td>:</td><td>{$nilai}</td></tr>";
+        }
+
+        return '<p>Hai PEMILIK TOKO,</p><p>Anda baru saja melakukan transaksi dengan menggunakan fasilitas myBCA.</p>'
+            . "<table>{$tr}</table><p>Mohon simpan email ini sebagai referensi transaksi Anda.</p>";
+    }
+
+    private function aturBca(): void
+    {
+        $ps = PaymentSetting::first();
+        $ps->forceFill(['bank_accounts' => array_merge($ps->bank_accounts, [
+            ['bank_name' => 'BCA', 'account_number' => '8888123456', 'account_holder' => 'PEMILIK TOKO', 'cash_account_id' => $this->bca->id],
+        ])])->save();
+    }
+
+    public function test_membaca_email_bca_transfer_kartu_dan_pajak(): void
+    {
+        $t = BankEmailMutasiService::bacaBca($this->bca([
+            'Status' => 'Berhasil', 'Tanggal Transaksi' => '01 Des 2026 11:38:27', 'Jenis Transfer' => 'Transfer ke rekening BCA',
+            'Dari Rekening' => '8888xxxx56', 'Rekening Tujuan' => '1111222233', 'Nama Penerima' => 'KARYAWAN CONTOH',
+            'Nominal Tujuan' => 'IDR 3,552,800.00', 'Berita' => '-', 'Nomor Referensi' => 'REF0001TRF',
+        ]));
+        $this->assertSame(3552800.0, $t['amount']);
+        $this->assertSame('keluar', $t['arah']);
+        $this->assertSame('2026-12-01 11:38:27', $t['waktu']->format('Y-m-d H:i:s'));
+        $this->assertSame('8888xxxx56', $t['rekening']);
+        $this->assertSame('REF0001TRF', $t['referensi']);
+        $this->assertStringContainsString('KARYAWAN CONTOH', $t['keterangan']);
+        $this->assertSame('TRANSFER KE REKENING BCA 1111222233', $t['kunci']);
+
+        $k = BankEmailMutasiService::bacaBca($this->bca([
+            'Status' => 'Berhasil', 'Tanggal Transaksi' => '04 Des 2026 11:17:11', 'Jenis Transaksi' => 'Kartu Kredit &amp; Paylater - BCA',
+            'Sumber Dana' => '8888****56', 'No. Kartu / No. Customer' => '0000000019****78', 'Nama' => 'PEMILIK TOKO',
+            'Jumlah Tagihan' => 'IDR 2,808,903.00', 'Total Bayar' => 'IDR 2,808,903.00', 'Sisa Tagihan' => 'IDR 0.00',
+            'Nomor Referensi' => 'REF0002TPP',
+        ]));
+        $this->assertSame(2808903.0, $k['amount']);
+        $this->assertStringStartsWith('Kartu Kredit & Paylater - BCA', $k['keterangan']);
+
+        $pajak = ['Tanggal Transaksi' => '15 Des 2026 10:37:16', 'Jenis Transaksi' => 'MPN - Penerimaan Negara',
+            'Sumber Dana' => '8888****56', 'Kode Billing' => '000111222333444', 'Jumlah Setoran' => 'IDR 235,090.00', 'No. Referensi' => 'REF0003TPP'];
+        $this->assertNull(BankEmailMutasiService::bacaBca($this->bca(['Status' => 'Dalam Proses'] + $pajak)));
+        $p = BankEmailMutasiService::bacaBca($this->bca(['Status' => 'Berhasil'] + $pajak));
+        $this->assertSame(235090.0, $p['amount']);
+        $this->assertSame('MPN - PENERIMAAN NEGARA', $p['kunci'], 'Kode billing berganti tiap setoran → tidak masuk kunci');
+    }
+
+    public function test_tarik_bca_masuk_buku_bca_dan_referensi_kembar_disimpan_sekali(): void
+    {
+        $this->aturBca();
+        $isi = fn ($status) => $this->bca([
+            'Status' => $status, 'Tanggal Transaksi' => '15 Des 2026 10:37:16', 'Jenis Transaksi' => 'MPN - Penerimaan Negara',
+            'Sumber Dana' => '8888****56', 'Jumlah Setoran' => 'IDR 235,090.00', 'No. Referensi' => 'REF0003TPP',
+        ]);
+        $this->email('<bca1@bca>', $isi('Dalam Proses'), 'bca@bca.co.id');
+        $this->email('<bca2@bca>', $isi('Berhasil'), 'bca@bca.co.id');
+        $this->email('<bca3@bca>', $isi('Berhasil'), 'bca@bca.co.id');   // kalau BCA mengirim ulang
+        $this->email('<bca4@evil>', $isi('Berhasil'), 'bca@bca.co.id.evil.id');
+
+        $this->svc()->tarik();
+
+        $this->assertSame(1, BankEmailMutation::count());
+        $m = BankEmailMutation::first();
+        $this->assertSame('bca', $m->bank);
+        $this->assertSame($this->bca->id, (int) $m->cash_account_id);
+        $this->assertCount(1, $this->terkirim);
+        $this->assertStringContainsString('BCA keluar Rp235.090', $this->terkirim[0]['teks']);
+
+        $this->svc()->tombol("mb:a:{$m->id}:{$this->beban->id}", $this->owner, '111', 501);
+        $this->assertEquals(235090, DB::table('journal_lines')->where('id', $m->refresh()->journal_line_id)->value('credit'));
+        $this->assertSame($this->bca->id, (int) DB::table('journal_lines')->where('id', $m->journal_line_id)->value('account_id'));
+    }
+
     /** Pengeluaran tangan dari BRI lewat jalur biasa (bukan dari email). */
     private function catatanTangan(float $nominal, string $tgl): void
     {

@@ -17,7 +17,7 @@ class BankEmailMutation extends Model
     public const MASUK  = 'masuk';
 
     protected $fillable = [
-        'message_id', 'bank', 'rekening', 'cash_account_id', 'arah', 'amount', 'waktu', 'keterangan', 'kunci',
+        'message_id', 'bank', 'rekening', 'cash_account_id', 'arah', 'amount', 'waktu', 'keterangan', 'referensi', 'kunci',
         'status', 'dokumen_type', 'dokumen_id', 'dokumen_number', 'journal_line_id', 'dikirim_at', 'pesan_telegram',
         'diputus_oleh', 'diputus_at',
     ];
