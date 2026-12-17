@@ -16,8 +16,10 @@ use App\Modules\Marketplace\Jubelio\Models\JubelioSetting;
 /**
  * Hub Integrasi: daftar aplikasi yang terhubung dengan Noud ERP.
  * Tiap entri = satu kartu dengan status aktif/nonaktif + tombol konfigurasi.
- * Untuk menambah integrasi baru (mis. Kirimin Aja, Jubelio, WooCommerce),
- * cukup tambah satu entri di array $integrations.
+ * Untuk menambah integrasi baru cukup tambah satu entri di array $integrations.
+ *
+ * Integrasi yang sudah pensiun (QRISLY, RajaOngkir, Biteship, KiriminAja — 17 Des 2026)
+ * sengaja tidak dipajang; kode & rute pengaturannya masih ada bila suatu saat perlu.
  */
 class IntegrationsController extends Controller
 {
@@ -25,9 +27,6 @@ class IntegrationsController extends Controller
     {
         $midtrans   = MidtransSetting::singleton();
         $payment    = PaymentSetting::singleton();
-        $rajaongkir = ShippingSetting::for('rajaongkir');
-        $biteship   = ShippingSetting::for('biteship');
-        $kiriminaja = ShippingSetting::for('kiriminaja');
         $jubelioShipment = ShippingSetting::for('jubelio_shipment');
         $jubelio    = JubelioSetting::singleton();
         $telegram   = TelegramSetting::current();
@@ -50,33 +49,11 @@ class IntegrationsController extends Controller
             [
                 'name'        => 'Pembayaran Toko Online',
                 'category'    => 'Payment',
-                'description' => 'QRIS (QRISLY/Komerce) + transfer bank kode unik. Konfirmasi otomatis → eskalasi Telegram → auto-batal 24 jam.',
+                'description' => 'Transfer bank BRI / BCA dengan kode unik untuk toko online, konfirmasi lewat Telegram. Juga pengingat mutasi bank dari email.',
                 'icon'        => '🏦',
                 'active'      => $payment->isConfigured(),
-                'mode'        => $payment->is_active ? ucfirst($payment->confirmation_provider) : 'Belum aktif',
+                'mode'        => $payment->is_active ? 'Aktif' : 'Belum aktif',
                 'url'         => route('settings.payment.edit'),
-            ],
-            [
-                // Kartu terpisah supaya QRIS gampang dicari, isinya blok QRIS di halaman
-                // Pembayaran (satu halaman, satu simpanan).
-                'name'        => 'QRIS (QRISLY)',
-                'category'    => 'Payment',
-                'description' => 'QRIS dinamis dari QRIS statis milik sendiri. Dana masuk langsung ke rekening toko; deteksi via Mobile App Listener.',
-                'icon'        => '🔳',
-                'active'      => $payment->qrisReady(),
-                'mode'        => $payment->conf('qris_enabled')
-                    ? ucfirst((string) $payment->conf('qris_env', 'sandbox'))
-                    : 'Belum aktif',
-                'url'         => route('settings.payment.edit') . '#qris',
-            ],
-            [
-                'name'        => 'RajaOngkir',
-                'category'    => 'Kurir / Pengiriman',
-                'description' => 'Cek ongkir (JNE, J&T, SiCepat, AnterAja, POS, TIKI, dll). Ramah perorangan, tanpa badan usaha. Booking manual.',
-                'icon'        => '📦',
-                'active'      => $rajaongkir->isConfigured(),
-                'mode'        => 'Production',
-                'url'         => route('settings.shipping.rajaongkir'),
             ],
             [
                 'name'        => 'Jubelio Shipment',
@@ -86,24 +63,6 @@ class IntegrationsController extends Controller
                 'active'      => app(\App\Modules\Shipping\Providers\JubelioShipmentProvider::class)->isReady(),
                 'mode'        => $jubelioShipment->is_production ? 'Production' : 'Sandbox',
                 'url'         => route('settings.shipping.jubelio-shipment'),
-            ],
-            [
-                'name'        => 'Biteship',
-                'category'    => 'Kurir / Pengiriman',
-                'description' => 'Aggregator kurir untuk cek ongkir & booking resi. DINONAKTIFKAN (wajib badan usaha).',
-                'icon'        => '📦',
-                'active'      => $biteship->isConfigured(),
-                'mode'        => $biteship->is_production ? 'Production' : 'Sandbox',
-                'url'         => route('settings.shipping.biteship'),
-            ],
-            [
-                'name'        => 'KiriminAja',
-                'category'    => 'Kurir / Pengiriman',
-                'description' => 'Aggregator kurir (reguler & instant). DINONAKTIFKAN (verifikasi tertunda).',
-                'icon'        => '🚚',
-                'active'      => $kiriminaja->isConfigured(),
-                'mode'        => $kiriminaja->is_production ? 'Production' : 'Sandbox',
-                'url'         => route('settings.shipping.kiriminaja'),
             ],
             [
                 'name'        => 'Jubelio',

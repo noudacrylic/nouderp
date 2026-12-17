@@ -74,7 +74,7 @@ class PaymentSettingController extends Controller
             'unique_code_max'       => 'required|integer|min:2|max:999|gte:unique_code_min',
             'escalation_minutes'    => 'required|integer|min:1|max:1440',
             'expiry_hours'          => 'required|integer|min:1|max:168',
-            'confirmation_provider' => 'required|in:email,moota,manual',
+            'confirmation_provider' => 'nullable|in:email,moota,manual',
 
             // Kredensial adapter email (IMAP)
             'imap_host'       => 'nullable|string|max:255',
@@ -159,7 +159,7 @@ class PaymentSettingController extends Controller
             'unique_code_max'       => $data['unique_code_max'],
             'escalation_minutes'    => $data['escalation_minutes'],
             'expiry_hours'          => $data['expiry_hours'],
-            'confirmation_provider' => $data['confirmation_provider'],
+            'confirmation_provider' => $data['confirmation_provider'] ?? 'manual',
             'config'                => $config,
         ]);
 
