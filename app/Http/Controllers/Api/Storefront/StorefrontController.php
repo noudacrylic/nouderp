@@ -55,9 +55,10 @@ class StorefrontController extends Controller
         // Hitung diskon item sekali untuk semua varian di halaman ini.
         $discounts = $this->itemDiscounts($page->getCollection());
         $sold      = $this->soldCounts($this->variantProductIds($page->getCollection()));
+        $pasar     = $this->hargaMarketplace($page->getCollection());
 
         return response()->json([
-            'data' => $page->getCollection()->map(fn($p) => $this->serializeProduct($p, $discounts, $sold))->all(),
+            'data' => $page->getCollection()->map(fn($p) => $this->serializeProduct($p, $discounts, $sold, $pasar))->all(),
             'meta' => [
                 'current_page' => $page->currentPage(),
                 'last_page'    => $page->lastPage(),
@@ -83,7 +84,8 @@ class StorefrontController extends Controller
             'data' => $this->serializeProduct(
                 $p,
                 $this->itemDiscounts(collect([$p])),
-                $this->soldCounts($this->variantProductIds(collect([$p])))
+                $this->soldCounts($this->variantProductIds(collect([$p]))),
+                $this->hargaMarketplace(collect([$p]))
             ),
         ]);
     }
@@ -331,12 +333,47 @@ class StorefrontController extends Controller
         return $items ? $this->promotions->resolveItemDiscounts($items) : [];
     }
 
-    private function serializeProduct(StoreProduct $p, array $discounts, array $sold = []): array
+    /**
+     * Harga produk di marketplace (Shopee) per product_id — pembanding "Di marketplace Rp X"
+     * di etalase. Sejak 17 Des 2026 harga web = harga dasar, lebih murah dari marketplace;
+     * yang dipakai harga kanal Shopee yang tersimpan (yang benar-benar dijual di sana), dan
+     * kalau belum ada, hasil rumus dari harga dasar.
+     *
+     * @return array<int,float>
+     */
+    private function hargaMarketplace(\Illuminate\Support\Collection $products): array
+    {
+        $ids = $this->variantProductIds($products);
+        if ($ids->isEmpty()) {
+            return [];
+        }
+        $kanal = \App\Modules\Analysis\Models\ProductChannelPrice::where('channel', 'shopee')
+            ->whereIn('product_id', $ids)->where('price', '>', 0)
+            ->pluck('price', 'product_id');
+
+        $hasil = [];
+        foreach ($products as $p) {
+            foreach ($p->variants as $v) {
+                if (!$v->product) {
+                    continue;
+                }
+                $harga = (float) ($kanal[$v->product_id] ?? 0)
+                    ?: (float) (\App\Modules\Analysis\Support\HargaKanal::shopeeDariDasar((float) $v->product->display_price) ?? 0);
+                if ($harga > 0) {
+                    $hasil[(int) $v->product_id] = $harga;
+                }
+            }
+        }
+
+        return $hasil;
+    }
+
+    private function serializeProduct(StoreProduct $p, array $discounts, array $sold = [], array $pasar = []): array
     {
         // Lookup media galeri per id → resolusi gambar per-varian (opsional).
         $mediaById = $p->media->keyBy('id');
 
-        $variants = $p->variants->map(function ($v) use ($discounts, $mediaById) {
+        $variants = $p->variants->map(function ($v) use ($discounts, $mediaById, $pasar) {
             // Dibulatkan 2 desimal di SATU tempat ini, bukan di tiap konsumen. Pengurangan
             // diskon dalam float biner menghasilkan ekor seperti 454999.08999999997, dan
             // angka itu ikut ke JSON-LD Schema.org (lowPrice) yang dibaca Google, ke kartu
@@ -359,6 +396,8 @@ class StorefrontController extends Controller
                 'image_url'      => $v->image_media_id ? optional($mediaById->get($v->image_media_id))->url : null,
                 'price'          => $final,
                 'price_original' => $price,
+                // Harga di marketplace — hanya dikirim bila memang lebih mahal dari harga web.
+                'price_marketplace' => ($pasar[$v->product_id] ?? 0) > $final ? round($pasar[$v->product_id], 2) : null,
                 'discount'       => $disc ? [
                     'name'   => $disc['promotion_name'],
                     'amount' => round((float) $disc['discount_amount'], 2),

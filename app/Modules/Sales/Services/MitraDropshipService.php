@@ -126,7 +126,11 @@ class MitraDropshipService
 
         $hasil = [];
         foreach ($productIds as $pid) {
-            $harga = (float) ($saran[$pid] ?? 0) ?: ((float) ($kanal[$pid] ?? 0) ?: ((float) ($master[$pid] ?? 0) ?: (float) ($dasar[$pid] ?? 0)));
+            // Tanpa harga kanal Shopee: harga dasar kini harga pembeli langsung (lebih murah
+            // dari Shopee), jadi sarannya dihitung dengan rumus harga Shopee, bukan disalin.
+            $dasarProduk = (float) ($master[$pid] ?? 0) ?: (float) ($dasar[$pid] ?? 0);
+            $harga = (float) ($saran[$pid] ?? 0) ?: ((float) ($kanal[$pid] ?? 0)
+                ?: (float) (\App\Modules\Analysis\Support\HargaKanal::shopeeDariDasar($dasarProduk) ?? 0));
             if ($harga > 0) {
                 $hasil[(int) $pid] = $harga;
             }

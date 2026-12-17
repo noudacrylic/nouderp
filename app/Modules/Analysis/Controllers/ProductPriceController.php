@@ -8,6 +8,7 @@ use App\Modules\Analysis\Models\PriceChannelFeeComponent;
 use App\Modules\Analysis\Models\ProductChannelPrice;
 use App\Modules\Analysis\Services\BasePriceRolloutService;
 use App\Modules\Analysis\Services\ChannelPricingService;
+use App\Modules\Analysis\Support\HargaKanal;
 use App\Modules\Analysis\Support\PricingMath;
 use App\Modules\Marketplace\Jubelio\Models\JubelioStorePrice;
 use App\Modules\Marketplace\Jubelio\Services\JubelioProductSyncService;
@@ -95,6 +96,9 @@ class ProductPriceController extends Controller
                 $harga = isset($standar[$r['product']['id']]) ? (float) $standar[$r['product']['id']] : null;
 
                 $saranIsi = isset($saran[$r['product']['id']]) ? (float) $saran[$r['product']['id']] : null;
+                // Produk tanpa harga kanal Shopee: harga dasar kini harga pembeli langsung
+                // (lebih murah), jadi harga jual partner diambil dari rumus harga Shopee.
+                $hargaShopee = $r['price_source'] === 'dasar' ? ($r['price_rumus'] ?? $r['price']) : $r['price'];
 
                 return $r + [
                     'dropship' => $harga,
@@ -102,7 +106,7 @@ class ProductPriceController extends Controller
                     'disisihkan' => isset($sisih[$r['product']['id']]) ? (float) $sisih[$r['product']['id']] : null,
                     'terdaftar' => $daftar->has($r['product']['id']),
                     'noud'     => PricingMath::scenario($r['hpp'], $harga, 0, 0),
-                    'partner'  => PricingMath::scenario($harga, $harga === null ? null : ($saranIsi ?? $r['price']), $r['fee_percent'] ?? $persen, $tetap),
+                    'partner'  => PricingMath::scenario($harga, $harga === null ? null : ($saranIsi ?? $hargaShopee), $r['fee_percent'] ?? $persen, $tetap),
                 ];
             });
 
@@ -760,10 +764,11 @@ class ProductPriceController extends Controller
     }
 
     /**
-     * Kanal marketplace yang harganya berbeda dari harga dasar, per produk.
+     * Kanal marketplace yang harganya berbeda dari hasil RUMUS (harga dasar → harga kanal,
+     * config/harga_kanal.php), per produk.
      *
      * Tanpa ini tombol "Terapkan ke marketplace" ditekan buta: tidak ada yang tahu produk
-     * mana yang memang sudah seragam dan mana yang sedang dijual dengan harga khusus yang
+     * mana yang sudah sesuai rumus dan mana yang sedang dijual dengan harga khusus yang
      * akan tertimpa. Dihitung hanya untuk baris yang sedang tampil — satu query, bukan
      * satu per produk.
      *
@@ -783,7 +788,7 @@ class ProductPriceController extends Controller
             ->whereNotNull('price')
             ->get()
             ->filter(fn ($r) => $dasar[$r->product_id] === null
-                || round((float) $r->price) !== round((float) $dasar[$r->product_id]))
+                || round((float) $r->price) !== round((float) HargaKanal::dariDasar((float) $dasar[$r->product_id], $r->channel)))
             ->groupBy('product_id')
             ->map(fn ($baris) => $baris
                 ->map(fn ($r) => $labels[$r->channel] . ' ' . $this->format((float) $r->price))

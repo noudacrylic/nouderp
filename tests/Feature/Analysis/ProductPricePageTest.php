@@ -440,7 +440,7 @@ class ProductPricePageTest extends TestCase
      * sedang diketik), bukan yang tersimpan — kalau tidak, marketplace disamakan dengan
      * harga lama tanpa ada tanda apa pun.
      */
-    public function test_terapkan_menyalin_harga_dasar_ke_semua_kanal_marketplace(): void
+    public function test_terapkan_menghitung_harga_tiap_kanal_dari_harga_dasar(): void
     {
         $id = $this->produk('AM-60', 'Frame Mahar Akrilik', 200_000);
 
@@ -453,10 +453,13 @@ class ProductPricePageTest extends TestCase
         $this->assertEquals(235_000, DB::table('products')->where('id', $id)->value('base_price'));
         $this->assertEquals(235_000, DB::table('product_prices')->where('product_id', $id)->value('price'));
 
-        // Semua kanal marketplace — bukan cuma yang kebetulan sudah punya baris harga.
-        foreach (['shopee', 'tiktok_tokopedia', 'lazada'] as $kanal) {
+        // Semua kanal marketplace — bukan cuma yang kebetulan sudah punya baris harga — dan
+        // harganya DIHITUNG dari harga dasar (17 Des 2026), bukan disalin: harga dasar kini
+        // harga pembeli langsung yang lebih murah.
+        $harapan = ['shopee' => 276_900, 'tiktok_tokopedia' => 298_900, 'lazada' => 276_900];
+        foreach ($harapan as $kanal => $harga) {
             $row = ProductChannelPrice::where('product_id', $id)->where('channel', $kanal)->firstOrFail();
-            $this->assertEquals(235_000, $row->price, "kanal {$kanal}");
+            $this->assertEquals($harga, $row->price, "kanal {$kanal}");
             // Jubelio mati di lingkungan tes: harganya tersimpan, tapi belum berlaku di toko.
             $this->assertNull($row->pushed_at, "kanal {$kanal}");
         }
@@ -489,7 +492,7 @@ class ProductPricePageTest extends TestCase
             ->post(route('analisa.harga.terapkan', $id), ['price' => '235.000'])
             ->assertSessionHas('warning', fn ($pesan) => str_contains($pesan, 'Shopee (Rp250.000)'));
 
-        $this->assertEquals(235_000, ProductChannelPrice::where('product_id', $id)
+        $this->assertEquals(276_900, ProductChannelPrice::where('product_id', $id)
             ->where('channel', 'shopee')->value('price'));
     }
 
@@ -515,7 +518,7 @@ class ProductPricePageTest extends TestCase
         $this->actingAs($this->admin())->get(route('analisa.harga.index'))
             ->assertOk()
             ->assertSee('Terapkan ke marketplace')
-            ->assertSee('1 kanal beda harga');
+            ->assertSee('1 kanal beda dari rumus');
     }
 
     /**

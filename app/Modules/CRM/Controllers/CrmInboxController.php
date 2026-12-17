@@ -1513,7 +1513,12 @@ class CrmInboxController extends Controller
             $h = $jubelio->pushPrice($product);
 
             $catatan[] = match ($h) {
-                'pushed'  => 'Harga terkirim ke Jubelio & diteruskan ke marketplace.',
+                // Sejak 17 Des 2026 toko marketplace memegang harga khususnya sendiri (harga
+                // dasar = harga pembeli langsung, lebih murah) — yang ini tidak ikut berubah.
+                'pushed'  => $product->isMadeToOrder()
+                    ? 'Harga terkirim ke Jubelio & diteruskan ke marketplace.'
+                    : 'Harga dasar (web/ERP) terkirim ke Jubelio. Harga khusus marketplace tidak berubah — '
+                        . 'ubah lewat Analisa ▸ Harga Produk ▸ "Terapkan ke marketplace".',
                 'skipped' => 'Harga TIDAK dikirim ke Jubelio — lihat Riwayat Sinkron.',
                 default   => 'Harga GAGAL dikirim ke Jubelio — lihat Riwayat Sinkron.',
             };

@@ -5,20 +5,26 @@ namespace App\Modules\Analysis\Services;
 use App\Core\Inventory\Product;
 use App\Models\ProductPrice;
 use App\Modules\Analysis\Models\ProductChannelPrice;
+use App\Modules\Analysis\Support\HargaKanal;
 use App\Modules\Marketplace\Jubelio\Services\JubelioClient;
 use App\Modules\Marketplace\Jubelio\Services\JubelioProductSyncService;
 use App\Modules\Marketplace\Shopee\Models\ShopeeShop;
 use App\Modules\Marketplace\Shopee\Services\ShopeeHargaService;
 
 /**
- * "Samakan semua marketplace dengan harga dasar" — satu tombol untuk pekerjaan yang selama
- * ini dilakukan berkali-kali: buka kanal Shopee, ketik harga, kirim; buka TikTok/Tokopedia,
- * ketik harga yang sama, kirim; begitu seterusnya.
+ * "Terapkan ke marketplace" — satu tombol untuk pekerjaan yang selama ini dilakukan
+ * berkali-kali: buka kanal Shopee, ketik harga, kirim; buka TikTok/Tokopedia, ketik, kirim.
  *
  * Yang dikerjakan berurutan:
  *   1. harga dasar ditulis ke master harga produk (web + ERP),
- *   2. harga tiap kanal marketplace DISALIN dari harga dasar itu — salinan, bukan tautan,
- *   3. salinannya langsung dikirim ke toko masing-masing lewat Jubelio.
+ *   2. harga tiap kanal marketplace DIHITUNG dari harga dasar itu dengan rumus di
+ *      config/harga_kanal.php (Shopee = dasar ÷ 0,85, kanal lain sesuai potongannya),
+ *   3. hasilnya langsung dikirim ke toko masing-masing (Shopee lewat API Shopee, semua kanal
+ *      juga lewat harga khusus toko di Jubelio).
+ *
+ * Sejak 17 Des 2026 harga dasar = harga pembeli langsung, LEBIH MURAH dari marketplace.
+ * Dulu tombol ini menyalin harga dasar apa adanya ke semua kanal; pada model sekarang itu
+ * berarti menurunkan semua marketplace ±15% dengan sekali tekan.
  *
  * ── KENAPA SALINAN, BUKAN "IKUT HARGA DASAR" ──────────────────────────────
  *
@@ -98,6 +104,7 @@ class BasePriceRolloutService
 
         $hasil = [
             'price'      => $price,
+            'per_kanal'  => [],
             'terkirim'   => [],
             'gagal'      => [],
             'tanpa_toko' => [],
@@ -117,6 +124,14 @@ class BasePriceRolloutService
         $tersambung = $this->client->isReady();
 
         foreach ($this->pricing->channels()->reject(fn ($c) => $c['kind'] === 'internal') as $channel) {
+            // Kanal tanpa rumus tidak disentuh — lebih baik tertinggal dan terlihat daripada
+            // diisi harga dasar yang lebih murah dari seharusnya.
+            $hargaKanal = HargaKanal::dariDasar($price, $channel['key']);
+            if ($hargaKanal === null) {
+                continue;
+            }
+            $hasil['per_kanal'][$channel['label']] = $hargaKanal;
+
             $row = ProductChannelPrice::firstOrNew([
                 'product_id' => $product->id,
                 'channel'    => $channel['key'],
@@ -125,19 +140,19 @@ class BasePriceRolloutService
             // Harga khusus yang sengaja dibuat berbeda memang ditimpa — itu maunya tombol
             // ini. Tapi jangan diam-diam: angka lamanya ikut dilaporkan supaya orang tahu
             // apa yang barusan hilang.
-            if ($row->price !== null && round((float) $row->price) !== round($price)) {
+            if ($row->price !== null && round((float) $row->price) !== round($hargaKanal)) {
                 $hasil['ditimpa'][] = $channel['label'] . ' (' . $this->rp((float) $row->price) . ')';
             }
 
-            $row->price = $price;
+            $row->price = $hargaKanal;
             $row->save();
 
             // Shopee tahap 3b: langsung lewat API Shopee (dicek balik ke Shopee), tak
             // bergantung Jubelio tersambung. Jubelio di bawah tetap ikut dikirimi.
             if ($channel['key'] === 'shopee' && ShopeeShop::aktif()) {
-                $hasil['shopee'] = $this->shopee->kirim($product, $price);
+                $hasil['shopee'] = $this->shopee->kirim($product, $hargaKanal);
                 if ($hasil['shopee']['ok']) {
-                    $row->forceFill(['pushed_price' => $price, 'pushed_at' => now()])->save();
+                    $row->forceFill(['pushed_price' => $hargaKanal, 'pushed_at' => now()])->save();
                 }
             }
 
@@ -149,12 +164,13 @@ class BasePriceRolloutService
                 continue;
             }
 
-            $kirim = $this->sync->pushStorePrice($product, $channel['store_ids'], $price);
+            $kirim = $this->sync->pushStorePrice($product, $channel['store_ids'], $hargaKanal);
 
             if ($kirim['ok']) {
-                $row->forceFill(['pushed_price' => $price, 'pushed_at' => now()])->save();
+                $row->forceFill(['pushed_price' => $hargaKanal, 'pushed_at' => now()])->save();
                 $hasil['terkirim'][] = $channel['label'];
-                $tokoTerkirim        = array_merge($tokoTerkirim, $channel['store_ids']);
+                $kunci = (int) round($hargaKanal);
+                $tokoTerkirim[$kunci] = array_merge($tokoTerkirim[$kunci] ?? [], $channel['store_ids']);
             } else {
                 $hasil['gagal'][] = $channel['label'] . ': ' . $kirim['message'];
             }
@@ -167,8 +183,12 @@ class BasePriceRolloutService
         // Dicek balik SESUDAH harga dasar ikut dikirim: toko yang tidak punya harga khusus
         // membaca harga dasar, jadi menanyakannya lebih awal akan melaporkan angka yang
         // sebentar lagi berubah sendiri.
-        if ($tokoTerkirim) {
-            $hasil['dicek'] = $this->sync->verifyStorePrice($product, $tokoTerkirim, $price);
+        // Dicek per kelompok harga: kanal yang harganya beda dicek terhadap harganya sendiri.
+        foreach ($tokoTerkirim as $harga => $toko) {
+            $cek = $this->sync->verifyStorePrice($product, $toko, (float) $harga);
+            if (!$hasil['dicek'] || ($hasil['dicek']['ok'] && $hasil['dicek']['sesuai'])) {
+                $hasil['dicek'] = $cek;
+            }
         }
 
         // Beda saat dicek balik bukan kegagalan pengiriman — tapi juga bukan "beres", karena
@@ -209,6 +229,7 @@ class BasePriceRolloutService
     {
         $harga  = $this->rp($hasil['price']);
         $bagian = [];
+        $kanal  = collect($hasil['per_kanal'] ?? [])->map(fn ($h, $label) => $label . ' ' . $this->rp($h))->implode(', ');
 
         // Yang ditimpa selalu disebut — juga saat pengirimannya gagal, karena penimpaannya
         // sudah terjadi di ERP dan angka lamanya tidak bisa dilihat lagi di mana pun.
@@ -221,7 +242,7 @@ class BasePriceRolloutService
         }
 
         if (!$tersambung) {
-            return "{$product->name} — harga {$harga} disalin ke semua kanal marketplace, tapi Jubelio belum tersambung"
+            return "{$product->name} — harga dasar {$harga}; harga marketplace dihitung ({$kanal}), tapi Jubelio belum tersambung"
                 . ' sehingga belum berlaku di tokonya (cek Pengaturan ▸ Integrasi, lalu tekan lagi)'
                 . ($bagian ? '; ' . implode('; ', $bagian) : '') . '.';
         }
@@ -239,7 +260,7 @@ class BasePriceRolloutService
             $bagian[] = $cek;
         }
 
-        return "{$product->name} — harga {$harga} diberlakukan di semua marketplace"
+        return "{$product->name} — harga dasar {$harga}; marketplace: {$kanal}"
             . ($bagian ? ' (' . implode('; ', $bagian) . ').' : '.');
     }
 

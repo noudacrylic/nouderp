@@ -24,14 +24,15 @@
                 @if($isWeb)
                     <strong>&#10003;</strong> memberlakukan harga di web storefront, ERP, sekaligus jadi harga dasar Jubelio.
                     @if($kanalPasar)
-                        <strong>Terapkan ke marketplace</strong> menyalin harga itu ke {{ implode(', ', $kanalPasar) }}
-                        sekaligus mengirimnya ke tokonya lewat Jubelio (Shopee langsung lewat API Shopee) &mdash; harga khusus kanal yang berbeda ditimpa.
+                        <strong>Terapkan ke marketplace</strong> menghitung harga {{ implode(', ', $kanalPasar) }} dari harga dasar itu
+                        (Shopee = harga dasar &divide; {{ number_format(1 - config('harga_kanal.web_lebih_murah_persen') / 100, 2, ',', '.') }}, kanal lain sesuai potongannya)
+                        lalu mengirimnya ke tokonya lewat Jubelio (Shopee langsung lewat API Shopee) &mdash; harga khusus kanal yang berbeda ditimpa.
                     @endif
                 @else
                     @if($dariShopee)
-                        <strong>Kirim</strong> mengubah harga normal langsung di Shopee (semua listing/varian yang terpeta ke produk itu) lalu mengeceknya balik ke Shopee; Jubelio ikut disamakan &mdash; sampai ditekan, produknya dijual di harga dasar.
+                        <strong>Kirim</strong> mengubah harga normal langsung di Shopee (semua listing/varian yang terpeta ke produk itu) lalu mengeceknya balik ke Shopee; Jubelio ikut disamakan &mdash; sampai ditekan, produknya dijual di harga dasar (harga pembeli langsung, lebih murah).
                     @else
-                        <strong>Kirim</strong> memberlakukan harga khusus toko ini di Jubelio &mdash; sampai ditekan, produknya dijual di harga dasar.
+                        <strong>Kirim</strong> memberlakukan harga khusus toko ini di Jubelio &mdash; sampai ditekan, produknya dijual di harga dasar (harga pembeli langsung, lebih murah).
                     @endif
                     @if($dariShopee)
                         Kolom <strong>Di marketplace</strong> dibaca langsung dari Shopee (katalog ditarik tiap jam) &mdash; harga normal per varian, promo tertulis di bawahnya.
@@ -237,8 +238,8 @@
                                     @if($bedanya)
                                         {{-- Bukan sekadar hiasan: inilah yang akan tertimpa kalau tombolnya ditekan. --}}
                                         <span class="text-[10px] font-semibold text-amber-600"
-                                              title="Harga khusus kanal ini akan ditimpa: {{ implode(' · ', $bedanya) }}">
-                                            {{ count($bedanya) }} kanal beda harga
+                                              title="Berbeda dari hasil rumus — akan ditimpa kalau Terapkan ditekan: {{ implode(' · ', $bedanya) }}">
+                                            {{ count($bedanya) }} kanal beda dari rumus
                                         </span>
                                     @else
                                         <span class="text-[10px] text-slate-400">web + ERP + harga dasar</span>
@@ -249,18 +250,21 @@
                                             {{-- Diisi JS dengan angka yang SEDANG diketik, bukan yang tersimpan. --}}
                                             <input type="hidden" name="price" value="">
                                             <button class="ml-2 border border-slate-200 text-slate-600 hover:bg-slate-50 px-2.5 py-1 rounded-lg text-[11px] font-bold"
-                                                    title="Samakan harga {{ implode(', ', $kanalPasar) }} dengan harga dasar ini, lalu kirim ke tokonya lewat Jubelio.">
+                                                    title="Hitung harga {{ implode(', ', $kanalPasar) }} dari harga dasar ini, lalu kirim ke tokonya lewat Jubelio.">
                                                 Terapkan ke marketplace
                                             </button>
                                         </form>
                                     @endif
                                 @else
                                     @if($row['price_source'] === 'dasar')
-                                        <span class="text-[10px] font-semibold text-slate-400" title="Belum punya harga khusus kanal ini — di tokonya dijual dengan harga dasar (harga web).">ikut harga dasar</span>
+                                        <span class="text-[10px] font-semibold text-rose-600" title="Belum punya harga khusus kanal ini — di tokonya dijual dengan harga dasar (harga pembeli langsung), lebih murah dari seharusnya.">ikut harga dasar{{ $row['price_rumus'] ? ' · rumus ' . $rp($row['price_rumus']) : '' }}</span>
                                     @elseif($row['is_pushed'])
                                         <span class="text-[10px] font-semibold text-emerald-600">terkirim {{ $row['pushed_at']?->format('d/m/y') }}</span>
                                     @else
                                         <span class="text-[10px] font-semibold text-amber-600">belum dikirim</span>
+                                    @endif
+                                    @if($row['price_source'] === 'kanal' && $row['price_rumus'] && round($row['price']) !== round($row['price_rumus']))
+                                        <span class="block text-[10px] text-slate-400" title="Harga hasil rumus dari harga dasar sekarang (config/harga_kanal.php).">rumus {{ $rp($row['price_rumus']) }}</span>
                                     @endif
                                     <form method="POST" action="{{ route('analisa.harga.push', $pid) }}" class="inline">
                                         @csrf

@@ -8,7 +8,9 @@
        disamakan dengan harga lama — tanpa satu pun tanda bahwa yang berlaku bukan angka
        yang barusan diketik.
 
-    2. Konfirmasi yang menyebut kanalnya satu per satu. Tombol ini menimpa harga khusus
+    2. Konfirmasi yang menyebut kanalnya satu per satu, LENGKAP dengan harganya: harga tiap
+       kanal dihitung dari harga dasar dengan rumus config/harga_kanal.php (cermin JS dari
+       App\Modules\Analysis\Support\HargaKanal — server tetap menghitung ulang sendiri). Tombol ini menimpa harga khusus
        tiap marketplace sekaligus mengirimnya ke toko sungguhan; sekali tekan, harga di
        Shopee & Tokopedia benar-benar berubah. Itu bukan aksi yang boleh terjadi karena
        kursor meleset.
@@ -19,6 +21,23 @@
     if (!tabel) return;
 
     const KANAL = @json($kanalPasar);
+    const RUMUS = @json(config('harga_kanal'));
+    const LABEL = @json($channels->reject(fn ($c) => $c['kind'] === 'internal')->pluck('label', 'key'));
+
+    const naik = function (x) {
+        x = Math.round(x * 100) / 100;
+        return x < RUMUS.batas_bulat_ratusan ? Math.ceil(x / 100) * 100 : Math.ceil((x + 100) / 500) * 500 - 100;
+    };
+    const hargaKanal = function (dasar, kanal) {
+        const aturan = RUMUS.kanal[kanal];
+        if (!aturan) return null;
+        const shopee = naik(dasar / (1 - RUMUS.web_lebih_murah_persen / 100));
+        if (kanal === 'shopee' || aturan.ikut === 'shopee') return shopee;
+        const acuan  = RUMUS.kanal.shopee;
+        const bersih = shopee * (1 - acuan.persen / 100) - acuan.tetap;
+        const harga  = (bersih + (aturan.tetap || 0)) / (1 - aturan.persen / 100);
+        return harga <= shopee ? shopee : naik(harga);
+    };
 
     tabel.addEventListener('submit', function (e) {
         const form = e.target.closest('.js-terapkan');
@@ -31,19 +50,23 @@
 
         if (!harga) {
             e.preventDefault();
-            alert('Isi harga dasarnya dulu — angka inilah yang akan disalin ke semua marketplace.');
+            alert('Isi harga dasarnya dulu — harga semua marketplace dihitung dari angka ini.');
             if (input) input.focus();
             return;
         }
 
         const nama = (baris.querySelector('td .font-semibold') || {}).textContent || 'produk ini';
-        const rp   = 'Rp' + harga.toLocaleString('id-ID');
+        const rp   = function (v) { return 'Rp' + Number(v).toLocaleString('id-ID'); };
+        const daftar = Object.keys(RUMUS.kanal)
+            .filter(function (k) { return LABEL[k]; })
+            .map(function (k) { return '• ' + LABEL[k] + ': ' + rp(hargaKanal(harga, k)); })
+            .join('\n');
 
         if (!confirm(
             nama.trim() + '\n\n'
-            + 'Harga dasar ' + rp + ' akan disimpan, lalu diberlakukan di ' + KANAL.join(', ') + ' '
-            + 'dan langsung dikirim ke tokonya lewat Jubelio.\n\n'
-            + 'Harga khusus kanal yang berbeda akan ditimpa. Lanjutkan?'
+            + 'Harga dasar ' + rp(harga) + ' (web, ERP, Kasir) akan disimpan. Harga marketplace dihitung darinya:\n'
+            + daftar + '\n\n'
+            + 'Semuanya langsung dikirim ke tokonya. Harga khusus kanal yang berbeda akan ditimpa. Lanjutkan?'
         )) {
             e.preventDefault();
             return;

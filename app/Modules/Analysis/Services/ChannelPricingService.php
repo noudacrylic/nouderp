@@ -5,6 +5,7 @@ namespace App\Modules\Analysis\Services;
 use App\Models\MarketplaceConfig;
 use App\Modules\Analysis\Models\PriceChannelFeeComponent;
 use App\Modules\Analysis\Models\ProductChannelPrice;
+use App\Modules\Analysis\Support\HargaKanal;
 use App\Modules\Analysis\Support\PricingMath;
 use App\Modules\Marketplace\Jubelio\Models\JubelioChannelMap;
 use Illuminate\Support\Collection;
@@ -152,6 +153,10 @@ class ChannelPricingService
 
                 'price'        => $price,
                 'price_source' => $source,
+                // Harga yang SEHARUSNYA menurut rumus (config/harga_kanal.php). Kanal tanpa
+                // harga sendiri dijual di harga dasar yang lebih murah — angka ini yang
+                // menunjukkan seberapa jauh.
+                'price_rumus'  => $isWeb ? null : HargaKanal::dariDasar($base, $channel['key']),
                 'pushed_at'    => $row?->pushed_at,
                 'is_pushed'    => (bool) $row?->isPushed(),
 
