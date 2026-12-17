@@ -114,6 +114,30 @@ class MidtransPencairanEmailTest extends TestCase
         });
     }
 
+    public function test_gmail_gagal_sesaat_tidak_alarm_gagal_enam_jam_baru_dikabari(): void
+    {
+        $this->app->instance(MidtransPayoutMailbox::class, new class extends MidtransPayoutMailbox {
+            public function __construct() {}
+
+            public function ambil(string $gmail, string $sandi, Carbon $sejak): array
+            {
+                throw new \RuntimeException('connection timed out');
+            }
+        });
+        $svc = app(MidtransPayoutService::class);
+
+        $this->assertFalse($svc->tarik()['ok']);
+        Carbon::setTestNow('2026-12-15 13:00:00');
+        $svc->tarik();
+        $this->assertCount(0, $this->kabar, 'Gangguan < 6 jam: diam');
+
+        Carbon::setTestNow('2026-12-15 16:30:00');
+        $svc->tarik();
+        $svc->tarik();
+        $this->assertCount(1, $this->kabar, 'Gagal terus ≥ 6 jam: dikabari sekali');
+        $this->assertStringContainsString('sejak 15/12 10:00', $this->kabar[0]);
+    }
+
     public function test_isi_email_terbaca_nominal_bersih_bukan_bruto(): void
     {
         $isi = MidtransPayoutService::baca($this->html());

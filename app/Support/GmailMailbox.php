@@ -23,6 +23,19 @@ class GmailMailbox
      */
     public function cari(string $gmail, string $sandi, string $pengirim, string $subjek, Carbon $sejak): array
     {
+        // Sambungan Gmail dari server sesekali putus/timeout (15–16 Des 2026: 4x, jam
+        // berikutnya selalu normal). Coba sekali lagi sebelum menyerah.
+        try {
+            return $this->cariSekali($gmail, $sandi, $pengirim, $subjek, $sejak);
+        } catch (\Throwable $e) {
+            sleep(5);
+
+            return $this->cariSekali($gmail, $sandi, $pengirim, $subjek, $sejak);
+        }
+    }
+
+    private function cariSekali(string $gmail, string $sandi, string $pengirim, string $subjek, Carbon $sejak): array
+    {
         $client = (new ClientManager(['options' => ['fetch' => IMAP::FT_PEEK, 'fetch_body' => true]]))->make([
             'host'          => 'imap.gmail.com',
             'port'          => 993,

@@ -28,6 +28,10 @@ use Illuminate\Support\Facades\Log;
  */
 class MidtransPayoutService
 {
+    /** Kapan Gmail terakhir berhasil dibaca — dasar alarm "gagal terus". */
+    private const KUNCI_GMAIL_OK = 'midtrans:payout:gmail-ok-at';
+    private const ALARM_GAGAL_JAM = 6;
+
     public function __construct(
         private MidtransPayoutMailbox $mailbox,
         private BankTransferService $transfers,
@@ -96,9 +100,17 @@ class MidtransPayoutService
             $email = $this->mailbox->ambil($s->payout_gmail, $s->payout_sandi, $sejak);
         } catch (\Throwable $e) {
             Log::warning('Pencairan Midtrans: gagal membaca Gmail — ' . $e->getMessage());
-            if (Cache::add('midtrans:payout:gmail-gagal:' . now()->toDateString(), 1, now()->endOfDay())) {
+            // Gangguan sesaat tidak perlu alarm: kabari owner hanya bila Gmail gagal terus
+            // ≥ 6 jam (sejak terakhir berhasil), paling banyak sekali sehari.
+            $terakhirOk = Cache::get(self::KUNCI_GMAIL_OK);
+            if (! $terakhirOk) {
+                Cache::forever(self::KUNCI_GMAIL_OK, $terakhirOk = now()->toIso8601String());
+            }
+            if (Carbon::parse($terakhirOk)->lte(now()->subHours(self::ALARM_GAGAL_JAM))
+                && Cache::add('midtrans:payout:gmail-gagal:' . now()->toDateString(), 1, now()->endOfDay())) {
                 app(TelegramNotifier::class)->notifyOwners(
-                    "⚠️ <b>Pencairan Midtrans tidak bisa dicatat otomatis</b>\nERP gagal masuk Gmail: "
+                    "⚠️ <b>Pencairan Midtrans tidak bisa dicatat otomatis</b>\nERP gagal masuk Gmail sejak "
+                    . Carbon::parse($terakhirOk)->format('d/m H:i') . ': '
                     . e(mb_substr($e->getMessage(), 0, 200))
                     . "\nPeriksa Gmail & sandi aplikasi di Pengaturan → Midtrans."
                 );
@@ -106,6 +118,8 @@ class MidtransPayoutService
 
             return $this->selesai($s, false, 'Gagal masuk Gmail: ' . mb_substr($e->getMessage(), 0, 300), $hitung);
         }
+
+        Cache::forever(self::KUNCI_GMAIL_OK, now()->toIso8601String());
 
         foreach ($email as $m) {
             if (GmailMailbox::alamat($m['from']) !== MidtransPayoutMailbox::PENGIRIM) {
