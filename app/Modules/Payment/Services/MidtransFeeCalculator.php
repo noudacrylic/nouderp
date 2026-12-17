@@ -27,6 +27,13 @@ class MidtransFeeCalculator
     public const MIDTRANS_FEE_VA = 4_000;
     public const MIDTRANS_FEE_QRIS_PERCENT = 0.7;
 
+    /**
+     * QRIS sampai nominal ini tidak dipotong MDR (ketentuan BI: MDR 0% untuk transaksi
+     * kecil). Terbukti di email pencairan Midtrans sejak Okt 2026: QRIS 23rb–97.900
+     * dicairkan utuh, mdr = 0.
+     */
+    public const QRIS_MDR_NOL_MAKS = 100_000;
+
     /** Grup metode bayar (key channel_fees) → label tampil. */
     public static function channelLabels(): array
     {
@@ -134,6 +141,10 @@ class MidtransFeeCalculator
      */
     public function mdrFee(int $grossAmount, string $channel): int
     {
+        if ($channel === 'qris' && $grossAmount <= self::QRIS_MDR_NOL_MAKS) {
+            return 0;
+        }
+
         $cf = $this->channelConfig($channel);
         if ($cf !== null) {
             return (int) round((float) ($cf['mdr_flat'] ?? 0) + $grossAmount * ((float) ($cf['mdr_percent'] ?? 0) / 100));
