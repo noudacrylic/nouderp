@@ -8,37 +8,30 @@
         <p class="text-sm text-gray-500 mt-0.5">Aplikasi pihak ketiga yang terhubung dengan Noud ERP. Klik <b>Konfigurasi</b> untuk mengatur kredensial tiap layanan.</p>
     </div>
 
+    @php
+        // Kartu nonaktif (QRISLY, RajaOngkir, Biteship, KiriminAja, ...) dilipat ke bawah
+        // supaya halaman fokus ke yang dipakai; tetap bisa dibuka bila suatu saat perlu.
+        [$dipakai, $tidakDipakai] = collect($integrations)->partition(fn ($i) => $i['active']);
+    @endphp
+
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        @foreach($integrations as $i)
-            <a href="{{ $i['url'] }}"
-               class="group bg-white rounded-lg shadow border border-gray-100 p-4 hover:shadow-md hover:border-blue-200 transition flex flex-col">
-                <div class="flex items-start justify-between">
-                    <div class="flex items-center gap-3">
-                        <div class="text-2xl leading-none w-10 h-10 flex items-center justify-center bg-gray-50 rounded-lg">{{ $i['icon'] }}</div>
-                        <div>
-                            <div class="font-semibold text-gray-800">{{ $i['name'] }}</div>
-                            <div class="text-[11px] text-gray-400">{{ $i['category'] }}</div>
-                        </div>
-                    </div>
-                    @if($i['active'])
-                        <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-green-100 text-green-700">Aktif</span>
-                    @else
-                        <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-gray-200 text-gray-500">Nonaktif</span>
-                    @endif
-                </div>
-
-                <p class="text-xs text-gray-500 mt-3 flex-1">{{ $i['description'] }}</p>
-
-                <div class="flex items-center justify-between mt-4 pt-3 border-t border-gray-50">
-                    <span class="text-[11px] {{ $i['active'] ? 'text-gray-400' : 'text-transparent' }}">
-                        Mode: {{ $i['mode'] }}
-                    </span>
-                    <span class="text-xs font-semibold text-blue-600 group-hover:underline">Konfigurasi →</span>
-                </div>
-            </a>
+        @foreach($dipakai as $i)
+            @include('erp.settings.integrations._card', ['i' => $i])
         @endforeach
     </div>
 
-    <p class="text-xs text-gray-400 mt-5">Integrasi lain (Kirimin Aja, Jubelio, WooCommerce) akan menyusul.</p>
+    @if($tidakDipakai->isNotEmpty())
+        <details class="mt-6">
+            <summary class="cursor-pointer select-none text-sm font-semibold text-gray-500 hover:text-gray-700">
+                Tidak dipakai ({{ $tidakDipakai->count() }})
+                <span class="font-normal text-xs text-gray-400">— {{ $tidakDipakai->pluck('name')->join(', ') }}</span>
+            </summary>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-3 opacity-75">
+                @foreach($tidakDipakai as $i)
+                    @include('erp.settings.integrations._card', ['i' => $i])
+                @endforeach
+            </div>
+        </details>
+    @endif
 </div>
 @endsection
