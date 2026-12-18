@@ -556,10 +556,10 @@ recalc();
                 <label class="block text-xs font-semibold mb-1">
                     <span id="qmAccountLabel" class="text-gray-700">Akun Lawan</span> <span class="text-red-500">*</span>
                 </label>
-                <input type="text" id="qmAccountSearch" list="qmAccountList" required
-                       class="border rounded px-2 h-9 w-full" placeholder="Ketik kode/nama akun…">
+                {{-- Daftar pilihan (TomSelect), bukan datalist: datalist hanya muncul bila ketikan
+                     pas dengan awal label, jadi akun seperti 4002 tak kelihatan saat dicari. --}}
+                <select id="qmAccountSelect" placeholder="Klik atau ketik kode/nama akun…"></select>
                 <input type="hidden" id="qmAccountId">
-                <datalist id="qmAccountList"></datalist>
             </div>
 
             <div>
@@ -605,7 +605,12 @@ const QM_REVENUE_ACCOUNTS = @json($revenueAccounts->map(fn($a) => [
     'id' => $a->id, 'label' => $qmLabel($a),
 ])->values());
 
-let qmAccountByLabel = {};
+// Pencarian per kata di kode & nama; daftar lengkap langsung terbuka saat kotak diklik.
+const qmAccountTS = new TomSelect('#qmAccountSelect', {
+    valueField: 'id', labelField: 'label', searchField: ['label'],
+    maxOptions: 1000, openOnFocus: true, dropdownParent: 'body',
+    onChange: (v) => { document.getElementById('qmAccountId').value = v || ''; },
+});
 
 // Isi tanggal hanya bila masih di dalam periode rekonsiliasi (min/max input).
 function setDateInRange(id, date) {
@@ -625,7 +630,6 @@ function openQuickModal(kind, prefill = null) {
     const title = document.getElementById('quickModalTitle');
     const header = document.getElementById('quickModalHeader');
     const accLabel = document.getElementById('qmAccountLabel');
-    const dataList = document.getElementById('qmAccountList');
     const submit = document.getElementById('qmSubmit');
 
     if (kind === 'disbursement') {
@@ -647,7 +651,7 @@ function openQuickModal(kind, prefill = null) {
     document.getElementById('qmKind').value = kind;
     document.getElementById('qmError').classList.add('hidden');
     document.getElementById('qmAmount').value = '';
-    document.getElementById('qmAccountSearch').value = '';
+    qmAccountTS.clear(true);
     document.getElementById('qmAccountId').value = '';
     document.getElementById('qmDescription').value = '';
     document.getElementById('qmReference').value = '';
@@ -660,7 +664,7 @@ function openQuickModal(kind, prefill = null) {
 
     modal.classList.remove('hidden');
     modal.classList.add('flex');
-    setTimeout(() => document.getElementById(prefill ? 'qmAccountSearch' : 'qmDate').focus(), 50);
+    setTimeout(() => prefill ? qmAccountTS.focus() : document.getElementById('qmDate').focus(), 50);
 }
 
 function closeQuickModal() {
@@ -670,21 +674,12 @@ function closeQuickModal() {
 }
 
 function populateAccountList(accounts) {
-    const dataList = document.getElementById('qmAccountList');
-    dataList.innerHTML = '';
-    qmAccountByLabel = {};
-    accounts.forEach(a => {
-        const opt = document.createElement('option');
-        opt.value = a.label;
-        opt.dataset.id = a.id;
-        dataList.appendChild(opt);
-        qmAccountByLabel[a.label] = a.id;
-    });
+    qmAccountTS.clear(true);
+    qmAccountTS.clearOptions();
+    qmAccountTS.addOptions(accounts);
+    qmAccountTS.refreshOptions(false);
+    document.getElementById('qmAccountId').value = '';
 }
-
-document.getElementById('qmAccountSearch').addEventListener('input', (e) => {
-    document.getElementById('qmAccountId').value = qmAccountByLabel[e.target.value] || '';
-});
 
 // Close on backdrop click & ESC
 document.getElementById('quickModal').addEventListener('click', (e) => {
