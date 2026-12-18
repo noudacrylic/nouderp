@@ -54,6 +54,8 @@
                                 <td class="py-1.5 pr-3 whitespace-nowrap">
                                     @if($cd->isDraft())
                                         <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-gray-100 text-gray-600">Draf</span>
+                                    @elseif($l->productionOrder)
+                                        <a href="{{ route('production.orders.show', $l->production_order_id) }}" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-700 hover:underline">Masuk WIP · {{ $l->productionOrder->order_number }}</a>
                                     @elseif($l->costInvoice)
                                         <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-green-100 text-green-700">Diakui · {{ $l->costInvoice->invoice_number }}</span>
                                     @else

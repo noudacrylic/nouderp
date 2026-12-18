@@ -138,7 +138,10 @@
                 @foreach($cd->lines as $l)
                     <tr class="border-b">
                         <td class="px-3 py-2">
-                            @if($l->salesOrder && $cd->isPosted() && !$l->costInvoice)
+                            @if($l->salesOrder && $cd->isPosted() && $l->productionOrder)
+                                1204 — Biaya Pesanan Ditangguhkan
+                                <div class="text-xs text-gray-500">sudah dipindah ke WIP {{ $l->productionOrder->order_number }} (ikut HPP hasil produksi)</div>
+                            @elseif($l->salesOrder && $cd->isPosted() && !$l->costInvoice)
                                 {{-- Biaya pesanan yang belum difakturkan: yang benar-benar didebit 1204,
                                      akun pilihan baru terisi saat faktur SO di-post. --}}
                                 1204 — Biaya Pesanan Ditangguhkan
@@ -157,8 +160,11 @@
                                     @if($l->costInvoice)
                                         · <span class="text-green-700">diakui sbg beban di
                                             <a href="{{ route('sales.invoices.show', $l->cost_invoice_id) }}" class="hover:underline">{{ $l->costInvoice->invoice_number }}</a></span>
+                                    @elseif($l->productionOrder)
+                                        · <span class="text-blue-700">masuk WIP
+                                            <a href="{{ route('production.orders.show', $l->production_order_id) }}" class="hover:underline">{{ $l->productionOrder->order_number }}</a></span>
                                     @elseif($cd->isPosted())
-                                        · <span class="text-amber-700">ditahan di 1204, menunggu faktur</span>
+                                        · <span class="text-amber-700">ditahan di 1204, menunggu faktur atau dimasukkan ke OP</span>
                                     @endif
                                 </div>
                             @endif

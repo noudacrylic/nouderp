@@ -489,6 +489,8 @@ class ProductionOrderController extends Controller
         // dilepas ke persediaan per batch — panel audit "sisa WIP harus nol saat ditutup".
         $wip          = $service->wipSummary($id);
         $wipBreakdown = $service->wipBreakdown($id);
+        // Belanja pesanan yang tertahan di 1204 (dibeli sebelum OP ada) — bisa dimasukkan ke WIP.
+        $biayaTertahan = app(\App\Modules\Sales\Services\SalesOrderCostService::class)->linesForProductionOrder($order);
 
         $soChanges = DB::table('production_order_so_changes as c')
             ->leftJoin('sales_orders as f', 'f.id', '=', 'c.from_sales_order_id')
@@ -511,7 +513,7 @@ class ProductionOrderController extends Controller
 
         return view('erp.production.orders.show', compact(
             'ukuranCustom', 'ukuranBeda', 'order', 'departments', 'materialStock', 'repairSource', 'batches', 'lastActiveBatch',
-            'wip', 'wipBreakdown', 'soChanges', 'bolehGantiSo', 'opYatim'
+            'wip', 'wipBreakdown', 'biayaTertahan', 'soChanges', 'bolehGantiSo', 'opYatim'
         ));
     }
 
@@ -700,6 +702,40 @@ class ProductionOrderController extends Controller
         try {
             $service->gantiSalesOrder($id, (int) $request->sales_order_id, $request->reason, auth()->id());
             return back()->with('success', 'SO order produksi diganti. Riwayat penggantian tercatat.');
+        } catch (\Exception $e) {
+            return back()->with('error', $e->getMessage());
+        }
+    }
+
+    /** Masukkan biaya pesanan yang tertahan di 1204 ke WIP OP ini (Dr WIP / Cr 1204). */
+    public function masukkanBiayaTertahan(Request $request, int $id, \App\Modules\Sales\Services\SalesOrderCostService $biaya)
+    {
+        $request->validate([
+            'line_ids'   => 'required|array|min:1',
+            'line_ids.*' => 'integer',
+        ], ['line_ids.required' => 'Centang dulu biaya yang mau dimasukkan.']);
+
+        try {
+            $n = DB::transaction(function () use ($id, $request, $biaya) {
+                $order = ProductionOrder::lockForUpdate()->findOrFail($id);
+                return $biaya->moveToProductionOrder($order, array_map('intval', $request->line_ids));
+            });
+            return back()->with('success', $n . ' biaya tertahan dimasukkan ke WIP OP.');
+        } catch (\Exception $e) {
+            return back()->with('error', $e->getMessage());
+        }
+    }
+
+    /** Keluarkan biaya tertahan dari WIP OP ini — kembali ke 1204 (atau ke beban bila SO sudah difakturkan). */
+    public function keluarkanBiayaTertahan(int $id, int $lineId, \App\Modules\Sales\Services\SalesOrderCostService $biaya)
+    {
+        try {
+            DB::transaction(function () use ($id, $lineId, $biaya) {
+                $line = \App\Modules\Finance\Models\CashDisbursementLine::where('production_order_id', $id)
+                    ->lockForUpdate()->findOrFail($lineId);
+                $biaya->returnFromProductionOrder($line);
+            });
+            return back()->with('success', 'Biaya dikeluarkan dari WIP OP.');
         } catch (\Exception $e) {
             return back()->with('error', $e->getMessage());
         }

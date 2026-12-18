@@ -2840,6 +2840,9 @@ class ProductionOrderService
             // Biaya produksi yang dijurnal saat konfirmasi ikut dibalik (jurnal pembalik).
             $this->reverseCostJournal($order);
 
+            // Biaya pesanan yang dimasukkan dari 1204 kembali ke 1204 (atau ke beban bila sudah difakturkan).
+            app(\App\Modules\Sales\Services\SalesOrderCostService::class)->returnAllForProductionOrder($order);
+
             $order->update(['status' => 'cancelled']);
 
             // OP batal → kelompoknya terbuka lagi (barang kembali ke Gudang Perbaikan di atas).
@@ -3198,6 +3201,8 @@ class ProductionOrderService
      *  - production_order_cost_cancel → pembalik biaya saat order dibatalkan
      *  - production_material_addition → penambahan bahan (reference_id = addition_id)
      *  - production_cost_addition  → biaya tambahan saat penambahan bahan (reference_id = addition_id)
+     *  - production_order_deferred_cost → biaya pesanan (1204) yang dimasukkan ke OP
+     *                                 (reference_id = baris pengeluaran; void = dikeluarkan lagi)
      *
      * Dihitung NETTO (debit − kredit): pembatalan penambahan bahan memasang jurnal balik
      * Cr. WIP dengan reference_type *_void, bukan mem-void jurnal aslinya. Kalau hanya debit
@@ -3211,12 +3216,14 @@ class ProductionOrderService
      */
     public function wipBreakdown(int $orderId): array
     {
-        $empty = ['material' => 0.0, 'cost' => 0.0, 'addition_material' => 0.0, 'addition_cost' => 0.0, 'total' => 0.0];
+        $empty = ['material' => 0.0, 'cost' => 0.0, 'addition_material' => 0.0, 'addition_cost' => 0.0, 'deferred_cost' => 0.0, 'total' => 0.0];
 
         $wipAccount = Account::where('code', AccountCodeEnum::WIP)->first();
         if (!$wipAccount) return $empty;
 
         $additionIds = \App\Modules\Production\Models\ProductionMaterialAddition::where('production_order_id', $orderId)
+            ->pluck('id')->all();
+        $deferredLineIds = \App\Modules\Finance\Models\CashDisbursementLine::where('production_order_id', $orderId)
             ->pluck('id')->all();
 
         $net = function (array $types, array $refIds) use ($wipAccount): float {
@@ -3240,6 +3247,7 @@ class ProductionOrderService
             'cost'              => $net(['production_order_cost', 'production_order_cost_cancel'], [$orderId]),
             'addition_material' => $net(['production_material_addition', 'production_material_addition_void'], $additionIds),
             'addition_cost'     => $net(['production_cost_addition', 'production_cost_addition_void'], $additionIds),
+            'deferred_cost'     => $net([\App\Modules\Sales\Services\SalesOrderCostService::OP_REFERENCE_TYPE], $deferredLineIds),
         ];
         $breakdown['total'] = array_sum($breakdown);
 

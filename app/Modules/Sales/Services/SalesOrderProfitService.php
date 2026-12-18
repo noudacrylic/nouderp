@@ -62,7 +62,11 @@ class SalesOrderProfitService
             }
         }
 
-        $biayaPesanan = (float) $this->biaya->linesForOrder($so->id)->sum('amount');
+        // Biaya yang sudah masuk WIP OP ikut HPP hasil produksi → di HPP faktur (aktual) sudah
+        // terhitung, jangan dua kali. Taksiran memakai HPP rata-rata produk, jadi tetap dihitung.
+        $biayaPesanan = (float) $this->biaya->linesForOrder($so->id)
+            ->when($sumber === 'aktual', fn ($c) => $c->whereNull('production_order_id'))
+            ->sum('amount');
 
         $mp         = $this->potongan->untukPesanan($so);
         $potonganMp = $mp ? MarketplaceFeeBreakdownService::potonganNonPajak($mp) : null;

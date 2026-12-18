@@ -50,6 +50,12 @@ class CashDisbursementLine extends Model
         return $this->belongsTo(SalesOrder::class);
     }
 
+    /** OP yang menyerap biaya ini ke WIP-nya (jalur OP, lihat SalesOrderCostService). */
+    public function productionOrder()
+    {
+        return $this->belongsTo(\App\Modules\Production\Models\ProductionOrder::class);
+    }
+
     /** Faktur tempat biaya pesanan ini diakui sebagai beban. Kosong = masih ditangguhkan. */
     public function costInvoice()
     {

@@ -820,6 +820,87 @@
                 </div>
             @endif
 
+            {{-- Biaya tertahan: belanja bahan untuk pesanan ini yang dicatat di 1204 sebelum OP ada.
+                 Dimasukkan manual ke WIP (Dr WIP / Cr 1204) supaya ikut HPP hasil. Lihat SalesOrderCostService. --}}
+            @if($biayaTertahan->isNotEmpty())
+                @php
+                    $opTerbuka   = in_array($order->status, \App\Modules\Sales\Services\SalesOrderCostService::OP_OPEN_STATUSES, true);
+                    $tertahan    = $biayaTertahan->whereNull('production_order_id');
+                    $sudahMasuk  = $biayaTertahan->where('production_order_id', $order->id);
+                @endphp
+                <div class="bg-white rounded-2xl border border-amber-100 shadow-sm p-5">
+                    <div class="mb-3">
+                        <h3 class="font-bold text-gray-700">Biaya tertahan dari pesanan</h3>
+                        <p class="text-xs text-gray-500 mt-0.5">
+                            Belanja untuk {{ $order->salesOrder->order_number ?? 'pesanan ini' }} yang masih di 1204.
+                            Centang yang dipakai OP ini lalu masukkan — biayanya ikut HPP hasil produksi.
+                            Yang tidak dimasukkan tetap diakui ke HPP saat faktur.
+                        </p>
+                    </div>
+
+                    @if($tertahan->isNotEmpty())
+                        <form action="{{ route('production.orders.biaya-tertahan.store', $order->id) }}" method="POST"
+                              onsubmit="return confirm('Masukkan biaya yang dicentang ke WIP OP ini?')">
+                            @csrf
+                            <table class="w-full text-sm">
+                                <tbody>
+                                    @foreach($tertahan as $l)
+                                        <tr class="border-b border-gray-50">
+                                            <td class="py-2 pr-2 w-6">
+                                                @if($opTerbuka)
+                                                    <input type="checkbox" name="line_ids[]" value="{{ $l->id }}" class="rounded border-gray-300">
+                                                @endif
+                                            </td>
+                                            <td class="py-2 pr-2 text-gray-600">
+                                                <a href="{{ route('finance.cash-bank.disbursements.show', $l->cash_disbursement_id) }}" class="text-blue-600 hover:underline">{{ $l->disbursement->number }}</a>
+                                                <span class="text-gray-400 text-xs">· {{ optional($l->disbursement->date)->format('d M Y') }}</span>
+                                                <div class="text-xs text-gray-500">{{ $l->description ?: '—' }}</div>
+                                            </td>
+                                            <td class="py-2 text-right font-bold text-gray-800 tabular-nums whitespace-nowrap">{{ rupiah($l->amount) }}</td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                            @if($opTerbuka)
+                                <div class="flex justify-end mt-3">
+                                    <button type="submit" class="border border-indigo-300 text-indigo-700 hover:bg-indigo-50 px-3 py-1.5 rounded-lg text-xs font-semibold">
+                                        Masukkan ke OP
+                                    </button>
+                                </div>
+                            @else
+                                <div class="text-xs text-gray-400 italic mt-2">OP berstatus {{ $order->status_label }} — biaya hanya bisa dimasukkan ke OP yang sedang berjalan.</div>
+                            @endif
+                        </form>
+                    @endif
+
+                    @if($sudahMasuk->isNotEmpty())
+                        <div class="text-[10px] font-black text-gray-400 uppercase mt-4 mb-1">Sudah masuk WIP OP ini</div>
+                        <table class="w-full text-sm">
+                            <tbody>
+                                @foreach($sudahMasuk as $l)
+                                    <tr class="border-b border-gray-50">
+                                        <td class="py-2 pr-2 text-gray-600">
+                                            <a href="{{ route('finance.cash-bank.disbursements.show', $l->cash_disbursement_id) }}" class="text-blue-600 hover:underline">{{ $l->disbursement->number }}</a>
+                                            <div class="text-xs text-gray-500">{{ $l->description ?: '—' }}</div>
+                                        </td>
+                                        <td class="py-2 text-right font-bold text-gray-800 tabular-nums whitespace-nowrap">{{ rupiah($l->amount) }}</td>
+                                        <td class="py-2 pl-2 text-right w-20">
+                                            @if($opTerbuka && $batches->whereNull('voided_at')->isEmpty())
+                                                <form action="{{ route('production.orders.biaya-tertahan.destroy', [$order->id, $l->id]) }}" method="POST"
+                                                      onsubmit="return confirm('Keluarkan biaya ini dari WIP OP? Biayanya kembali ke 1204.')">
+                                                    @csrf @method('DELETE')
+                                                    <button type="submit" class="text-[11px] font-semibold text-red-600 hover:underline">Keluarkan</button>
+                                                </form>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    @endif
+                </div>
+            @endif
+
             {{-- Neraca WIP: audit "berapa masuk, berapa keluar, sisa berapa".
                  Sisa wajib nol setelah batch penutup — kalau tidak, ada biaya yang tertinggal. --}}
             @php
@@ -857,6 +938,7 @@
                                     ['Penambahan bahan', $wipBreakdown['addition_material'],
                                         $order->materialAdditions->filter(fn($a) => !$a->isVoided())->count() . ' pencatatan'],
                                     ['Biaya tambahan', $wipBreakdown['addition_cost'], null],
+                                    ['Biaya tertahan dari pesanan (1204)', $wipBreakdown['deferred_cost'] ?? 0, null],
                                 ];
                             @endphp
                             @foreach($wipRows as [$label, $value, $hint])
