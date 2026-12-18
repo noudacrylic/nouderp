@@ -628,7 +628,16 @@ class JubelioProductSyncService
         $note     = $adaHarga ? null : 'Jubelio tidak memberi harga untuk toko ini.';
         $this->rekamHarga($product, $storeIds, $perToko, $note);
 
-        return ['status' => $adaHarga ? 'terisi' : 'kosong', 'per_toko' => $perToko, 'note' => $note];
+        return [
+            'status'   => $adaHarga ? 'terisi' : 'kosong',
+            'per_toko' => $perToko,
+            'note'     => $note,
+            // Toko yang benar-benar punya baris harga di Jubelio. Di Jubelio baris itu ada
+            // untuk toko tempat produknya tayang; toko tanpa baris biasanya tidak memajang
+            // produk ini sama sekali (terbukti 18 Des 2026: AM-30x30x6 tak punya baris
+            // TikTok, dan memang tidak dijual di TikTok).
+            'listing'  => array_values(array_intersect($storeIds, array_map('intval', array_keys($hasil['prices'])))),
+        ];
     }
 
     /**
@@ -661,7 +670,16 @@ class JubelioProductSyncService
             return $kosong + ['message' => $hasil['note'] ?: 'Jubelio tidak memberi harga untuk toko ini.'];
         }
 
-        $terbaca = array_filter($hasil['per_toko'], fn ($v) => $v !== null);
+        // Bila sebagian toko punya baris harga, hanya toko itu yang dinilai. Toko tanpa
+        // baris tidak memajang produknya, jadi "harga dasar" yang terbaca untuknya bukan
+        // harga jual siapa pun — menilainya hanya melahirkan alarm palsu "beda" (18 Des 2026:
+        // seluruh kenaikan Tempat Brosur tertandai PERIKSA karena toko Lazada tanpa listing).
+        // Tanpa baris sama sekali → perilaku lama: semua toko dinilai terhadap harga dasar.
+        $listing  = $hasil['listing'] ?? [];
+        $dinilai  = $listing ?: $storeIds;
+        $perNilai = array_intersect_key($hasil['per_toko'], array_flip($dinilai));
+
+        $terbaca = array_filter($perNilai, fn ($v) => $v !== null);
         $beda    = array_filter($terbaca, fn ($v) => abs((float) $v - $expected) >= 1);
         $seragam = collect($terbaca)->map(fn ($v) => round((float) $v))->unique();
 
@@ -669,8 +687,9 @@ class JubelioProductSyncService
             'ok'       => true,
             // Toko yang tidak menjawab TIDAK ikut dihitung "cocok": separuh terverifikasi
             // dibaca sebagai terverifikasi persis di saat yang paling perlu diperiksa.
-            'sesuai'   => empty($beda) && count($terbaca) === count($storeIds),
+            'sesuai'   => empty($beda) && count($terbaca) === count($dinilai),
             'per_toko' => $hasil['per_toko'],
+            'tanpa_listing' => $listing ? array_values(array_diff($storeIds, $listing)) : [],
             // Satu angka hanya bila semua toko sepakat — sama seperti di tabel harga.
             'harga'    => $seragam->count() === 1 ? (float) reset($terbaca) : null,
             'message'  => null,

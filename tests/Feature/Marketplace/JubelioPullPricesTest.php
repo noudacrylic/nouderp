@@ -187,6 +187,29 @@ class JubelioPullPricesTest extends TestCase
         $this->assertNotNull($cek['message']);
     }
 
+    /**
+     * Toko tanpa baris harga = produk tidak tayang di toko itu. Ia tidak boleh membuat
+     * verifikasi "beda" (alarm palsu 18 Des 2026), tapi dilaporkan sebagai tanpa listing.
+     */
+    public function test_verifikasi_mengabaikan_toko_tanpa_listing(): void
+    {
+        $id = $this->produk('AM-60', 55);
+
+        $this->pakaiKlienPalsu(['data' => [
+            'product_skus' => [[
+                'item_id' => 55, 'sell_price' => 200_000,
+                'prices'  => [['store_id' => 71, 'price' => 250_000]],
+            ]],
+        ]]);
+
+        $cek = app(JubelioProductSyncService::class)
+            ->verifyStorePrice(Product::findOrFail($id), [71, 72], 250_000);
+
+        $this->assertTrue($cek['sesuai']);
+        $this->assertEquals(250_000, $cek['harga']);
+        $this->assertSame([72], $cek['tanpa_listing']);
+    }
+
     /** Dua toko satu kanal yang berbeda harga tidak boleh dilebur jadi satu angka. */
     public function test_verifikasi_tidak_melebur_toko_yang_berbeda_harga(): void
     {
