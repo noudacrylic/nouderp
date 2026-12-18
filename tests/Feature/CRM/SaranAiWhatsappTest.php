@@ -245,6 +245,35 @@ class SaranAiWhatsappTest extends TestCase
         $this->assertStringContainsString('sisa Rp150.000', $hasil);
     }
 
+    public function test_cek_ongkir_wa_tanpa_promo_ongkir_tidak_menjanjikan_potongan(): void
+    {
+        // Model harga 17 Des 2026: promo ongkir dimatikan → AI tak boleh menyebut potongan.
+        \App\Core\Inventory\Product::create(['sku' => 'KS-3K', 'name' => 'Kotak Saran 3 Kotak', 'sale_type' => 'ready',
+            'base_unit' => 'pcs', 'base_price' => 100000, 'is_active' => true, 'is_sellable' => true, 'weight_gram' => 800]);
+        $penyedia = \Mockery::mock(\App\Modules\Shipping\Contracts\ShippingProvider::class);
+        $penyedia->shouldReceive('searchAreas')->andReturn(['areas' => [
+            ['id' => 'A1', 'postal_code' => '50275', 'subdistrict' => 'Tembalang', 'district' => 'Tembalang', 'city' => 'Kota Semarang', 'province' => 'Jawa Tengah'],
+        ]]);
+        $this->mock(\App\Modules\Shipping\ShippingManager::class, function ($m) use ($penyedia) {
+            $m->shouldReceive('defaultProviderKey')->andReturn('jubelio_shipment');
+            $m->shouldReceive('provider')->andReturn($penyedia);
+            $m->shouldReceive('rates')->andReturn(['rates' => [
+                ['courier_name' => 'J&T', 'service_name' => 'EZ', 'price' => 18000, 'etd' => '1-2 hari'],
+            ], 'errors' => []]);
+        });
+        $this->mock(\App\Modules\Sales\Services\PromotionService::class, function ($m) {
+            $m->shouldReceive('resolveItemDiscounts')->andReturn([]);
+            $m->shouldReceive('resolveShippingDiscount')->andReturn(null);
+        });
+
+        $hasil = app(\App\Modules\CRM\Agents\AgenTools::class)->jalankan('cek_ongkir',
+            ['tujuan' => 'Tembalang Semarang', 'barang' => [['sku' => 'KS-3K', 'jumlah' => 1]]], null, CrmAgent::kode(CrmAgent::CS_WHATSAPP))['content'];
+
+        $this->assertStringContainsString('J&T EZ: Rp18.000, estimasi 1-2 hari', $hasil);
+        $this->assertStringNotContainsString('potongan ongkir Rp', $hasil);
+        $this->assertStringContainsString('Ongkir dibayar penuh sesuai tarif kurir', $hasil);
+    }
+
     public function test_cek_ongkir_wa_memakai_wilayah_tarif_dan_potongan_ongkir(): void
     {
         $p = \App\Core\Inventory\Product::create(['sku' => 'KS-3K', 'name' => 'Kotak Saran 3 Kotak', 'sale_type' => 'ready',

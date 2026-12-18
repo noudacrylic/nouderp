@@ -579,8 +579,8 @@ class AgenTools
     {
         return [
             'name'        => 'cek_ongkir',
-            'description' => 'Hitung ongkir dari toko ke pembeli untuk barang katalog, lengkap dengan potongan ongkir promo '
-                . '(sama dengan checkout web). WAJIB dipakai sebelum menyebut ongkir atau potongan ongkir. Butuh SKU dari '
+            'description' => 'Hitung ongkir dari toko ke pembeli untuk barang katalog (sama dengan checkout web; potongan ongkir '
+                . 'hanya muncul bila ada promo ongkir aktif). WAJIB dipakai sebelum menyebut ongkir. Butuh SKU dari '
                 . 'cek_stok + jumlah. Kurir reguler: tujuan sampai kecamatan + kota (atau kode pos). Kurir instan '
                 . '(GoSend/Grab, dalam kota): isi instan = true — dihitung dari shareloc terakhir pembeli di chat ini, '
                 . 'jadi minta pembeli kirim lokasinya dulu.',
@@ -677,6 +677,7 @@ class AgenTools
         $berat = collect($ongkir->rateItems($items))->sum(fn ($r) => $r['weight'] * $r['quantity']);
         $rp    = fn (float $n) => 'Rp' . number_format($n, 0, ',', '.');
 
+        $adaPotongan = collect($hasil['rates'])->contains(fn ($r) => (float) ($r['discount'] ?? 0) > 0);
         $baris = collect($hasil['rates'])->sortBy('price')->take(6)->map(function ($r) use ($rp) {
             $harga = (float) $r['price'];
             $pot   = (float) ($r['discount'] ?? 0);
@@ -690,7 +691,12 @@ class AgenTools
             . $baris->implode("\n") . "\n"
             . ($lain !== '' ? 'Wilayah lain yang mirip: ' . $lain . '. Bila bukan yang dimaksud pembeli, tanyakan kecamatannya.' . "\n" : '')
             . ($instan ? 'Tarif instan bisa berubah saat dipesan (jarak & ketersediaan driver). ' : 'Estimasi dihitung sejak paket diserahkan ke kurir. ')
-            . 'Tawarkan 2–3 pilihan saja. Sebut "potongan ongkir", jangan pernah "gratis ongkir".'];
+            . 'Tawarkan 2–3 pilihan saja. '
+            // Promo ongkir dimatikan sejak 17 Des 2026 (harga web sudah ±15% di bawah marketplace):
+            // tanpa potongan, AI jangan sampai menjanjikan potongan yang tidak ada.
+            . ($adaPotongan
+                ? 'Sebut "potongan ongkir", jangan pernah "gratis ongkir".'
+                : 'Ongkir dibayar penuh sesuai tarif kurir — jangan menjanjikan potongan atau gratis ongkir.')];
     }
 
     /** @return array{lat: float, lng: float, nama: ?string, alamat: ?string}|null shareloc terbaru pembeli */
