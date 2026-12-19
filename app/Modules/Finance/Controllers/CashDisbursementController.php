@@ -100,6 +100,10 @@ class CashDisbursementController extends Controller
             app(\App\Services\FotoNotaService::class)->simpanDariRequest('cash_disbursement', $cd, $request);
             $action = $request->input('_after_save', '');
             if ($action === 'post') {
+                if ($alasan = $cd->alasanTolakPostingTanpaNota()) {
+                    return redirect()->route('finance.cash-bank.disbursements.edit', $cd->id)
+                        ->with('error', 'Draft ' . $cd->number . ' tersimpan, tapi belum bisa diposting: ' . $alasan);
+                }
                 $this->service->post($cd);
                 return redirect(list_url($cd->listRouteName()))
                     ->with('success', 'Pengeluaran ' . $cd->number . ' dibuat & POSTED.');
@@ -137,7 +141,11 @@ class CashDisbursementController extends Controller
             app(\App\Services\FotoNotaService::class)->simpanDariRequest('cash_disbursement', $cd, $request);
             $action = $request->input('_after_save', '');
             if ($action === 'post') {
-                $this->service->post($cd->refresh());
+                if ($alasan = $cd->refresh()->alasanTolakPostingTanpaNota()) {
+                    return redirect()->route('finance.cash-bank.disbursements.edit', $cd->id)
+                        ->with('error', 'Draft ' . $cd->number . ' tersimpan, tapi belum bisa diposting: ' . $alasan);
+                }
+                $this->service->post($cd);
                 return redirect(list_url($cd->listRouteName()))
                     ->with('success', 'Pengeluaran ' . $cd->number . ' diupdate & POSTED.');
             }
@@ -162,6 +170,9 @@ class CashDisbursementController extends Controller
     public function post($id)
     {
         $cd = CashDisbursement::findOrFail($id);
+        if ($alasan = $cd->alasanTolakPostingTanpaNota()) {
+            return back()->with('error', 'Belum bisa diposting: ' . $alasan);
+        }
         try {
             $this->service->post($cd);
             return redirect(list_url($cd->listRouteName()))
@@ -471,6 +482,14 @@ class CashDisbursementController extends Controller
             'description'        => 'nullable|string|max:255',
             'reference'          => 'nullable|string|max:255',
         ]);
+
+        if (CashDisbursement::akunWajibNota((int) $data['cash_account_id'])) {
+            return response()->json([
+                'success' => false,
+                'error'   => 'Pengeluaran dari Kas wajib dilampiri foto nota. Catat lewat menu Pengeluaran '
+                    . '(Kas & Bank → Pengeluaran) supaya bisa melampirkan nota.',
+            ], 422);
+        }
 
         try {
             $cd = $this->service->createDraft([

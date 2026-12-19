@@ -13,6 +13,29 @@ class CashDisbursement extends Model
 
     public const FOTO_NOTA_JENIS = 'cash_disbursement';
 
+    /**
+     * Akun kas tunai yang pengeluarannya WAJIB berfoto nota sebelum diposting lewat
+     * layar Pengeluaran (keputusan owner 19 Des 2026: kas tidak punya rekening koran,
+     * jadi nota satu-satunya bukti). Proses otomatis lewat service tidak dijaga.
+     */
+    public const AKUN_WAJIB_NOTA = ['1101'];
+
+    public static function akunWajibNota(?int $accountId): bool
+    {
+        if (!$accountId) return false;
+        $code = Account::whereKey($accountId)->value('code');
+        return in_array($code, self::AKUN_WAJIB_NOTA, true);
+    }
+
+    /** Pesan penolakan posting, atau null bila boleh diposting. */
+    public function alasanTolakPostingTanpaNota(): ?string
+    {
+        if (!self::akunWajibNota($this->cash_account_id)) return null;
+        if ($this->fotoNota()->exists()) return null;
+        return 'pengeluaran dari Kas wajib dilampiri foto nota sebelum diposting. '
+            . 'Tambahkan foto nota (atau tempel dari HP), lalu posting lagi.';
+    }
+
     protected $fillable = [
         'number',
         'date',

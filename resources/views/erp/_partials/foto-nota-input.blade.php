@@ -15,7 +15,7 @@
         <span data-foto-nota-info class="text-xs text-emerald-700"></span>
     </div>
     <p class="text-xs text-gray-400 mt-1.5">
-        Opsional. Bisa juga ditambahkan nanti dari halaman detail, termasuk setelah POST.
+        {{ $catatanNota ?? 'Opsional. Bisa juga ditambahkan nanti dari halaman detail, termasuk setelah POST.' }}
         @error('nota.*') <span class="text-red-600">{{ $message }}</span> @enderror
         @error('nota') <span class="text-red-600">{{ $message }}</span> @enderror
     </p>

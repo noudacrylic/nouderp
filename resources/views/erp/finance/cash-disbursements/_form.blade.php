@@ -222,7 +222,7 @@
         <textarea name="notes" rows="2" class="border rounded px-2 py-1.5 w-full">{{ $defaults['notes'] }}</textarea>
     </div>
 
-    @include('erp._partials.foto-nota-input')
+    @include('erp._partials.foto-nota-input', ['catatanNota' => 'Wajib untuk pengeluaran dari Kas (1101) sebelum diposting; akun lain opsional. Bisa juga ditempel dari HP lewat halaman detail.'])
 
     <div id="freightSubmitError" class="hidden bg-red-100 border border-red-300 text-red-700 px-3 py-2 rounded text-sm"></div>
 
